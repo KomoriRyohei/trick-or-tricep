@@ -1,8 +1,10 @@
 import { createBatonKit, memoryStore, type BatonStore, type Outcome } from "@one-baton/kit";
 import { normalizeName, validKey, validToken } from "./names.ts";
 
-/** After this long in "held", the head of the queue may take the token on their next take. */
-export const MAX_HOLD_MS = 30 * 60_000;
+/** After this long in "held" the hold is expired: its holder no longer holds the right (Requirement 17). A setting: `holdMs`. */
+export const DEFAULT_HOLD_MS = 10 * 60_000;
+/** The smallest hold time that can be set. */
+export const MIN_HOLD_MS = 1000;
 /** After this long in "delivered", whoever takes next may take a delivery that was not confirmed. */
 export const DELIVERY_LEASE_MS = 10 * 60_000;
 /**
@@ -21,6 +23,8 @@ export type StatusAnswer =
       heldForMs: number;
       /** Time until the hold limit (held) or the delivery lease (delivered). 0 once it has passed, and always 0 when released. */
       leftMs: number;
+      /** True only for a held token whose hold time has passed: its holder no longer holds the right. */
+      expired: boolean;
       queue: string[];
       /**
        * The fencing number: the kit's hop version, the same number as `version` (Requirement 15.1). It goes up by one when the
@@ -38,12 +42,12 @@ export type TakeAnswer =
   | { result: "already-holding"; fence: number }
   | { result: "queued"; position: number }
   /** An answer recorded earlier (`received`, `already-holding`) that is no longer true. Never has a fence. */
-  | { result: "lost"; holder: string; state: TokenState }
+  | { result: "lost"; holder: string; state: TokenState; expired?: true }
   | { error: "bad-input" | "key-reused" | "busy" };
 
 export type CheckAnswer =
   | { result: "current"; fence: number }
-  | { result: "stale"; holder: string; state: TokenState; fence: number }
+  | { result: "stale"; holder: string; state: TokenState; fence: number; expired?: true }
   | { error: "no-such-token" | "bad-input" };
 
 export type PassAnswer =
@@ -59,16 +63,36 @@ interface DeployPayload {
 
 export { normalizeName };
 
+/**
+ * The hold time from an environment (`BATON_HOLD_MS`): `undefined` when it is not set (the default), else a whole number of
+ * milliseconds, at least 1000. Anything else throws a RangeError whose message is for the person who starts the server.
+ */
+export function readHoldMs(env: Record<string, string | undefined>): number | undefined {
+  const raw = env.BATON_HOLD_MS;
+  if (raw === undefined) return undefined;
+  const n = /^\d{1,15}$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isSafeInteger(n) || n < MIN_HOLD_MS) {
+    throw new RangeError(`BATON_HOLD_MS must be a whole number of milliseconds, at least ${MIN_HOLD_MS}, got "${raw}"`);
+  }
+  return n;
+}
+
+/** The kit's own test for an expired hold (`decide`, claim): "held" and the hold time or more since the holder became the holder. */
+export const isExpired = (state: { status: string; since: number }, now: number, holdMs: number): boolean =>
+  stateOf(state.status) === "held" && now - state.since >= holdMs;
+
 /** The status of an existing token. Pure: the time comes in as an argument. */
 export function describe(
   state: { holder: string; status: string; version: number; since: number; deliveryDeadline: number | null },
   queue: readonly { participant: string }[],
   now: number,
+  holdMs: number = DEFAULT_HOLD_MS,
 ): Extract<StatusAnswer, { result: "status" }> {
   const kind = stateOf(state.status);
   // A released token has nothing to expire: any other caller may take it now.
-  const limit = kind === "delivered" ? (state.deliveryDeadline ?? now) : kind === "held" ? state.since + MAX_HOLD_MS : now;
+  const limit = kind === "delivered" ? (state.deliveryDeadline ?? now) : kind === "held" ? state.since + holdMs : now;
   return {
+    expired: isExpired(state, now, holdMs),
     result: "status",
     holder: state.holder,
     state: kind,
@@ -87,13 +111,36 @@ function stateOf(status: string): TokenState {
 
 const unexpected = (o: Outcome): Error => new Error(`unexpected outcome from the kit: ${JSON.stringify(o)}`);
 
-export function createBaton(options: { now: () => number; store?: BatonStore }) {
+export function createBaton(options: { now: () => number; store?: BatonStore; holdMs?: number }) {
+  const holdMs = options.holdMs ?? DEFAULT_HOLD_MS;
+  if (!Number.isSafeInteger(holdMs) || holdMs < MIN_HOLD_MS) {
+    throw new RangeError(`holdMs must be a whole number of milliseconds, at least ${MIN_HOLD_MS}, got ${String(holdMs)}`);
+  }
   const store = options.store ?? memoryStore();
   const kit = createBatonKit<DeployPayload>({
     store,
     now: options.now,
-    config: { policy: "directed", maxHold: MAX_HOLD_MS, deliveryLease: DELIVERY_LEASE_MS, maxRetries: MAX_RETRIES },
+    config: { policy: "directed", maxHold: holdMs, deliveryLease: DELIVERY_LEASE_MS, maxRetries: MAX_RETRIES },
   });
+
+  /** `{ expired: true }` when the hold of this state has expired, else nothing, so that other answers keep their shape. */
+  const expiredMark = (state: { status: string; since: number }): { expired?: true } => (isExpired(state, options.now(), holdMs) ? { expired: true } : {});
+
+  /**
+   * Nobody is queued and the hold has expired: the kit would queue a newcomer first (it takes an expired hold only for the
+   * head of the queue). So the kit is asked to release the expired hold, which it does as one commit with the holder on record
+   * unchanged (a pass without `to` and an empty queue), and the claim that follows receives it. Not done for a resend (a key
+   * the kit has recorded), so that a resend changes nothing. The answer of the release is not needed: the claim decides.
+   */
+  async function releaseExpired(token: string, name: string, key: string): Promise<void> {
+    const loaded = await store.load(token);
+    if (!loaded) return;
+    const { state, queue } = loaded;
+    if (queue.length > 0 || state.holder === name || !isExpired(state, options.now(), holdMs)) return;
+    if (await store.getIdempotency(token, key)) return;
+    // `~` is not allowed in a key a caller can send, so this key cannot clash with theirs.
+    await kit.pass(token, { from: state.holder, idempotencyKey: `~expire:${state.version}` });
+  }
 
   /**
    * What the kit recorded as `received` or `already-holding` is judged against the token as it is now, on the first send and on
@@ -105,8 +152,9 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
     const loaded = await store.load(token);
     if (!loaded) throw new Error("the token vanished");
     const { state } = loaded;
-    if (state.holder === name && state.status === "held") return { result, fence: state.version };
-    return { result: "lost", holder: state.holder, state: stateOf(state.status) };
+    const expired = isExpired(state, options.now(), holdMs);
+    if (state.holder === name && state.status === "held" && !expired) return { result, fence: state.version };
+    return { result: "lost", holder: state.holder, state: stateOf(state.status), ...expiredMark(state) };
   }
 
   return {
@@ -114,7 +162,7 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
       if (!validToken(token)) return { error: "bad-input" };
       const loaded = await store.load(token);
       if (!loaded) return { error: "no-such-token" };
-      return describe(loaded.state, loaded.queue, options.now());
+      return describe(loaded.state, loaded.queue, options.now(), holdMs);
     },
 
     async take(token: string, who: string, key: string): Promise<TakeAnswer> {
@@ -126,6 +174,7 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
       const created = await kit.createToken({ tokenId: token, firstHolder: name, payload: { createdBy: name, createdKey: key } });
       if (created.payload.createdBy === name && created.payload.createdKey === key) return holding(token, name, "received");
 
+      await releaseExpired(token, name, key);
       const outcome = await kit.claim(token, { participant: name, idempotencyKey: key });
       if ("error" in outcome) {
         if (outcome.error === "IDEMPOTENCY_MISMATCH") return { error: "key-reused" };
@@ -149,8 +198,9 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
       const loaded = await store.load(token);
       if (!loaded) return { error: "no-such-token" };
       const { state } = loaded;
-      if (state.holder === name && state.status === "held" && state.version === fence) return { result: "current", fence };
-      return { result: "stale", holder: state.holder, state: stateOf(state.status), fence: state.version };
+      const expired = isExpired(state, options.now(), holdMs);
+      if (state.holder === name && state.status === "held" && !expired && state.version === fence) return { result: "current", fence };
+      return { result: "stale", holder: state.holder, state: stateOf(state.status), fence: state.version, ...expiredMark(state) };
     },
 
     /**
@@ -161,6 +211,13 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
       const a = normalizeName(from);
       const b = to === undefined ? undefined : normalizeName(to);
       if (!a || b === null || !validToken(token) || !validKey(key)) return { error: "bad-input" };
+
+      // An expired hold is no hold: its holder may not pass or release it (Requirement 17.2). Not for a key the kit has
+      // recorded: a resend of a pass that was accepted gets its first answer. Nothing is written.
+      const loaded = await store.load(token);
+      if (loaded && loaded.state.holder === a && isExpired(loaded.state, options.now(), holdMs) && !(await store.getIdempotency(token, key))) {
+        return { error: "not-holder" };
+      }
 
       const outcome = await kit.pass(token, { from: a, idempotencyKey: key, ...(b === undefined ? {} : { to: b }) });
       if ("error" in outcome) {

@@ -46,25 +46,26 @@ interface SentTake {
 async function playFenced(sequence: Op[]): Promise<Map<number, string>> {
   const store = memoryStore();
   const clock = { now: T0 };
-  const baton = createBaton({ now: () => clock.now, store });
+  const baton = createBaton({ now: () => clock.now, store, holdMs: MAX });
 
   const owners = new Map<number, string>(); // fence -> the one caller who was given it
   const sentTakes: SentTake[] = [];
   let prev: { fence: number; holder: string } | null = null;
 
-  const noteAnswer = (who: string, a: TakeAnswer, status: { fence: number; holder: string; state: string }) => {
+  const noteAnswer = (who: string, a: TakeAnswer, status: { fence: number; holder: string; state: string; expired: boolean }) => {
     if ("result" in a && (a.result === "received" || a.result === "already-holding")) {
-      // A fence goes only to the holder now, in the state "held", and it is the current one.
+      // A fence goes only to the holder now, in the state "held", whose hold has not expired, and it is the current one.
       expect(status.holder).toBe(who);
       expect(status.state).toBe("held");
+      expect(status.expired).toBe(false);
       expect(a.fence).toBe(status.fence);
       // No fence is ever given to two different callers.
       const had = owners.get(a.fence);
       if (had !== undefined) expect(had).toBe(who);
       owners.set(a.fence, who);
     } else if ("result" in a && a.result === "lost") {
-      expect(a).toEqual({ result: "lost", holder: status.holder, state: status.state });
-      expect(status.holder === who && status.state === "held").toBe(false);
+      expect(a).toEqual({ result: "lost", holder: status.holder, state: status.state, ...(status.expired ? { expired: true } : {}) });
+      expect(status.holder === who && status.state === "held" && !status.expired).toBe(false);
     }
   };
 
@@ -111,7 +112,7 @@ async function playFenced(sequence: Op[]): Promise<Map<number, string>> {
       // A resend of a take that was `received`, `already-holding` or `lost` is judged against the token as it is now.
       // (A resend of a `queued` take gets its recorded place back, and has no fence to judge.)
       if ("result" in answer && answer.result !== "queued") {
-        const holds = status.holder === sent.who && status.state === "held";
+        const holds = status.holder === sent.who && status.state === "held" && !status.expired;
         expect(answer.result === "lost").toBe(!holds);
       }
       noteAnswer(sent.who, answer, status);
@@ -122,10 +123,10 @@ async function playFenced(sequence: Op[]): Promise<Map<number, string>> {
       for (const f of [status.fence - 1, status.fence, status.fence + 1]) {
         if (f < 0) continue;
         const answer = await baton.check(TOKEN, who, f);
-        if (who === status.holder && status.state === "held" && f === status.fence) {
+        if (who === status.holder && status.state === "held" && !status.expired && f === status.fence) {
           expect(answer).toEqual({ result: "current", fence: f });
         } else {
-          expect(answer).toEqual({ result: "stale", holder: status.holder, state: status.state, fence: status.fence });
+          expect(answer).toEqual({ result: "stale", holder: status.holder, state: status.state, fence: status.fence, ...(status.expired ? { expired: true } : {}) });
         }
       }
     }

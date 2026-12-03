@@ -54,7 +54,7 @@ describe("cli: exit codes and output", () => {
     s.clock.now += 5 * 60_000 + 3_000;
     const r = await s.cli(["status", T]);
     expect(r.code).toBe(0);
-    expect(r.out).toBe("holder: alice (held)\nfence: 0\nheld for: 5m 3s\nleft: 24m 57s\nqueue: bob\n");
+    expect(r.out).toBe("holder: alice (held)\nfence: 0\nheld for: 5m 3s\nleft: 4m 57s\nqueue: bob\n");
     expect(await s.cli(["status", "deploy:none"])).toEqual({ code: 1, out: "", err: "no such token\n" });
   });
 

@@ -88,4 +88,18 @@ describe("one server, two apps", () => {
     expect((await fetch(`${base}/baton/api/state?me=x`)).status).toBe(404);
     expect((await fetch(`${base}/api/status?token=t`)).status).toBe(404);
   });
+
+  it("passes holdMs on to Deploy Baton: the status shows the hold time that was set", async () => {
+    const s = await startHost({ port: 0, holdMs: 123_000 });
+    try {
+      const token = "deploy:hold";
+      await fetch(`${s.url}/baton/api/take`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, as: "alice", key: "k1" }) });
+      const status = (await (await fetch(`${s.url}/baton/api/status?token=${encodeURIComponent(token)}`)).json()) as { leftMs: number };
+      // Real time passes between the two requests, so the time left is a little under the setting.
+      expect(status.leftMs).toBeGreaterThan(120_000);
+      expect(status.leftMs).toBeLessThanOrEqual(123_000);
+    } finally {
+      await s.close();
+    }
+  });
 });

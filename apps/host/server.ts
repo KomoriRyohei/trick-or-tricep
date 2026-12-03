@@ -12,6 +12,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pathToFileURL } from "node:url";
+import { readHoldMs } from "../deploy-baton/src/baton.ts";
 import { createRequestHandler } from "../deploy-baton/server.ts";
 import { handleRequest as ghost } from "../noppera/server.ts";
 
@@ -22,14 +23,16 @@ export interface HostOptions {
   host?: string;
   /** 0 picks a free port. Default 8080. */
   port?: number;
+  /** Deploy Baton's hold time in milliseconds (at least 1000). Default 10 minutes. */
+  holdMs?: number;
 }
 
 /** The pathname of a request target, without the query. */
 const pathOf = (target: string) => target.split(/[?#]/, 1)[0]!;
 
-export function createHostHandler(): (req: IncomingMessage, res: ServerResponse) => void {
+export function createHostHandler(options: { holdMs?: number } = {}): (req: IncomingMessage, res: ServerResponse) => void {
   // One handler, so one baton and one store, for as long as the process lives. No request log line carries an address.
-  const baton = createRequestHandler();
+  const baton = createRequestHandler(options.holdMs === undefined ? {} : { holdMs: options.holdMs });
   return (req, res) => {
     const target = req.url ?? "/";
     const path = pathOf(target);
@@ -49,7 +52,7 @@ export function createHostHandler(): (req: IncomingMessage, res: ServerResponse)
 }
 
 export async function startHost(options: HostOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
-  const server = createServer(createHostHandler());
+  const server = createServer(createHostHandler(options.holdMs === undefined ? {} : { holdMs: options.holdMs }));
   const host = options.host ?? "127.0.0.1";
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -74,6 +77,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   const host = process.env.HOST || "127.0.0.1";
-  await startHost({ host, port });
+  let holdMs: number | undefined;
+  try {
+    holdMs = readHoldMs(process.env);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
+  await startHost({ host, port, ...(holdMs === undefined ? {} : { holdMs }) });
   console.log(`one-baton host listening on http://${host}:${port}  (ghost at /, Deploy Baton at ${BATON_PREFIX}, health at /healthz; run exactly one instance)`);
 }

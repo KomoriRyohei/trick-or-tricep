@@ -2,7 +2,7 @@
 
 One right to deploy per target, held by one party at a time. Only the holder deploys. When the holder is done, they pass it to a named teammate.
 
-This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold limit of 30 minutes, and a delivery lease of 10 minutes. Everything runs on localhost, and the state is in memory.
+This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. Everything runs on localhost, and the state is in memory.
 
 ## Run it
 
@@ -29,9 +29,9 @@ node bin/baton.ts pass deploy:web         # or just lets go (see "Letting go" be
 |---|---|---|
 | `take` and you hold it | `received (fence N)` or `already holding (fence N)` | 0 |
 | `take` and someone else holds it | `queued (N)` | 1 |
-| `take` repeated after the token has moved on (an old `received` that is no longer true) | `lost: held by <name>` | 1 |
+| `take` repeated after the token has moved on (an old `received` that is no longer true) | `lost: held by <name>` (`lost: hold of <name> expired` after an expiry) | 1 |
 | `check --fence N`, you hold it now and N is current | `current (fence N)` | 0 |
-| `check --fence N`, anything else | `stale: held by <name>, fence <current>` | 1 |
+| `check --fence N`, anything else | `stale: held by <name>, fence <current>` (`stale: hold of <name> expired, fence N` after an expiry) | 1 |
 | `pass` done | `passed to <name>` | 0 |
 | `pass` with no name, someone is in the queue | `passed to <name>` (the head of the queue) | 0 |
 | `pass` with no name, nobody is waiting | `released` | 0 |
@@ -40,7 +40,35 @@ node bin/baton.ts pass deploy:web         # or just lets go (see "Letting go" be
 | `status` | holder, state, fence, time held, time left, queue | 0 (1 if no such token) |
 | wrong arguments, no name, server unreachable | the reason | 2 |
 
-The first `take` of an unknown token creates it, and the taker holds it. A holder who was handed the token by name confirms it with `take`. After 30 minutes the head of the queue can take a held token (a newcomer is queued first and takes it on the next `take`). After 10 minutes anyone can take a delivery that was not confirmed.
+The first `take` of an unknown token creates it, and the taker holds it. A holder who was handed the token by name confirms it with `take`. After the hold time (10 minutes by default) a held token is **expired**: the holder no longer holds it, the head of the queue takes it on its next `take`, and with an empty queue the first caller takes it. After 10 minutes anyone can take a delivery that was not confirmed.
+
+### The holder's lease
+
+If the holder dies (a crashed agent, a killed CI job) and neither passes nor releases within the hold time, the right moves on. Nothing runs on a timer: the expiry is judged when the next request arrives, so there is never a moment with no holder.
+
+Set the hold time with `holdMs` (`createBaton({ now, holdMs })`, `startServer({ holdMs })`, `startHost({ holdMs })`), or for the server process with the environment variable `BATON_HOLD_MS`: whole milliseconds, at least 1000. Anything else stops the server at start (exit 2, with a message).
+
+```sh
+BATON_HOLD_MS=120000 node server.ts       # a 2-minute hold time
+```
+
+After an expiry:
+
+| Who | Asks | Answer |
+|---|---|---|
+| anyone | `status` | `holder: agent (held, expired)`, `left: 0m 0s`, the queue |
+| the old holder | `check --fence <old>` | `stale: hold of agent expired, fence 0` (exit 1) |
+| the old holder | `take` | `lost: hold of agent expired` (exit 1) |
+| the old holder | `pass` or `pass @name` | `refused: not-holder` (exit 1) |
+| the head of the queue (or anyone, if the queue is empty) | `take` | `received (fence 1)`, one higher than the old holder's |
+
+A queued job does not receive the token by itself: it receives it on its next `take`, as a polling CI job does. After that, the old holder's fence is stale to `check` and to the guard. An agent must re-check its fence right before the irreversible step, because its hold can expire while it works.
+
+Demo, with its own server and a short hold time (no Kiro needed):
+
+```sh
+./scripts/demo-lease-expiry.sh        # 8 seconds; ./scripts/demo-lease-expiry.sh 5 for 5 seconds
+```
 
 ### Letting go
 
@@ -115,7 +143,7 @@ Exactly one prints `alice: received (fence 0)` (or `bob: received (fence 0)`) an
 
 Every right to deploy comes with a number, its **fence**. It is the kit's hop version: it goes up by one each time the right changes hands, and at no other time. The first holder has fence 0. `take` prints it, `status` shows it, and the GitHub action exposes it as the output `fence`.
 
-A holder who lost the baton (the hold limit passed and someone else took it, or it was passed on) still holds an older number. The deploy target keeps a guard that accepts a number only if it is not lower than the highest it has accepted (`src/fence.ts`, `acceptFence`). `demo/deploy.ts` is a small example of a target. Try it, with the server running:
+A holder who lost the baton (the hold time passed and someone else took it, or it was passed on) still holds an older number. The deploy target keeps a guard that accepts a number only if it is not lower than the highest it has accepted (`src/fence.ts`, `acceptFence`). `demo/deploy.ts` is a small example of a target. Try it, with the server running:
 
 ```sh
 node bin/baton.ts take  deploy:fence --as alice              # received (fence 0)

@@ -37,6 +37,7 @@ export function formatTake(a: Answer, who: string): Line {
   }
   if (a.result === "queued") return out(`queued (${a.position})`, 1);
   if (a.result === "lost") {
+    if (a.expired === true) return err(`lost: hold of ${a.holder} expired`);
     if (a.holder === who && a.state === "released") return err("lost: you released it");
     return err(`lost: held by ${a.holder}${a.state === "delivered" ? " (not confirmed yet)" : ""}`);
   }
@@ -59,7 +60,7 @@ export function formatStatus(a: Answer): Line {
   const queue = Array.isArray(a.queue) ? (a.queue as string[]) : [];
   return out(
     [
-      `holder: ${a.holder} (${a.state})`,
+      `holder: ${a.holder} (${a.state}${a.expired === true ? ", expired" : ""})`,
       `fence: ${a.fence}`,
       `held for: ${minutes(a.heldForMs as number)}`,
       `left: ${minutes(a.leftMs as number)}`,
@@ -74,6 +75,7 @@ export function formatCheck(a: Answer): Line {
   if (r) return r;
   if (a.result === "current") return out(`current (fence ${a.fence})`);
   if (a.result === "stale") {
+    if (a.expired === true) return err(`stale: hold of ${a.holder} expired, fence ${a.fence}`);
     return a.state === "held" ? err(`stale: held by ${a.holder}, fence ${a.fence}`) : err(`stale: ${a.state}, holder ${a.holder}, fence ${a.fence}`);
   }
   return err("unexpected answer", 2);

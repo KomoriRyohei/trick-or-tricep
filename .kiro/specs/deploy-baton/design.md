@@ -51,7 +51,7 @@ These are facts of the kit as read in `packages/kit/src/kit.ts` and `core/decide
 
 1. **The kit creates a token separately from a claim.** `createToken` is "create if absent" and returns the existing token if there is one, and it records no idempotency key. So the take that creates a token would, if resent, reach `claim` as the holder and get `already-holding` instead of its first answer `received` (breaking Requirement 5.4). The core therefore creates the token with `payload: { createdBy, createdKey }`. After `createToken` returns, if the returned state's payload has this caller's name and this key, the take is the creating take, and the answer is `received`. The payload is never changed afterwards, so the answer is the same on every resend, forever. In a race, the loser's `createToken` returns the winner's state, its payload names someone else, and it goes on to `claim` and is queued
 2. **`maxRetries` defaults to 5.** Callers racing for one token conflict on the token's `rev`, and the last of N callers may need N−1 re-reads. The core builds the kit with `maxRetries: 64`, so up to 20 callers at the same moment are never answered `busy` (Requirement 4.5). If the kit still returns `CONTENDED` (more than 64 conflicts), the core answers `busy`, which changes nothing and is safe to resend with the same key
-3. **A hold that has expired with an empty queue is not taken by a newcomer on the first try.** In `decide`, an expired `held` token goes to a claimer only if they are the first eligible waiter. A newcomer is queued first and takes it on their next take (Requirement 1.7). The core does not work around this
+3. **A hold that has expired with an empty queue is not taken by a newcomer on the first try.** In `decide`, an expired `held` token goes to a claimer only if they are the first eligible waiter. A newcomer is queued first and takes it on their next take. Since Requirement 17 the core works around this without a kit change (see "The holder's lease")
 4. **`peek` does not return the holder or the queue.** `status` reads `store.load(tokenId)` instead (the store is the core's own `memoryStore`, so it is available), which gives the holder, the state, and the queue in one consistent read
 5. **A resend returns the recorded answer, not the current truth.** This is the kit's idempotency, and Requirement 5 asks for it. For a deploy gate it has a consequence: a re-run that sends an old take gets `received` even if the token has since moved. The core therefore answers `lost` for a recorded `received` or `already-holding` that is no longer true (Requirement 15.4). It is the core and not the CLI that does this, so every client (the CLI, the MCP server, a script) is told the truth, and a stale resend never carries a number that now belongs to another holder (fact 8)
 6. **A release is the kit's pass without `to`** (Requirement 13). In `decide`, it goes to the head of the queue as a "delivered" handover when someone is waiting, and otherwise sets the state to `released` with no hop: the releaser stays the holder on record, so INV-1 holds. In `released`, the kit lets any other claimer take the token at once, and a claim by the releaser answers `already-holding` and changes nothing. So the releaser cannot take the token back: a name that released it can take it again only after another name has held it. The core therefore answers the releaser's take `lost` with the state `released`, and the CLI prints `lost: you released it` instead of letting the releaser deploy (Requirement 8.12), because another caller can receive the token at any moment. A workflow that releases at the end should give each run its own name (the README example uses `ci:web-<run id>`)
@@ -61,7 +61,7 @@ These are facts of the kit as read in `packages/kit/src/kit.ts` and `core/decide
    - **Some takes carry no hop.** A confirm and an `already-holding` have `hop: null` in the kit's outcome, and the creating take has no kit outcome at all. The fence of those answers is the version read from the token right after the claim (the creating take is always 0)
    - **The first holder has fence 0.** The kit's first hop has version 0. The core does not shift it, so a fence is the version everywhere (status, take, check). A script must not test a fence for "truthy"
 8. **A recorded answer must not carry a number that moved on.** If the fence were recorded with the first `received`, or read at resend time without checking who holds the token, a late resend by the old holder A would be given the number of the new holder B, and A and B would both hold fence N. The core therefore attaches a fence to `received` and `already-holding` only after reading the token and finding the caller to be the holder in the state "held", and otherwise answers `lost`. Property 2 states this exception, and Property 8 checks that no two callers get the same fence
-9. **The hold limit does not make a holder lose at once.** An expired hold stays with its holder until someone else takes (Requirement 3.4), so the holder keeps getting `already-holding` with the same fence. The late action is stopped by the fence once the new holder has the next number, which is what the guard and `baton check` are for
+9. **An expired hold is no hold, even before anyone takes it** (Requirement 17.2). The kit leaves the holder on record until the next claim (INV-7), so the core derives "expired" from `now - since >= holdMs` (the kit's own test in `decide`) wherever it answers: `take` (`lost`), `check` (`stale`), `pass` (`not-holder`), `status` (`expired`). The late holder is therefore refused at once, and the fence stops it at the target once the new holder has the next number
 
 ## Components and Interfaces
 
@@ -69,13 +69,33 @@ These are facts of the kit as read in `packages/kit/src/kit.ts` and `core/decide
 
 The one place that talks HTTP, used by the CLI and by the MCP tools, so that they cannot drift apart. It is `createClient({ url, fetch, sleep })` returning `status(token)`, `take(token, as, key)`, `pass(token, as, to | undefined, key)` and `check(token, as, fence)`. Each sends the request up to 3 times if the connection fails (with the same body, so the same key) and returns the server's JSON answer, or `{ unreachable: reason }`. It has no knowledge of exit codes or of text. The CLI (`src/cli.ts`) is the formatter that turns an answer into a line and an exit code, and `src/mcp-tools.ts` is the formatter that turns it into a tool result. Both print the same lines (`formatTake`, `formatPass`, `formatStatus`, `formatCheck` in `src/lines.ts`).
 
+### The holder's lease (Requirement 17)
+
+The hold time is `holdMs`: `createBaton({ now, store?, holdMs? })`, default `DEFAULT_HOLD_MS` (10 minutes), checked as a whole number of at least `MIN_HOLD_MS` (1000), else `RangeError`. It goes to the kit as `maxHold`. `readHoldMs(env)` (pure) reads `BATON_HOLD_MS`: unset gives `undefined` (the default), digits only and at least 1000 gives the number, anything else throws a `RangeError` with the message of Requirement 17.6. `server.ts` and `apps/host/server.ts` call it at start, print the message on stderr and exit 2. `startServer`, `createRequestHandler`, `createHostHandler` and `startHost` take `holdMs` and pass it on.
+
+`isExpired(state, now, holdMs)` is `state.status === "held" && now - state.since >= holdMs`, the kit's test in `decide`. It is not a second implementation of the expiry: the kit still decides who receives an expired hold. The core only needs it to *answer* correctly before anyone takes:
+
+| Request | Expired hold |
+|---|---|
+| `take` by the holder | `lost` with `expired: true` (the kit's `already-holding` is judged by `holding()`, which now needs "not expired") |
+| `take` by the head of the queue | the kit hands over: `received`, fence + 1 |
+| `take` by another queued caller | `queued`, as before |
+| `take` by a newcomer, queue empty | the core first asks the kit to release the expired hold (below), then the claim receives it: `received`, fence + 1 |
+| `check` by anyone | `stale` with `expired: true` |
+| `pass` or release by the holder | `not-holder`, nothing written (not for a key the kit has already recorded) |
+| `status` | `expired: true`, `leftMs` 0 |
+
+The release for an empty queue: before the claim, if the token is expired, the claimer is not the holder, the queue is empty, and the kit has no record of the claim's key (`store.getIdempotency`, so a resend writes nothing), the core calls `kit.pass(token, { from: holder, idempotencyKey: "~expire:<version>" })`. With an empty queue the kit makes it a `released` state with no handover, one conditional commit, the holder on record unchanged (INV-1). The `~` cannot occur in a key from a caller (`validKey`), so the key cannot clash, and two newcomers at the same moment send the same key, so it is applied once. Any answer of this call other than success is ignored: the claim that follows decides everything. If someone queued in the meantime the kit hands to them as "delivered", which is also correct. A rare race (the holder changed and came back to expired between the read and the write) is not guarded: the kit's `pass` has no expected version.
+
+Not a timer: nothing happens until a request arrives (INV-7). A queued head that does not ask again does not get the token by itself, and `status` shows `held, expired` with the queue until it does. The demo has `ci:web` ask again, as a polling CI job does.
+
 ### Core (`src/baton.ts`)
 
 ```ts
-export const MAX_HOLD_MS = 30 * 60_000;
+export const DEFAULT_HOLD_MS = 10 * 60_000;
 export const DELIVERY_LEASE_MS = 10 * 60_000;
 
-export function createBaton(options: { now: () => number; store?: BatonStore }): {
+export function createBaton(options: { now: () => number; store?: BatonStore; holdMs?: number }): {
   status(token: string): Promise<StatusAnswer>;
   take(token: string, who: string, key: string): Promise<TakeAnswer>;
   /** Read-only. `current` only if `who` is the holder now, in the state "held", and `fence` is the current fence. */
@@ -290,7 +310,7 @@ There are no app records. The kit's token state, queue, hops, and idempotency re
 | `state.status` (`held`, `delivered` or `released`) | `state` |
 | `state.version` | `version` and `fence` (the same number) |
 | `now − state.since` | `heldForMs` |
-| `max(0, since + MAX_HOLD_MS − now)` if held; `max(0, deliveryDeadline − now)` if delivered; 0 if released | `leftMs` |
+| `max(0, since + holdMs − now)` if held; `max(0, deliveryDeadline − now)` if delivered; 0 if released | `leftMs` |
 | `queue.map(w => w.participant)` | `queue` |
 
 ## Correctness Properties
@@ -317,7 +337,7 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 
 ### Property 4: The hold limit and the delivery lease
 
-*For any* token in the state "held" with any queue, and any time since the holder became the holder: a take by a caller other than the holder receives the token only if the time is at least 30 minutes and the caller is at the head of the queue, and is `queued` otherwise (a newcomer after the limit is queued at the end, so it is queued first and receives on the next take, Requirement 1.7). *For any* token in the state "delivered", and any time since it was passed: a take by a caller other than the named holder receives the token if and only if the time is at least 10 minutes; before that the caller is queued. The named holder's take is always `received` with no handover, and the hold limit then counts from that take. The limits are exact: the answer changes between 30 minutes minus 1 ms and 30 minutes, and between 10 minutes minus 1 ms and 10 minutes. Time alone never changes `status`'s holder.
+*For any* token in the state "held" with any queue, and any time since the holder became the holder: a take by a caller other than the holder receives the token only if the time is at least the hold time (the tests use 30 minutes as an explicit `holdMs`) and either the caller is at the head of the queue or the queue is empty (Requirement 1.7), and is `queued` otherwise. The holder's own take after the limit is `lost`, not `already-holding` (Requirement 17.2). *For any* token in the state "delivered", and any time since it was passed: a take by a caller other than the named holder receives the token if and only if the time is at least 10 minutes; before that the caller is queued. The named holder's take is always `received` with no handover, and the hold limit then counts from that take. The limits are exact: the answer changes between 30 minutes minus 1 ms and 30 minutes, and between 10 minutes minus 1 ms and 10 minutes. Time alone never changes `status`'s holder.
 
 **Validates: Requirements 1.5, 1.7, 3.1, 3.2, 3.3, 3.4, 3.5**
 
@@ -362,9 +382,25 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 
 **Validates: Requirements 14.2, 14.3, 14.6, 16.1, 16.2, 16.3, 16.4, 4.1**
 
+### Property 11: The lease
+
+*For any* sequence of takes, passes, releases and checks by several names, with the clock moving forward by arbitrary amounts (including past the hold time), on a core with a `holdMs` set by the test, on a fresh store:
+
+- (a) after every step there is exactly one holder, who is not in the queue, and the versions of the hops have no gap
+- (b) once a hold has expired and someone else has received, every fence given before is `stale` to `check` and is rejected by `acceptFence` after the new holder's fence was accepted
+- (c) the fences handed out (in `received` and `already-holding` answers) never decrease over the sequence and are never given to two different callers
+- (d) a caller who is queued when a hold expires is not lost: the next take by the head of the queue receives the token, and the queue behind it keeps its order
+
+*Examples* (`test/lease.test.ts`): the default is 10 minutes; `holdMs` changes the limit exactly (limit minus 1 ms, limit); `holdMs` below 1000 or not a whole number throws; `readHoldMs` for unset, valid, below 1000, a fraction, text, empty and negative; the server uses `holdMs`; the old holder's `check`, `take`, `pass` and release after an expiry; the empty-queue newcomer receives at once; a resend after an expiry changes nothing.
+
+**Validates: Requirements 17.1 to 17.5, 4.1, 15.2, 15.9, 3.1, 1.7**
+
 ## Error Handling
 
 | Situation | Core answer | Server | CLI output and exit |
+|---|---|---|---|
+| The holder's hold expired (take, check, pass) | `lost` / `stale` with `expired: true` / `not-holder` | 409 | `lost: hold of <name> expired` / `stale: hold of <name> expired, fence <n>` / `refused: not-holder`, 1 |
+| `BATON_HOLD_MS` invalid | — | the server does not start | message on stderr, 2 |
 |---|---|---|---|
 | Bad name, token id, or key | `bad-input` | 400 | reason, 1 (2 when the CLI itself can tell before sending) |
 | Body not JSON, too big, or a missing, mistyped, or extra key | — | 400 `bad-request` | reason, 2 |

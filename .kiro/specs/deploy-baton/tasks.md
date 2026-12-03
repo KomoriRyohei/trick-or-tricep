@@ -160,3 +160,23 @@ The rule for every task below: write the tests first, never weaken one, keep `pa
     - _Requirements: 15.4, 15.9, 14.3, 8.14_
   - [ ] 16.5 Checkpoint: `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing changed under `packages/kit`, and one three-way race run by hand with Kiro
     - _Requirements: 12.1, 16.5_
+
+## The holder's lease (Requirement 17)
+
+The rule for every task below: no change under `packages/kit`. The expiry is the kit's `maxHold`; the core only answers correctly about it and, for an empty queue, asks the kit to release the expired hold.
+
+- [x] 17. The holder's lease
+  - [x] 17.1 Spec: Requirement 17 and the changed 1.7, 3.1 and 15.4 in `requirements.md`; "The holder's lease" and Property 11 in `design.md`
+    - _Requirements: 17.1 to 17.8_
+  - [x] 17.2 Tests first. `test/lease.pbt.test.ts`: **Property 11: the lease** (one holder; every earlier fence stale to `check` and `acceptFence`; fences never down and never repeated; the head of the queue is next). `test/lease.test.ts`: the default of 10 minutes, `holdMs`, `BATON_HOLD_MS` valid and invalid (including the server process exiting 2), the old holder's answers, the empty-queue newcomer, a resend after an expiry. `apps/host/test/host.test.ts`: `holdMs` passed through. Existing tests changed because the spec changed: `baton.pbt.test.ts` and `fencing.pbt.test.ts` run with an explicit `holdMs` of 30 minutes and their models learn that an expired holder is `lost`, `stale` and `not-holder`, and that an empty queue gives the token to the first newcomer; `cli.test.ts`, `server.test.ts`, `mcp-tools.test.ts` expect the 10-minute default
+    - **Validates: Requirements 17.1 to 17.6, 1.7, 3.1, 15.2, 15.9**
+  - [x] 17.3 Core (`src/baton.ts`): `holdMs`, `DEFAULT_HOLD_MS`, `readHoldMs`, `isExpired`, `expired` in the status, `lost` and `stale` with `expired`, `not-holder` for the expired holder's pass, the release of an expired hold for an empty queue. Server, host: `holdMs` and `BATON_HOLD_MS`. Lines: the expired texts
+    - _Requirements: 17.1 to 17.6_
+  - [x] 17.4 MCP tool descriptions and `.kiro/steering/deploy-baton.md`: the hold can expire, re-check the fence before the irreversible step
+    - _Requirements: 17.7_
+  - [x] 17.5 `scripts/demo-lease-expiry.sh` and the README of the app (the setting, the table of answers after an expiry, the demo)
+    - _Requirements: 17.5, 17.6_
+  - [ ] 17.6 Break it and check, one way at a time, and put the result in a comment at the top of `test/lease.pbt.test.ts`: judge `expired` with `>` instead of `>=` (Property 11 and `lease.test.ts`), leave the expired test out of `check` (Property 11), let the expired holder's `take` answer `already-holding` (Property 11), skip the release of an expired hold for an empty queue (`lease.test.ts`)
+    - _Requirements: 17.2, 17.3_
+  - [ ] 17.7 Checkpoint (the owner runs it): `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing under `packages/kit`, and `./scripts/demo-lease-expiry.sh` by hand
+    - _Requirements: 12.1, 17.1 to 17.8_

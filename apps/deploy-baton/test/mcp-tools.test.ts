@@ -100,7 +100,7 @@ describe("mcp tools: what an agent is told", () => {
     s.clock.now += 5 * 60_000 + 3_000;
     const r = await alice.baton_status({ token: T });
     expect(r.isError).toBe(false);
-    expect(r.text).toBe("holder: alice (held)\nfence: 0\nheld for: 5m 3s\nleft: 24m 57s\nqueue: empty");
+    expect(r.text).toBe("holder: alice (held)\nfence: 0\nheld for: 5m 3s\nleft: 4m 57s\nqueue: empty");
     expect(r.structured).toMatchObject({ result: "status", holder: "alice", state: "held", fence: 0, queue: [] });
   });
 });

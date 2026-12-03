@@ -36,7 +36,8 @@ server.registerTool(
   "baton_status",
   {
     title: "Baton status",
-    description: "Who holds the right to deploy to a target, its fence number, how long they have had it, and who is waiting. Changes nothing.",
+    description:
+      "Who holds the right to deploy to a target, its fence number, how long they have had it, the time left before the hold expires, and who is waiting. Changes nothing. A hold can expire: right before an irreversible step, check that you are still the holder, the status is not expired, and the fence is the one you were given.",
     inputSchema: { token },
     annotations: { readOnlyHint: true },
   },
@@ -48,7 +49,7 @@ server.registerTool(
   {
     title: "Take the baton",
     description:
-      "Take the right to deploy to a target. Call this before anything that deploys or releases. Continue only if the answer is received or already-holding (it gives a fence number). If it is queued or lost, stop and tell the user who holds the baton.",
+      "Take the right to deploy to a target. Call this before anything that deploys or releases. Continue only if the answer is received or already-holding (it gives a fence number). If it is queued or lost, stop and tell the user who holds the baton. Your hold can expire (the hold time, 10 minutes by default): if you do not release or pass in time, the right moves to the next caller. Before the irreversible step, call baton_take again (or baton_status) and continue only if you still get already-holding with the same fence. lost means stop.",
     inputSchema: {
       token,
       key,
@@ -62,7 +63,7 @@ server.registerTool(
   "baton_pass",
   {
     title: "Pass the baton to a named person",
-    description: "The holder passes the right to deploy to the named next holder. Only the holder can.",
+    description: "The holder passes the right to deploy to the named next holder. Only the holder can: if your hold has expired the answer is refused: not-holder.",
     inputSchema: { token, to: z.string().describe("The name of the next holder, for example bob"), key },
   },
   async (args) => reply(await tools.baton_pass(args)),
@@ -73,7 +74,7 @@ server.registerTool(
   {
     title: "Let go of the baton",
     description:
-      "The holder lets go of the right to deploy without naming anyone: it goes to the head of the queue, or is released for the next take. Call this when the work is finished or has failed. Only the holder can.",
+      "The holder lets go of the right to deploy without naming anyone: it goes to the head of the queue, or is released for the next take. Call this when the work is finished or has failed. Only the holder can: if your hold has expired the answer is refused: not-holder.",
     inputSchema: { token, key },
   },
   async (args) => reply(await tools.baton_release(args)),

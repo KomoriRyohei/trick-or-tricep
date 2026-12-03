@@ -38,7 +38,7 @@ describe("server", () => {
 
     const status = await s.call("GET", "/api/status?token=deploy:web");
     expect(status.status).toBe(200);
-    expect(status.json).toMatchObject({ result: "status", holder: "alice", state: "held", version: 0, fence: 0, queue: ["bob"], heldForMs: 0, leftMs: 30 * 60_000 });
+    expect(status.json).toMatchObject({ result: "status", holder: "alice", state: "held", version: 0, fence: 0, queue: ["bob"], heldForMs: 0, leftMs: 10 * 60_000, expired: false });
 
     expect(await s.call("POST", "/api/pass", { token: "deploy:web", as: "bob", to: "carol", key: "p1" })).toEqual({ status: 409, json: { error: "not-holder" } });
     expect(await s.call("POST", "/api/pass", { token: "deploy:web", as: "alice", to: "alice", key: "p2" })).toEqual({ status: 409, json: { error: "self-pass" } });
@@ -136,7 +136,7 @@ describe("server", () => {
     await s.call("POST", "/api/take", { token: "deploy:web", as: "alice", key: "k1" });
     s.clock.now += 5 * 60_000;
     const status = await s.call("GET", "/api/status?token=deploy:web");
-    expect(status.json).toMatchObject({ heldForMs: 5 * 60_000, leftMs: 25 * 60_000 });
+    expect(status.json).toMatchObject({ heldForMs: 5 * 60_000, leftMs: 5 * 60_000 });
   });
 
   it("logs only the command, the token, the name and the answer", async () => {

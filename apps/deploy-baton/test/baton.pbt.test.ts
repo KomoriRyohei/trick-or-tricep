@@ -28,7 +28,8 @@ const LEASE = 10 * 60_000;
 function world() {
   const store = memoryStore();
   const clock = { now: T0 };
-  const baton = createBaton({ now: () => clock.now, store });
+  // The hold time is a setting (default 10 minutes). These properties run with 30 minutes, so that it differs from the lease.
+  const baton = createBaton({ now: () => clock.now, store, holdMs: MAX });
   return { store, clock, baton };
 }
 
@@ -66,14 +67,21 @@ class Model {
   /** What the kit recorded under the key of the last take: what a resend is judged from. */
   lastRecorded: "received" | "already-holding" | "queued" | undefined;
 
-  /** The caller is the holder now, in the state "held": the only case that is given a fence. */
-  holds(who: string): boolean {
-    return this.exists && this.holder === who && this.state === "held";
+  /** A held token whose hold time has passed: its holder no longer holds the right (Requirement 17.2). */
+  expired(now: number): boolean {
+    return this.exists && this.state === "held" && now - this.since >= MAX;
+  }
+
+  /** The caller is the holder now, in the state "held", and the hold has not expired: the only case that is given a fence. */
+  holds(who: string, now: number): boolean {
+    return this.exists && this.holder === who && this.state === "held" && !this.expired(now);
   }
 
   /** A recorded `received` or `already-holding`, judged against the token as it is now. */
-  judge(result: "received" | "already-holding", who: string): TakeAnswer {
-    return this.holds(who) ? { result, fence: this.version } : { result: "lost", holder: this.holder, state: this.state };
+  judge(result: "received" | "already-holding", who: string, now: number): TakeAnswer {
+    return this.holds(who, now)
+      ? { result, fence: this.version }
+      : { result: "lost", holder: this.holder, state: this.state, ...(this.expired(now) ? { expired: true as const } : {}) };
   }
 
   take(now: number, rawWho: string): TakeAnswer {
@@ -93,14 +101,16 @@ class Model {
         this.state = "held";
         this.since = now;
         this.lastRecorded = "received";
-        return this.judge("received", who);
+        return this.judge("received", who, now);
       }
-      // `already-holding` for a held token, and for a released one too: the kit has no other word. The releaser is then `lost`.
+      // `already-holding` for a held token, and for a released one too: the kit has no other word. The releaser is then `lost`,
+      // and so is a holder whose hold has expired.
       this.lastRecorded = "already-holding";
-      return this.judge("already-holding", who);
+      return this.judge("already-holding", who, now);
     }
     const leaseUp = this.state === "delivered" && now >= this.deadline;
-    const holdUp = this.state === "held" && now - this.since >= MAX && this.queue[0] === who;
+    // An expired hold goes to the head of the queue, or to the first caller when nobody is queued (Requirements 3.1 and 1.7).
+    const holdUp = this.expired(now) && (this.queue.length === 0 || this.queue[0] === who);
     // A released token has no limit to wait for: the first caller other than the releaser takes it.
     const releasedUp = this.state === "released";
     if (leaseUp || holdUp || releasedUp) {
@@ -120,7 +130,7 @@ class Model {
     const to = norm(rawTo);
     if (!from || !to) return { error: "bad-input" };
     if (!this.exists) return { error: "no-such-token" };
-    if (from !== this.holder) return { error: "not-holder" };
+    if (from !== this.holder || this.expired(now)) return { error: "not-holder" };
     if (to === from) return { error: "self-pass" };
     this.handover(to, now, "delivered");
     return { result: "handed", to, version: this.version };
@@ -131,7 +141,7 @@ class Model {
     const from = norm(rawFrom);
     if (!from) return { error: "bad-input" };
     if (!this.exists) return { error: "no-such-token" };
-    if (from !== this.holder) return { error: "not-holder" };
+    if (from !== this.holder || this.expired(now)) return { error: "not-holder" };
     const head = this.queue[0];
     if (head !== undefined) {
       this.handover(head, now, "delivered");
@@ -150,6 +160,7 @@ class Model {
       state: this.state,
       version: this.version,
       fence: this.version,
+      expired: this.expired(now),
       heldForMs: now - this.since,
       leftMs: Math.max(0, left),
       queue: [...this.queue],
@@ -216,8 +227,8 @@ interface Sent {
  * Property 2, with the one exception of Requirement 5.2: a resend gets the first answer, except that a recorded `received`
  * or `already-holding` is judged against the token as it is now (it carries the current fence, or it is `lost`).
  */
-function expectedResend(sent: Sent, m: Model): TakeAnswer | PassAnswer {
-  if (sent.recorded === "received" || sent.recorded === "already-holding") return m.judge(sent.recorded, sent.who!);
+function expectedResend(sent: Sent, m: Model, now: number): TakeAnswer | PassAnswer {
+  if (sent.recorded === "received" || sent.recorded === "already-holding") return m.judge(sent.recorded, sent.who!, now);
   return sent.answer;
 }
 
@@ -262,7 +273,7 @@ async function play(sequence: Op[]) {
       const pool = sent;
       if (pool.length > 0) {
         const again = pool[op.i % pool.length]!;
-        expect(await again.run()).toEqual(expectedResend(again, m));
+        expect(await again.run()).toEqual(expectedResend(again, m, clock.now));
         expect(await snapshot(store)).toEqual(before);
       }
     }
@@ -373,8 +384,9 @@ describe("deploy baton: the core", () => {
           const got = await baton.take(TOKEN, caller, "the-take");
           const after = await baton.status(TOKEN);
           if (caller === "owner") {
-            expect(got).toEqual({ result: "already-holding", fence: 0 });
-          } else if (e >= MAX && caller === waiters[0]) {
+            // Before the limit the owner holds it. At the limit the hold is expired, and the owner is told so.
+            expect(got).toEqual(e >= MAX ? { result: "lost", holder: "owner", state: "held", expired: true } : { result: "already-holding", fence: 0 });
+          } else if (e >= MAX && (waiters.length === 0 || caller === waiters[0])) {
             expect(got).toEqual({ result: "received", fence: 1 });
             expect(after).toMatchObject({ holder: caller, state: "held", version: 1, queue: waiters.slice(1) });
             return;
@@ -390,15 +402,16 @@ describe("deploy baton: the core", () => {
     );
   });
 
-  it("Property 4: after the hold limit with an empty queue, a newcomer is queued first and receives on the next take", async () => {
+  it("Property 4: after the hold limit with an empty queue, the first newcomer receives at once (Requirement 1.7)", async () => {
     await fc.assert(
       fc.asyncProperty(fc.integer({ min: 0, max: 1_000_000 }), async (extra) => {
         const { baton, clock } = world();
         await baton.take(TOKEN, "owner", "create");
         clock.now += MAX + extra;
-        expect(await baton.take(TOKEN, "newcomer", "first")).toEqual({ result: "queued", position: 1 });
-        expect(await baton.take(TOKEN, "newcomer", "second")).toEqual({ result: "received", fence: 1 });
-        expect(await baton.status(TOKEN)).toMatchObject({ holder: "newcomer", state: "held", version: 1, queue: [] });
+        expect(await baton.take(TOKEN, "newcomer", "first")).toEqual({ result: "received", fence: 1 });
+        expect(await baton.status(TOKEN)).toMatchObject({ holder: "newcomer", state: "held", version: 1, queue: [], expired: false });
+        // The one who has the right now is the only one who can say so.
+        expect(await baton.take(TOKEN, "owner", "late")).toEqual({ result: "queued", position: 1 });
       }),
       { numRuns },
     );

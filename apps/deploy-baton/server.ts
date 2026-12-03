@@ -2,7 +2,7 @@ import type { BatonStore } from "@one-baton/kit";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pathToFileURL } from "node:url";
-import { createBaton } from "./src/baton.ts";
+import { createBaton, DEFAULT_HOLD_MS, readHoldMs } from "./src/baton.ts";
 
 const MAX_BODY_BYTES = 4096;
 const SHAPES = {
@@ -27,6 +27,8 @@ export interface ServerOptions {
   now?: () => number;
   store?: BatonStore;
   log?: (entry: LogEntry) => void;
+  /** The hold time in milliseconds, at least 1000. Default 10 minutes (Requirement 17). */
+  holdMs?: number;
 }
 
 type Answer = { result: string } | { error: string };
@@ -90,7 +92,11 @@ function parseBody(text: string | null, keys: readonly string[]): Record<string,
 export function createRequestHandler(options: Omit<ServerOptions, "port"> = {}): (req: IncomingMessage, res: ServerResponse) => void {
   const now = options.now ?? Date.now;
   const log = options.log ?? ((e: LogEntry) => console.log(JSON.stringify(e)));
-  const baton = createBaton({ now, ...(options.store ? { store: options.store } : {}) });
+  const baton = createBaton({
+    now,
+    ...(options.store ? { store: options.store } : {}),
+    ...(options.holdMs === undefined ? {} : { holdMs: options.holdMs }),
+  });
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -166,6 +172,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`PORT must be a whole number from 0 to 65535, got "${process.env.PORT}"`);
     process.exit(2);
   }
-  const { url } = await startServer({ port });
-  console.log(`deploy-baton listening on ${url}`);
+  let holdMs: number | undefined;
+  try {
+    holdMs = readHoldMs(process.env);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
+  const { url } = await startServer({ port, ...(holdMs === undefined ? {} : { holdMs }) });
+  console.log(`deploy-baton listening on ${url} (hold time ${holdMs ?? DEFAULT_HOLD_MS} ms)`);
 }

@@ -61,6 +61,16 @@ describe("the steering file (Requirement 14.15)", () => {
     expect(text).toMatch(/fence/i);
   });
 
+  it("tells the agent that its hold can expire and that it must re-check the fence before the irreversible step (Requirement 17.7)", () => {
+    expect(text).toMatch(/expire/i);
+    expect(text).toMatch(/re-check the fence/i);
+    expect(text).toMatch(/`not-holder`/);
+    // The tool descriptions say it too.
+    const bin = read(join(app, "bin/mcp.ts"));
+    expect(bin).toMatch(/can expire/);
+    expect(bin).toMatch(/not-holder/);
+  });
+
   it("is short", () => {
     expect(text.split("\n").length).toBeLessThan(30);
   });
