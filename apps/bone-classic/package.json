@@ -1,0 +1,24 @@
+{
+  "name": "@one-baton/bone-classic",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A bodybuilding contest for a skeleton: one microphone, one belt, a roast shouted by voice.",
+  "scripts": {
+    "dev": "node server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/play.mjs",
+    "eval": "node eval/judge-eval.mjs"
+  },
+  "dependencies": {
+    "@one-baton/kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

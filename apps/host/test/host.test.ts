@@ -14,21 +14,43 @@ const post = (path: string, body: unknown) =>
   fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 describe("one server, two apps", () => {
-  it("serves the ghost's page and /api/state at the root", async () => {
+  it("serves Bone Classic's page and /api/state at the root (house judge only)", async () => {
     const page = await fetch(base + "/");
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await page.text()).toContain("Bone Classic");
 
     const state = await fetch(base + "/api/state?me=host-test");
     expect(state.status).toBe(200);
-    const body = (await state.json()) as Record<string, unknown>;
-    expect(body.token).toBe("noppera");
+    const body = (await state.json()) as { mic: { state: string }; belt: { score: number }; judge: string };
+    expect(body).toMatchObject({ mic: { state: "free" }, belt: { score: 0 }, judge: "house" });
   });
 
-  it("serves the ghost's sources with the types stripped", async () => {
-    const res = await fetch(base + "/src/face/pose.ts");
+  it("serves Bone Classic's browser sources with the types stripped, and none of its server code", async () => {
+    const res = await fetch(base + "/src/shared/poses.ts");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/javascript/);
+    expect((await fetch(base + "/src/game/arena.ts")).status).toBe(404);
+    expect((await fetch(base + "/src/judge/judge.ts")).status).toBe(404);
+  });
+
+  it("P20: gives exactly one of two simultaneous presses the microphone, in an arena of its own, and keeps arenas apart", async () => {
+    const [a, b] = await Promise.all([
+      post("/api/take?arena=host-race", { me: "ann", seat: "sa", key: "ka" }).then((r) => r.json() as Promise<{ result: string }>),
+      post("/api/take?arena=host-race", { me: "ben", seat: "sb", key: "kb" }).then((r) => r.json() as Promise<{ result: string }>),
+    ]);
+    expect([a.result, b.result].sort()).toEqual(["queued", "received"]);
+    const other = (await (await fetch(base + "/api/state?arena=host-other&me=x")).json()) as { mic: { state: string; waiting: number } };
+    expect(other.mic).toMatchObject({ state: "free", waiting: 0 });
+  });
+
+  it("refuses a typed shout and the judge preview in the world arena, and takes a typed shout elsewhere", async () => {
+    expect((await post("/api/shout", { me: "ann", seat: "s", key: "k", fence: 1, text: "hi", loud: 1, typed: true })).status).toBe(403);
+    expect((await post("/api/judge-preview", { text: "hi" })).status).toBe(404);
+    await post("/api/take?arena=host-typed", { me: "ann", seat: "s", key: "k0" });
+    const out = await post("/api/shout?arena=host-typed", { me: "ann", seat: "s", key: "k1", fence: 1, text: "Abs? That's a xylophone!", loud: 40, typed: true });
+    expect(out.status).toBe(200);
+    expect(await out.json()).toMatchObject({ ok: true, judge: "house", took: true });
   });
 
   it("serves Deploy Baton under /baton: status, take, and a second take is queued", async () => {
@@ -95,10 +117,10 @@ describe("one server, two apps", () => {
   });
 
   it("keeps the two apps' paths apart", async () => {
-    // The ghost's /api/take is not the baton: the baton's take body is refused as a ghost path, not answered as a take.
-    const ghostTake = await post("/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
-    expect(ghostTake.status).toBe(404);
-    expect(await ghostTake.json()).toEqual({ error: "not found" }); // the ghost's wording; the baton's would be "not-found"
+    // Bone Classic's /api/take is not the baton's: the baton's take body has keys the game does not know, so it is refused, not answered as a take.
+    const boneTake = await post("/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
+    expect(boneTake.status).toBe(400);
+    expect(await boneTake.json()).toEqual({ error: "bad request" }); // the game's wording; the baton's would be "bad-request"
     const after = await fetch(`${base}/baton/api/status?token=${encodeURIComponent("deploy:apart")}`);
     expect(after.status).toBe(404); // nothing was created in the baton
 
@@ -108,7 +130,7 @@ describe("one server, two apps", () => {
     expect(root.headers.get("content-type")).toMatch(/^text\/html/);
     expect(await root.text()).toContain("Deploy Baton");
 
-    // The ghost's state is not under /baton, and the baton's status is not at the root.
+    // The game's state is not under /baton, and the baton's status is not at the root.
     expect((await fetch(`${base}/baton/api/state?me=x`)).status).toBe(404);
     expect((await fetch(`${base}/api/status?token=t`)).status).toBe(404);
   });

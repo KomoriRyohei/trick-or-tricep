@@ -31,8 +31,8 @@ function fakeEnv(secrets?: string) {
       },
     })) as never,
   };
-  const never: ObjectNamespace = { idFromName: (n) => n, get: (() => { throw new Error("the ghost is not used here"); }) as never };
-  const env: RouterEnv = { GHOST: never, BATON: baton, ...(secrets === undefined ? {} : { BATON_AUTH_SECRETS: secrets }) };
+  const never: ObjectNamespace = { idFromName: (n) => n, get: (() => { throw new Error("the arena is not used here"); }) as never };
+  const env: RouterEnv = { ARENA: never, BATON: baton, ...(secrets === undefined ? {} : { BATON_AUTH_SECRETS: secrets }) };
   return { env, calls };
 }
 

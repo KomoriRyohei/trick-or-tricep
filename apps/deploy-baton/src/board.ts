@@ -4,7 +4,7 @@
  * types stripped, as `/board/board.js`). The time comes in as an argument: `ageMs` is how long ago the answer was read.
  */
 
-/** The page asks again this often while it is seen and used. The ghost's page does the same, slower (apps/noppera/src/client/poll.ts). */
+/** The page asks again this often while it is seen and used. Bone Classic's page follows the same idea with its own rule (apps/bone-classic/src/shared/poll.ts). */
 export const POLL_MS = 10_000;
 
 /** The labelled demo target of the public site (requirement 18). Here because this file has no import and the page, `api.ts` and `demo-loop.ts` all need it. */

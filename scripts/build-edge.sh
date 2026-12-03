@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build dist/edge, the Static Assets directory of the Cloudflare Worker (apps/edge).
-# Run scripts/build-site.sh first: it fetches the MediaPipe runtime and the face model into dist/site.
+# Build dist/edge, the Static Assets directory of the Cloudflare Worker (apps/edge): Bone Classic's page and its browser
+# modules, and the script of Deploy Baton's board. (The archived ghost's face model is no longer shipped, so
+# scripts/build-site.sh is not needed for this.)
 # The browser's TypeScript is stripped of its types and written as .js (Static Assets picks the Content-Type from the
 # file extension), with the import specifiers and the page's script tag rewritten to match.
 set -euo pipefail

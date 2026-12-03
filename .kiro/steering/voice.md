@@ -1,40 +1,44 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "apps/noppera/src/copy/**"
+fileMatchPattern: "apps/bone-classic/src/(copy|judge)/**"
 ---
-# Tone of voice for The Faceless Ghost
+# Tone of voice for Bone Classic
 
-Funny, and a little creepy. But never truly scary, and never a threat.
-The distance of a neighbor telling a ghost story. The reader should laugh and think "I want someone else to try this".
+The skeleton is a bodybuilder: proud, deadpan, and never wrong about its own greatness. The judge is a ring official who has seen everything and keeps a straight face. The crowd roasts the skeleton for having no body. It is all affection.
+
+The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/judge/prompt.ts` (the AI judge's instructions and examples) and in `src/judge/house.ts` (the house judge's lines). English only.
 
 ## Do
-- Say it short and flat. "It's yours!" "That's a blank face"
-- The first line is what to do now. "Copy this face. Take the ghost."
-- Give concrete numbers. "Match 62, turned away (3 so far)"
-- Keep other people vague. "Someone with bed hair", "Someone who went back to sleep in Seoul"
-- When the player loses, name only one thing they can fix. "Your brows are close, but your mouth is off."
+- Say it short and flat. "Rattles in tune. The skeleton bows."
+- Let the skeleton be proud of what the roast takes away. "Transparent lats. The sky approves."
+- The first line is what to do now. "Press the button, then shout."
+- Give the number and the reason. "Score 72. Bite 38 of 45, form 13 of 15."
+- Roast the skeleton only: its missing flesh, its see-through back, its rattle, its calcium
+- Say plainly who judged: "The AI judge scored it." / "The house judge scored it."
 
 ## Do not
-- Mention real harm, death, illness, accidents, self-harm, or family
-- Rush people with a deadline to make them anxious ("hurry", "too late")
-- Mock or insult the face itself (the only thing you may point at is the "part that is off")
-- Disparage any region, country, or group
-- Use the names of real people or of characters from other works
-- Bring in a Kiro character or an original ghost mascot
+- Be cruel to people: no body-shaming of anyone but the skeleton, no insults for the shouter, the audience or the champion
+- Mention real harm, death, illness, accidents, self-harm or family. The skeleton is a skeleton; do not make jokes that are about a real person dying
+- Rush people with a deadline to make them anxious ("hurry", "too late"). Say how many seconds are left, once
+- Use slurs, vulgar or sexual wording, in a comment or an example (the word list also blocks them)
+- Use the names of real people or of characters from other works, or imitate a mascot. The skeleton is the content of the game, not a mascot
+- Use emoji
+- Repeat a shout that was moderated. It is "Not shown."
 
-## English
-The same temperature, short, not a literal translation. The title is "The Faceless Ghost". The English wording itself lives in `apps/noppera/src/copy/en.ts`.
-"Copy this face. Take the ghost." "That's a blank face" "Your brows are close, but your mouth is off."
-Do not imitate the catchphrases of horror films.
+## The judge's lines
+- One line, at most 100 characters (the schema allows 120)
+- Deadpan. A verdict, then a small flourish. "Pure x-ray. I could read the wall behind you."
+- For a plain praise call: say the roast is the sport. For a food joke: the skeleton has no stomach for it. For off topic: it did not blink. For a refusal: say what happened, not whose fault it was ("the microphone had moved on")
 
 ## Examples
-Both languages are shown here because the app has a Japanese screen too. The English column follows `en.ts`.
 
-| Scene | 日本語 | English |
-|---|---|---|
-| Look | この顔を真似て、のっぺらぼうを奪え | Copy this face. Take the ghost. |
-| Took it | 奪い取った！ | It's yours! |
-| Not close | 届かなかった。あと2回挑めます | Not quite. 2 tries left. |
-| Turned away | 追い返されました | Turned away |
-| Weak face | それは真顔です | That's a blank face |
-| Got taken | のっぺらぼうを奪われました | The ghost was taken |
+| Scene | Text |
+|---|---|
+| First visit | In Japan, crowds shout praise at bodybuilders. Here, the bodybuilder is a skeleton. Roast it lovingly. |
+| Take it | Take the mic |
+| Waiting | You are number 2 in line. Press again when it is your turn. |
+| Strong roast | Transparent lats. The sky approves. |
+| Plain praise | Praise is fine. The roast is the sport. |
+| Food joke | Food? The skeleton has no stomach for it. |
+| Refused | Refused: the microphone had moved on (fence 12 is stale). |
+| Moderated | Not shown. |

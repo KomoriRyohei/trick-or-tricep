@@ -6,7 +6,7 @@ One Node process that serves both samples:
 |---|---|
 | `GET /healthz` | the host itself: `200 ok` |
 | `/baton`, `/baton/...` | Deploy Baton, with the prefix removed (`/baton/api/take` is its `/api/take`) |
-| everything else | the Faceless Ghost (`/`, `/api/*`, `/src/*`, `/mediapipe/*`, `/models/*`) |
+| everything else | Bone Classic (`/`, `/api/*`, `/src/*`), with the house judge only: there is no AI off Cloudflare |
 
 ```
 corepack pnpm --filter @one-baton/host dev      # http://127.0.0.1:8080
@@ -16,14 +16,16 @@ BATON_URL=http://localhost:8080/baton node ../deploy-baton/bin/baton.ts status d
 
 `HOST` defaults to `127.0.0.1` and `PORT` to `8080`.
 
+Play Bone Classic without a microphone in an arena of your own: `http://127.0.0.1:8080/?arena=test&say=Abs%3F%20That%27s%20a%20xylophone!&loud=80`, then press "Take the mic". A typed shout is refused in the `world` arena.
+
 ## Run exactly one instance
 
-The state of both samples is memory inside this process. A second instance would be a second, separate ghost and a second set of batons, and a restart empties the state. Do not scale it out, and do not let two overlap during a deploy.
+The state of both samples is memory inside this process. A second instance would be a second, separate set of arenas and batons, and a restart empties the state. Do not scale it out, and do not let two overlap during a deploy.
 
 ## HTTPS
 
-The host speaks plain HTTP and has no TLS code. The browser needs HTTPS before it opens the camera, so put a TLS-terminating proxy in front, send it to port 8080, and use `/healthz` as the health check.
+The host speaks plain HTTP and has no TLS code. The browser needs HTTPS before it opens the microphone, so put a TLS-terminating proxy in front, send it to port 8080, and use `/healthz` as the health check.
 
 ## Image
 
-`docker build -t one-baton .` from the repository root builds it (the face model and the MediaPipe wasm are fetched into the image by `scripts/build-site.sh`). It runs as the non-root user `node`.
+`docker build -t one-baton .` from the repository root builds it. It runs as the non-root user `node`. (The archived ghost's face model is no longer fetched into the image.)

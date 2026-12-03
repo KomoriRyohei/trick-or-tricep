@@ -1,5 +1,5 @@
 import { DEFAULT_HOLD_MS, readHoldMs } from "../../deploy-baton/src/baton.ts";
-import { DEFAULT_THRESHOLD } from "../../noppera/src/game/rule.ts";
+import { DEFAULT_THRESHOLD } from "../../../archive/noppera/src/game/rule.ts";
 
 /** The Worker's `vars` (wrangler.jsonc). On the Node servers these are `process.env`. */
 export interface EdgeVars {

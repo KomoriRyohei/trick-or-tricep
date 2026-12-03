@@ -1,7 +1,9 @@
 /** Between `Request`/`Response` and the plain (method, path, query, body) → (status, json) of the shared request logic. */
 
 export const MAX_BODY_BYTES = 4096;
-export const GHOST_JSON = "application/json; charset=utf-8";
+/** Bone Classic's JSON (and the archived ghost's: the same type). */
+export const API_JSON = "application/json; charset=utf-8";
+export const GHOST_JSON = API_JSON;
 export const BATON_JSON = "application/json";
 
 /** The body as text, or `null` if it is longer than `maxBytes`. Stops reading at the limit. */

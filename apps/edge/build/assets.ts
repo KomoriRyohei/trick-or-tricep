@@ -14,8 +14,8 @@ import { BOARD_FILES } from "../../deploy-baton/src/board-page.ts";
 /** Static Assets: the largest file a Worker version may hold (25 MiB, Workers Free and Paid). */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 
-/** The source folders of the ghost that the browser loads. The server-side folders (game, http) are not sent. */
-export const BROWSER_DIRS = ["client", "face", "copy"] as const;
+/** The source folders of Bone Classic that the browser loads. The server-side folders (game, http, judge) are not sent. */
+export const BROWSER_DIRS = ["client", "shared", "copy"] as const;
 
 export type Entry = { path: string; text: string } | { path: string; from: string };
 
@@ -34,29 +34,24 @@ export function relativeImports(js: string): string[] {
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]));
 
-/** Cache and security headers for the folders that never change under one name. (`_headers` is read by Static Assets, not served.) */
-export const HEADERS_FILE = `/mediapipe/*
-  Cache-Control: public, max-age=86400
-/models/*
-  Cache-Control: public, max-age=86400
+/** Headers for every asset. (`_headers` is read by Static Assets, not served.) */
+export const HEADERS_FILE = `/*
+  X-Content-Type-Options: nosniff
 `;
 
-/**
- * Every file of dist/edge. `site` is dist/site (scripts/build-site.sh): the MediaPipe runtime and the face model, which are
- * copied as they are and served from our own origin.
- */
-export function collectEntries(repoRoot: string, siteDir: string): Entry[] {
-  const noppera = join(repoRoot, "apps", "noppera");
+/** Every file of dist/edge. */
+export function collectEntries(repoRoot: string): Entry[] {
+  const bone = join(repoRoot, "apps", "bone-classic");
   const entries: Entry[] = [];
 
-  const html = readFileSync(join(noppera, "index.html"), "utf8");
+  const html = readFileSync(join(bone, "index.html"), "utf8");
   if (!html.includes('src="/src/client/main.ts"')) throw new Error("index.html no longer loads /src/client/main.ts; update build/assets.ts");
   entries.push({ path: "index.html", text: html.replace('src="/src/client/main.ts"', 'src="/src/client/main.js"') });
 
   for (const dir of BROWSER_DIRS) {
-    const root = join(noppera, "src", dir);
+    const root = join(bone, "src", dir);
     for (const file of walk(root).filter((f) => f.endsWith(".ts"))) {
-      const rel = relative(join(noppera, "src"), file).split(/[\\/]/).join("/");
+      const rel = relative(join(bone, "src"), file).split(/[\\/]/).join("/");
       entries.push({ path: `src/${rel.slice(0, -3)}.js`, text: stripAndRewrite(readFileSync(file, "utf8")) });
     }
   }
@@ -67,9 +62,6 @@ export function collectEntries(repoRoot: string, siteDir: string): Entry[] {
     entries.push({ path: `board/${name}.js`, text: stripAndRewrite(source) });
   }
 
-  for (const file of walk(siteDir)) {
-    entries.push({ path: relative(siteDir, file).split(/[\\/]/).join("/"), from: file });
-  }
   entries.push({ path: "_headers", text: HEADERS_FILE });
   return entries;
 }
@@ -88,7 +80,7 @@ export function checkEntries(entries: readonly Entry[]): string[] {
       }
     }
   }
-  for (const needed of ["index.html", "src/client/main.js", "board/board-client.js", "board/board.js", "models/face_landmarker.task", "mediapipe/vision_bundle.mjs"]) {
+  for (const needed of ["index.html", "src/client/main.js", "src/shared/poses.js", "src/copy/en.js", "board/board-client.js", "board/board.js"]) {
     if (!paths.has(needed)) problems.push(`${needed} is missing`);
   }
   return problems;

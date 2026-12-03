@@ -1,22 +1,16 @@
 /**
- * Writes dist/edge. Run by scripts/build-edge.sh, after scripts/build-site.sh.
+ * Writes dist/edge. Run by scripts/build-edge.sh.
  *   node apps/edge/build/build.ts
  */
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkEntries, collectEntries } from "./assets.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const site = join(root, "dist", "site");
 const out = join(root, "dist", "edge");
 
-if (!existsSync(join(site, "models", "face_landmarker.task"))) {
-  console.error("dist/site is missing the face model. Run scripts/build-site.sh first.");
-  process.exit(1);
-}
-
-const entries = collectEntries(root, site);
+const entries = collectEntries(root);
 const problems = checkEntries(entries);
 if (problems.length > 0) {
   for (const p of problems) console.error(p);

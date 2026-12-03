@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,31 +38,38 @@ describe("the browser build: .ts specifiers become .js", () => {
 });
 
 describe("dist/edge from the real sources", () => {
-  const site = mkdtempSync(join(tmpdir(), "edge-site-"));
-  for (const f of ["models/face_landmarker.task", "mediapipe/vision_bundle.mjs", "mediapipe/wasm/vision_wasm_internal.wasm"]) {
-    mkdirSync(dirname(join(site, f)), { recursive: true });
-    writeFileSync(join(site, f), "x");
-  }
-  afterAll(() => rmSync(site, { recursive: true, force: true }));
-  const entries = collectEntries(root, site);
+  const scratch = mkdtempSync(join(tmpdir(), "edge-assets-"));
+  afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+  const entries = collectEntries(root);
 
-  it("has the page, the modules the page loads, the model and the wasm, and no import points at a file that is not there", () => {
+  it("has the page, the modules the page loads and Deploy Baton's board, and no import points at a file that is not there", () => {
     expect(checkEntries(entries)).toEqual([]);
     const paths = entries.map((e) => e.path);
-    for (const p of ["index.html", "src/client/main.js", "src/face/pose.js", "src/copy/index.js", "board/board.js", "board/board-client.js", "models/face_landmarker.task", "mediapipe/wasm/vision_wasm_internal.wasm", "_headers"]) expect(paths).toContain(p);
+    for (const p of ["index.html", "src/client/main.js", "src/client/skeleton.js", "src/client/voice.js", "src/shared/poses.js", "src/shared/moderation.js", "src/copy/en.js", "board/board.js", "board/board-client.js", "_headers"]) expect(paths).toContain(p);
   });
 
-  it("emits no .ts file, loads the .js entry, and sends none of the server-side code", () => {
+  it("emits no .ts file, loads the .js entry, and sends none of the server-side code or the archived ghost", () => {
     const paths = entries.map((e) => e.path);
     expect(paths.filter((p) => p.endsWith(".ts"))).toEqual([]);
-    expect(paths.filter((p) => p.startsWith("src/game/") || p.startsWith("src/http/"))).toEqual([]);
+    expect(paths.filter((p) => /^src\/(game|http|judge)\//.test(p))).toEqual([]);
+    expect(paths.filter((p) => /mediapipe|models|face/.test(p))).toEqual([]);
     const html = entries.find((e) => e.path === "index.html") as { text: string };
     expect(html.text).toContain('src="/src/client/main.js"');
     expect(html.text).not.toContain("main.ts");
   });
 
+  it("the page's modules import no server code, and the page has no text box but the name field", () => {
+    for (const e of entries) {
+      if (!("text" in e) || !e.path.startsWith("src/")) continue;
+      expect(e.text, e.path).not.toMatch(/\.\.\/(game|http|judge)\//);
+    }
+    const html = (entries.find((e) => e.path === "index.html") as { text: string }).text;
+    expect([...html.matchAll(/<(input|textarea)\b/g)]).toHaveLength(1);
+    expect(html).toContain('id="name"');
+  });
+
   it("a file over the Static Assets limit is reported", () => {
-    const big = join(site, "big.bin");
+    const big = join(scratch, "big.bin");
     writeFileSync(big, "");
     truncateSync(big, MAX_ASSET_BYTES + 1); // a sparse file: the check reads only the size
     const problems = checkEntries([...entries, { path: "models/big.bin", from: big }]);

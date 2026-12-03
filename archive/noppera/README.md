@@ -1,6 +1,8 @@
 # Lend your face to the faceless ghost
 
-It runs locally (below) and on the public Worker (`apps/edge`, one Durable Object for the ghost).
+> **Archived.** This was sample 1 of One Baton Kit. It was replaced at `/` by [Bone Classic](../../apps/bone-classic), which needs no camera and no model download. The ghost stays here, in the workspace, so its tests still run and its rules are kept (`corepack pnpm --filter @one-baton/noppera test`). It is off the routes of `apps/edge` and `apps/host`; its Durable Object class stays bound in `apps/edge` so that nothing it stored is deleted. Run it alone with `node server.ts` from this folder (it needs `./scripts/build-site.sh` first). Paths below that say `apps/noppera` mean this folder, `archive/noppera`.
+
+It runs locally (below). Until it was archived it also ran on the public Worker (`apps/edge`, one Durable Object for the ghost).
 
 There is one ghost in the world, and it has no face of its own. It wears the funny face of the last person who caught it.
 Copy that face well enough and the ghost is yours: lend it your own funny face and send it on.

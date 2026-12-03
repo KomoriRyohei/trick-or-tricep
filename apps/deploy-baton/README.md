@@ -172,7 +172,6 @@ You need Node 24, a Cloudflare account, and a clone of this repository.
 
 ```sh
 corepack pnpm install
-./scripts/build-site.sh                  # once: the ghost's face model; the Worker serves both samples
 cd apps/edge
 corepack pnpm exec wrangler login
 corepack pnpm deploy                     # builds dist/edge, then wrangler deploy

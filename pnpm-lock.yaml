@@ -8,6 +8,25 @@ importers:
 
   .: {}
 
+  apps/bone-classic:
+    dependencies:
+      '@one-baton/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+
   apps/deploy-baton:
     dependencies:
       '@modelcontextprotocol/sdk':
@@ -70,7 +89,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
 
-  apps/noppera:
+  apps/on-call-example:
     dependencies:
       '@one-baton/kit':
         specifier: workspace:*
@@ -89,7 +108,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
 
-  apps/on-call-example:
+  archive/noppera:
     dependencies:
       '@one-baton/kit':
         specifier: workspace:*

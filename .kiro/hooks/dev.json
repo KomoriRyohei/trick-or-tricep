@@ -13,10 +13,21 @@
       "timeout": 120
     },
     {
+      "name": "bone-classic-tests-on-save",
+      "description": "Run Bone Classic's tests (the belt, the microphone, the judge gate) when the agent saves a file under apps/bone-classic.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/bone-classic/.*\\.(ts|mjs)$",
+      "action": {
+        "type": "command",
+        "command": "./scripts/hook-test.sh @one-baton/bone-classic"
+      },
+      "timeout": 120
+    },
+    {
       "name": "noppera-tests-on-save",
       "description": "After the agent saves the faceless-ghost app or its tests, run its tests: the score, the sliders, three tries, turned away, the ten-minute stand-in face.",
       "trigger": "PostFileSave",
-      "matcher": "(^|/)apps/noppera/(src|test)/.*\\.ts$",
+      "matcher": "(^|/)archive/noppera/(src|test)/.*\\.ts$",
       "action": {
         "type": "command",
         "command": "./scripts/hook-test.sh @one-baton/noppera"
@@ -60,7 +71,7 @@
       "name": "privacy-guard-on-save",
       "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
       "trigger": "PostFileSave",
-      "matcher": "(^|/)apps/.*\\.(ts|tsx|html|mjs)$",
+      "matcher": "(^|/)(apps|archive)/.*\\.(ts|tsx|html|mjs)$",
       "action": {
         "type": "command",
         "command": "./scripts/guard-privacy.sh"
@@ -71,10 +82,10 @@
       "name": "voice-check-on-copy-save",
       "description": "After the agent saves the app's wording, check it against the voice rules and that Japanese and English have the same keys.",
       "trigger": "PostFileSave",
-      "matcher": "(^|/)apps/noppera/src/copy/.*\\.ts$",
+      "matcher": "(^|/)(apps/bone-classic|archive/noppera)/src/copy/.*\\.ts$",
       "action": {
         "type": "agent",
-        "prompt": "The wording in apps/noppera/src/copy was just saved. Compare it with .kiro/steering/voice.md. List, with line numbers, any phrase that breaks the \"do not\" rules (real harm, death, illness, self-harm, rushing the player, naming a group, a character or mascot) and suggest a replacement. Check that ja.ts and en.ts have the same keys and that en.ts contains no Japanese characters. Do not rewrite the files yourself."
+        "prompt": "The wording in the copy files of the app that was saved (apps/bone-classic/src/copy or archive/noppera/src/copy) was just saved. Compare it with .kiro/steering/voice.md. List, with line numbers, any phrase that breaks the \"do not\" rules (real harm, death, illness, self-harm, rushing the player, naming a group, a character or mascot) and suggest a replacement. Check that ja.ts and en.ts have the same keys and that en.ts contains no Japanese characters. Do not rewrite the files yourself."
       }
     },
     {

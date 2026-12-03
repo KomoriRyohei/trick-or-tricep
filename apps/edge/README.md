@@ -1,13 +1,16 @@
 # @one-baton/edge
 
-Both samples on Cloudflare Workers and Durable Objects (free plan): the ghost at `/`, Deploy Baton at `/baton`, `GET /healthz`.
-The container in `apps/host` stays as the fallback. Spec: `.kiro/specs/hosting` (Part B).
+Both samples on Cloudflare Workers and Durable Objects (free plan): Bone Classic at `/` (and `/api/*`), Deploy Baton at `/baton`, `GET /healthz`.
+The container in `apps/host` stays as the fallback (it has no AI: the house judge scores there). Spec: `.kiro/specs/hosting` (Part B) and `.kiro/specs/bone-classic`.
 
-- **One Durable Object per baton**: `idFromName(token id)`. `deploy:web` is its own object; the real ghost `noppera` is one; each demo ghost `demo-<me>-<n>` is one.
+- **One Durable Object per arena**: `idFromName("arena:<id>")`. `arena:world` is the world's. Each holds the microphone and the belt (two kit batons), the record, the judge cache, the AI budget and the audience (memory).
+- **One Durable Object per Deploy Baton token**: `idFromName(token id)`. `deploy:web` is its own object.
+- **The archived ghost** (`archive/noppera`): its class `GhostObject` is still bound (binding `GHOST`) and still in migration `v1`, but no route reaches it. It is kept, not deleted, because deleting a Durable Object class (`deleted_classes`) erases its stored data and cannot be undone. Remove it only on purpose, with a new migration tag.
 - **State** in the object's SQLite storage through `doStore`, a `BatonStore` that lives in the kit (`@one-baton/kit`, `packages/kit/src/store/durable-object.ts`) and passes the kit's `runStoreContract` (`packages/kit/test/props/durable-object-store.pbt.test.ts`).
+- **Workers AI** is the judge: the binding `AI` (`"ai": { "binding": "AI" }`), model in the var `JUDGE_MODEL` (default `@cf/meta/llama-3.3-70b-instruct-fp8-fast`). In `wrangler dev` the binding calls the real service on your account. With no binding, or with the free allocation used up, the house judge answers and the result says so.
+- **Bone Classic hold alarm**: while someone holds the microphone, the object's alarm is set for the end of the 5 seconds (and, for a hand-over nobody takes, for the end of the 8-second lease). When it rings, the microphone goes to the head of the queue or is released. Any request also does this lazily, so a late alarm costs only the wait.
 - **Team tokens** (optional): when the Worker secret `BATON_AUTH_SECRETS` is set, a Deploy Baton request with an `Authorization: Bearer` token is verified in the Worker (no state), and goes to the object `idFromName("<team>/<token id>")`, so team A's `deploy:web` and team B's are two objects. A request with no token goes to the object of the plain token id (the open playground), as before. The Worker adds one internal header, `x-baton-caller`, to a verified request, and the object uses it only to label names on the board. See `apps/deploy-baton/README.md`, "Use it with your team in 10 minutes".
 - **Deploy Baton hold alarm**: while someone holds, the object's alarm is set for the end of the hold. When it rings, the right goes to the head of the queue (or is released), so `baton status` shows it without anyone asking. The queued caller's `take` is then `received` with the same fence.
-- **Ghost demo** runs from the demo object's alarm, one step per ring.
 - **Baton demo target** `demo:loop` (`/baton?token=demo:loop`): three simulated callers (`ana`, `ci:web`, `kiro-agent`) take, queue, pass and sometimes let a 20-second hold run out, using the real baton operations. A status request runs the step that is due and the object's alarm runs the next ones, for a minute after the last request; then it stops. Writes to any `demo:*` token are refused (403 `demo-token`). Absent on the Node servers.
 - **Static files** come from Workers Static Assets (`dist/edge`), so a page load is not a Worker request.
 
@@ -15,20 +18,19 @@ The container in `apps/host` stays as the fallback. Spec: `.kiro/specs/hosting` 
 
 ```sh
 corepack pnpm install
-./scripts/build-site.sh                       # once: the face model and the MediaPipe wasm into dist/site
 cd apps/edge
 corepack pnpm build                           # dist/edge (types stripped, .js files)
-corepack pnpm dev                             # wrangler dev, http://127.0.0.1:8787
+corepack pnpm dev                             # wrangler dev, http://127.0.0.1:8787 (the AI binding uses your account)
 corepack pnpm test                            # vitest in Node, no workerd
 corepack pnpm typecheck
 ```
 
-Smoke test against a running instance (a short hold shows the alarm hand-over):
+Smoke test against a running instance (every Bone Classic check runs in an `e2e-<random>` arena, never in the world):
 
 ```sh
 corepack pnpm dev -- --var BATON_HOLD_MS:3000
 node smoke.mjs http://127.0.0.1:8787
-SMOKE_SKIP_ALARM=1 node smoke.mjs https://one-baton-kit.<you>.workers.dev     # the deployed one has the 10-minute hold
+SMOKE_SKIP_ALARM=1 node smoke.mjs https://one-baton-kit.<you>.workers.dev     # the deployed Deploy Baton has the 10-minute hold
 ```
 
 `BATON_URL=http://127.0.0.1:8787/baton node ../deploy-baton/bin/baton.ts take deploy:web --as you` works the same as against the container.
@@ -39,7 +41,7 @@ SMOKE_SKIP_ALARM=1 node smoke.mjs https://one-baton-kit.<you>.workers.dev     # 
 corepack pnpm deploy        # builds dist/edge, then wrangler deploy (log in with `wrangler login` first)
 ```
 
-The first deploy creates the two Durable Object classes from the `migrations` entry in `wrangler.jsonc`. Settings are the `vars` there: `NOPPERA_THRESHOLD` (60) and `BATON_HOLD_MS` (600000).
+The deploy applies migration `v2` (it creates `ArenaObject`; `GhostObject` and `BatonObject` are already there). Settings are the `vars` in `wrangler.jsonc`: `JUDGE_MODEL`, `BATON_HOLD_MS` (600000), and `NOPPERA_THRESHOLD` (the archived ghost's, unused).
 
 Team tokens are a **secret**, not a `var`: do not put it in `wrangler.jsonc`.
 
@@ -50,16 +52,19 @@ corepack pnpm exec wrangler secret put BATON_AUTH_SECRETS   # paste it when aske
 
 For `wrangler dev`, put `BATON_AUTH_SECRETS=...` in `apps/edge/.dev.vars` (ignored by git). `smoke.mjs` does not use tokens.
 
-## The ghost's end-to-end script
+## Bone Classic's scripts
 
-`node ../noppera/e2e/solo.mjs --lang=en --base=http://127.0.0.1:8787` against `wrangler dev` is fine. **Do not run it against the deployed site:** it takes the real ghost there (it copies the face, sends its own face off, starts the demo). It refuses any `--base` that is not `localhost` or `127.0.0.1`, and says so; `--allow-remote` overrides that, and should be used only against a deployment you are willing to change. For the deployed one, use `smoke.mjs` as above.
+- `node ../bone-classic/e2e/play.mjs --base=http://127.0.0.1:8787` plays a round in headless Chrome with typed shouts. It makes its own arena (`e2e-<random>`) and never touches `world`, so it may be pointed at the deployed site too.
+- `node ../bone-classic/eval/judge-eval.mjs --base=http://127.0.0.1:8787` sends 20 fixed shouts twice each to `POST /api/judge-preview` and prints how steady the judge is. About 1,600 of the day's 10,000 free neurons.
 
 ## Budget (Free plan)
 
-Workers 100,000 requests a day, Durable Objects 100,000 requests a day and 13,000 GB-s a day. A polled state read is one of each. The page polls at most every 15 seconds, only while visible, and stops after 10 minutes without a touch: about 280 requests of each kind per active visitor-hour, so about 350 visitor-hours a day for the ghost alone.
+Workers 100,000 requests a day, Durable Objects 100,000 requests a day and 13,000 GB-s a day. A polled state read is one of each. Bone Classic's page polls every 2 seconds while a round is live and the tab is seen, every 10 seconds when idle, and stops after 10 minutes without a touch: at most 1,800 requests of each kind per visitor-hour (360 when idle), so about 55 visitor-hours of fully live play a day, or about 277 when idle. A poll writes nothing (the audience is memory); a press writes about 4 rows and a shout about 30, of the 100,000 rows written a day.
 
-The board at `/baton` polls every 10 seconds under the same rules: 360 requests of each kind per visitor-hour, 60 for an abandoned tab. The labelled demo target `demo:loop` adds the loop's alarms: at most one per 6 seconds, and only while someone watched in the last minute, so an unwatched object costs nothing. Worst case, a board tab kept open and in use all day is about 14,400 alarms (Object requests) and, at about 5 rows written per step (estimated from `src/store.ts`, not measured), about 72,000 of the 100,000 rows a day. One visitor on the demo board is about 960 Object requests an hour (360 polls and 600 alarms), about 100 such visitor-hours a day. The ghost, the real baton, the board and the loop share the same daily limits; the calculation is in `.kiro/specs/hosting/design.md`.
+Workers AI: 10,000 neurons a day on the Free plan. One judgement is about 40 neurons (900 input tokens at 26,668 neurons per million, 80 output tokens at 204,805 per million), so about 250 a day. The arena caps its own AI calls (200 a day in `world`, 20 elsewhere) and caches repeated shouts. Above the allocation the request is refused, not billed, and the house judge answers. The calculation is in `.kiro/specs/bone-classic/design.md`.
+
+The board at `/baton` polls every 10 seconds under the same rules: 360 requests of each kind per visitor-hour, 60 for an abandoned tab. The labelled demo target `demo:loop` adds the loop's alarms: at most one per 6 seconds, and only while someone watched in the last minute, so an unwatched object costs nothing. Worst case, a board tab kept open and in use all day is about 14,400 alarms (Object requests) and, at about 5 rows written per step (estimated from `src/store.ts`, not measured), about 72,000 of the 100,000 rows a day. One visitor on the demo board is about 960 Object requests an hour (360 polls and 600 alarms), about 100 such visitor-hours a day. Bone Classic, the real baton, the board and the loop share the same daily limits; the calculation is in `.kiro/specs/hosting/design.md`.
 
 ## Not on the edge
 
-The scores log (`dist/noppera/attempts.jsonl`) and `/api/attempts`; there is nowhere to keep them.
+The archived ghost's scores log (`dist/noppera/attempts.jsonl`) and `/api/attempts`; there is nowhere to keep them. Bone Classic's AI exists only here: the Node host and the container use the house judge.

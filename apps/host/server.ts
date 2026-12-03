@@ -4,10 +4,10 @@
  *
  *   /healthz      200 "ok", answered here, touches neither app
  *   /baton/...    Deploy Baton, with the prefix removed (/baton/api/take is its /api/take)
- *   everything else  the Faceless Ghost (/, /api/*, /src/*, /mediapipe/*, /models/*)
+ *   everything else  Bone Classic (/, /api/*, /src/*), with the house judge only (there is no AI off Cloudflare)
  *
  * The state of both apps is memory inside this process, so it must run as exactly one instance.
- * It speaks plain HTTP; the HTTPS that the camera needs in the browser is the proxy's job.
+ * It speaks plain HTTP; the HTTPS that the microphone needs in the browser is the proxy's job.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -21,7 +21,7 @@ import { readAuthSecrets } from "../deploy-baton/src/gate.ts";
 import { BOARD_FILES, boardPage } from "../deploy-baton/src/board-page.ts";
 import { createRequestHandler } from "../deploy-baton/server.ts";
 import { rewriteSpecifiers } from "../edge/build/assets.ts";
-import { handleRequest as ghost } from "../noppera/server.ts";
+import { createBoneHandler } from "../bone-classic/server.ts";
 
 export const BATON_PREFIX = "/baton";
 
@@ -62,6 +62,7 @@ function originOf(req: IncomingMessage): string {
 export function createHostHandler(options: { holdMs?: number; secrets?: readonly string[] } = {}): (req: IncomingMessage, res: ServerResponse) => void {
   // One handler, so one baton and one store, for as long as the process lives. No request log line carries an address.
   const teams = (options.secrets?.length ?? 0) > 0;
+  const bone = createBoneHandler();
   const baton = createRequestHandler({
     ...(options.holdMs === undefined ? {} : { holdMs: options.holdMs }),
     ...(options.secrets === undefined ? {} : { secrets: options.secrets }),
@@ -91,7 +92,7 @@ export function createHostHandler(options: { holdMs?: number; secrets?: readonly
       baton(req, res);
       return;
     }
-    ghost(req, res);
+    bone(req, res);
   };
 }
 
@@ -139,5 +140,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(e instanceof TypeError ? `BATON_AUTH_SECRETS: ${e.message}` : e instanceof Error ? e.message : String(e));
     process.exit(2);
   }
-  console.log(`one-baton host listening on http://${host}:${port}  (ghost at /, Deploy Baton at ${BATON_PREFIX}, health at /healthz; run exactly one instance)`);
+  console.log(`one-baton host listening on http://${host}:${port}  (Bone Classic at /, Deploy Baton at ${BATON_PREFIX}, health at /healthz; run exactly one instance)`);
 }

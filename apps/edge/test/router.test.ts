@@ -12,7 +12,7 @@ interface Call {
 
 /** Fake Durable Object namespaces that only write down what they were asked, and answer 200 `{"from":"object"}`. */
 function fakeEnv() {
-  const calls: { ghost: Call[]; baton: Call[]; assets: string[] } = { ghost: [], baton: [], assets: [] };
+  const calls: { arena: Call[]; baton: Call[]; assets: string[] } = { arena: [], baton: [], assets: [] };
   const ns = (list: Call[]): ObjectNamespace => ({
     idFromName: (name) => name,
     get: ((id: string) => ({
@@ -24,7 +24,7 @@ function fakeEnv() {
     })) as never,
   });
   const env: RouterEnv = {
-    GHOST: ns(calls.ghost),
+    ARENA: ns(calls.arena),
     BATON: ns(calls.baton),
     ASSETS: { fetch: async (request) => { calls.assets.push(new URL(request.url).pathname); return new Response("asset"); } },
   };
@@ -40,7 +40,7 @@ describe("routing", () => {
     const { env, calls } = fakeEnv();
     const res = await send(env, "/healthz");
     expect([res.status, await res.text()]).toEqual([200, "ok"]);
-    expect(calls).toEqual({ ghost: [], baton: [], assets: [] });
+    expect(calls).toEqual({ arena: [], baton: [], assets: [] });
   });
 
   it("sends a Deploy Baton request to the object of its token, with the prefix removed and nothing but the body and its type", async () => {
@@ -52,7 +52,7 @@ describe("routing", () => {
     expect([call.name, call.method, call.path]).toEqual(["deploy:web", "POST", "/api/take"]);
     expect(JSON.parse(call.body)).toEqual({ token: "deploy:web", as: "ann", key: "k1" });
     expect(Object.keys(call.headers)).toEqual(["content-type"]); // no User-Agent, no address
-    expect(calls.ghost).toEqual([]);
+    expect(calls.arena).toEqual([]);
   });
 
   it("sends status and check by the token in the query, keeping the query", async () => {
@@ -97,9 +97,10 @@ describe("routing", () => {
     }
     const d = await post(env, "/baton/api/take", "x".repeat(5000));
     expect([d.status, await d.json()]).toEqual([400, { error: "bad-request" }]);
+    // Deploy Baton's take body is not Bone Classic's: it has keys the game does not know, so it is refused here, and no arena is made.
     const e = await post(env, "/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
-    expect([e.status, await e.json()]).toEqual([404, { error: "not found" }]); // the ghost's wording
-    expect(calls).toEqual({ ghost: [], baton: [], assets: [] });
+    expect([e.status, await e.json()]).toEqual([400, { error: "bad request" }]);
+    expect(calls).toEqual({ arena: [], baton: [], assets: [] });
   });
 
   it("refuses a write to any demo:* token before any object, answers another demo token without one, and sends demo:loop's status to its object", async () => {
@@ -116,35 +117,56 @@ describe("routing", () => {
     expect(calls.baton.map((c) => [c.name, c.path])).toEqual([["demo:loop", "/api/status?token=demo:loop&board=1"]]);
   });
 
-  it("sends the ghost's /api to the object of its token: the real ghost by default, a demo ghost only for its own player", async () => {
+  it("P20: sends Bone Classic's /api to the object of its arena only: the world by default, an arena of its own by ?arena=", async () => {
     const { env, calls } = fakeEnv();
     await send(env, "/api/state?me=ann");
-    await send(env, "/api/state?me=ann&token=demo-ann-3");
-    await send(env, "/api/state?me=ann&token=noppera");
-    await post(env, "/api/attempt", { me: "ann", key: "k", pose: "A".repeat(76), src: "slider", token: "demo-ann-3" });
-    await post(env, "/api/demo/start", { me: "ann" });
-    expect(calls.ghost.map((c) => c.name)).toEqual(["noppera", "demo-ann-3", "noppera", "demo-ann-3", "noppera"]);
-    const bad = await send(env, "/api/state?me=ann&token=demo-bob-3");
-    expect([bad.status, await bad.json()]).toEqual([400, { error: "bad request" }]);
-    const noMe = await send(env, "/api/state");
-    expect(noMe.status).toBe(400);
-    expect(calls.ghost).toHaveLength(5);
+    await send(env, "/api/state?me=ann&arena=world");
+    await send(env, "/api/state?me=ann&arena=e2e-abc123");
+    await post(env, "/api/take?arena=e2e-abc123", { me: "ann", seat: "s1", key: "k1", name: "Ann" });
+    await post(env, "/api/shout?arena=e2e-abc123", { me: "ann", seat: "s1", key: "k2", fence: 1, text: "Abs?", loud: 50, typed: true });
+    await post(env, "/api/cheer", { me: "ann" });
+    expect(calls.arena.map((c) => c.name)).toEqual(["arena:world", "arena:world", "arena:e2e-abc123", "arena:e2e-abc123", "arena:e2e-abc123", "arena:world"]);
+    expect(calls.arena[3]!.path).toBe("/api/take?arena=e2e-abc123");
+    expect(JSON.parse(calls.arena[3]!.body)).toEqual({ me: "ann", seat: "s1", key: "k1", name: "Ann" });
+    expect(calls.baton).toEqual([]);
+  });
+
+  it("refuses without waking an arena: a bad arena id, a bad body, a typed shout or a judge preview in the world, an unknown path", async () => {
+    const { env, calls } = fakeEnv();
+    const bad = await send(env, "/api/state?me=ann&arena=has%20space");
+    expect([bad.status, await bad.json()]).toEqual([400, { error: "bad arena" }]);
+    expect((await send(env, `/api/state?me=ann&arena=${"x".repeat(33)}`)).status).toBe(400);
+    expect((await send(env, "/api/state")).status).toBe(400);
+    const extra = await post(env, "/api/shout?arena=t", { me: "ann", seat: "s", key: "k", fence: 1, text: "x", loud: 1, score: 100 });
+    expect(extra.status).toBe(400);
+    const typed = await post(env, "/api/shout", { me: "ann", seat: "s", key: "k", fence: 1, text: "hello", loud: 50, typed: true });
+    expect([typed.status, await typed.json()]).toEqual([403, { error: "typed-not-allowed" }]);
+    expect((await post(env, "/api/judge-preview", { text: "hello" })).status).toBe(404);
+    expect((await send(env, "/api/nothing")).status).toBe(404);
+    expect(calls.arena).toEqual([]);
+  });
+
+  it("lets a typed shout and the judge preview through outside the world arena", async () => {
+    const { env, calls } = fakeEnv();
+    await post(env, "/api/shout?arena=e2e-x", { me: "ann", seat: "s", key: "k", fence: 1, text: "hello", loud: 50, typed: true });
+    await post(env, "/api/judge-preview?arena=e2e-x", { text: "hello" });
+    expect(calls.arena.map((c) => c.name)).toEqual(["arena:e2e-x", "arena:e2e-x"]);
   });
 
   it("never routes an internal path to an object", async () => {
     const { env, calls } = fakeEnv();
     await post(env, "/_internal/demo-init", { token: "demo-ann-1" });
     await send(env, "/api/../_internal/demo-init");
-    expect(calls.ghost).toEqual([]);
+    expect(calls.arena).toEqual([]);
     expect(calls.baton).toEqual([]);
   });
 
   it("serves everything else from Static Assets, and a path that only starts like /baton is not Deploy Baton", async () => {
     const { env, calls } = fakeEnv();
-    for (const path of ["/", "/src/client/main.js", "/models/face_landmarker.task", "/batonx/api/status?token=t", "/nothing-here"]) {
+    for (const path of ["/", "/src/client/main.js", "/src/shared/poses.js", "/batonx/api/status?token=t", "/nothing-here"]) {
       expect(await (await send(env, path)).text()).toBe("asset");
     }
-    expect(calls.assets).toEqual(["/", "/src/client/main.js", "/models/face_landmarker.task", "/batonx/api/status", "/nothing-here"]);
+    expect(calls.assets).toEqual(["/", "/src/client/main.js", "/src/shared/poses.js", "/batonx/api/status", "/nothing-here"]);
     expect(calls.baton).toEqual([]);
   });
 

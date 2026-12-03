@@ -1,11 +1,11 @@
 import { createCallerAuth } from "@one-baton/kit";
+import { planBone } from "../../bone-classic/src/http/api.ts";
 import { planBaton, type LogEntry } from "../../deploy-baton/src/api.ts";
 import { gate, readAuthSecrets } from "../../deploy-baton/src/gate.ts";
 import { createBaton } from "../../deploy-baton/src/baton.ts";
 import { boardPage } from "../../deploy-baton/src/board-page.ts";
 import { validToken } from "../../deploy-baton/src/names.ts";
-import { planGhost } from "../../noppera/src/http/api.ts";
-import { BATON_JSON, forwardTo, GHOST_JSON, jsonResponse, MAX_BODY_BYTES, readLimited } from "./http.ts";
+import { API_JSON, BATON_JSON, forwardTo, jsonResponse, MAX_BODY_BYTES, readLimited } from "./http.ts";
 
 export const BATON_PREFIX = "/baton";
 
@@ -17,11 +17,13 @@ export interface ObjectNamespace {
   get(id: never): ObjectStub;
 }
 export interface RouterEnv {
-  /** One object per ghost token: the real ghost "noppera", and each demo ghost. */
-  GHOST: ObjectNamespace;
+  /** One object per Bone Classic arena: `arena:<id>`. */
+  ARENA: ObjectNamespace;
   /** One object per Deploy Baton token. */
   BATON: ObjectNamespace;
-  /** Static Assets. Only reached for a path that is not an API path (the pages, /src, /board, /mediapipe, /models). */
+  /** The archived Faceless Ghost's objects. Bound so that its stored data and its migration stay valid; no route reaches it. */
+  GHOST?: ObjectNamespace;
+  /** Static Assets. Only reached for a path that is not an API path (the page, /src, /board). */
   ASSETS?: { fetch(request: Request): Promise<Response> };
   /** The Worker secret `BATON_AUTH_SECRETS` (`wrangler secret put`): comma-separated, the first signs, all verify. Not set: no team tokens. */
   BATON_AUTH_SECRETS?: string;
@@ -37,10 +39,11 @@ const text = (status: number, body: string) => new Response(body, { status, head
 const html = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 
 /**
- * The Worker's routing, the same as apps/host: `/healthz`, `/baton` and `/baton/...` (Deploy Baton, prefix removed), the
- * ghost's `/api/...`, and everything else from Static Assets. A request that needs state goes to the one Durable Object of
- * its token. A request that is refused without state (a bad body, an unknown path, a token that is not an id) is answered
- * here, and costs no Durable Object request. Only the body and its type are passed on: no address, no User-Agent.
+ * The Worker's routing, the same as apps/host: `/healthz`, `/baton` and `/baton/...` (Deploy Baton, prefix removed), Bone
+ * Classic's `/api/...`, and everything else from Static Assets. A request that needs state goes to the one Durable Object of
+ * its arena or token. A request that is refused without state (a bad arena, a bad body, an unknown path, a typed shout in the
+ * world arena, a token that is not an id) is answered here, and costs no Durable Object request. Only the body and its type are
+ * passed on: no address, no User-Agent.
  */
 export async function route(request: Request, env: RouterEnv): Promise<Response> {
   const url = new URL(request.url);
@@ -77,14 +80,14 @@ export async function route(request: Request, env: RouterEnv): Promise<Response>
 
     if (path.startsWith("/api/")) {
       const body = request.method === "POST" ? await readLimited(request, MAX_BODY_BYTES) : "";
-      const plan = await planGhost({ method: request.method, path, query: url.searchParams, body: async () => body });
-      if ("reply" in plan) return jsonResponse(plan.reply, GHOST_JSON);
-      return await stubOf(env.GHOST, plan.target).fetch(forwardTo(path + url.search, request.method, body ?? ""));
+      const plan = await planBone({ method: request.method, path, query: url.searchParams, body: async () => body });
+      if ("reply" in plan) return jsonResponse(plan.reply, API_JSON);
+      return await stubOf(env.ARENA, `arena:${plan.arena}`).fetch(forwardTo(path + url.search, request.method, body ?? ""));
     }
 
     return env.ASSETS ? await env.ASSETS.fetch(request) : text(404, "not found");
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
-    return jsonResponse({ status: 500, body: { error: "internal" } }, path.startsWith(BATON_PREFIX) ? BATON_JSON : GHOST_JSON);
+    return jsonResponse({ status: 500, body: { error: "internal" } }, path.startsWith(BATON_PREFIX) ? BATON_JSON : API_JSON);
   }
 }

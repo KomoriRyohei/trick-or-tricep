@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Bone Classic</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f3eee2'/%3E%3Ccircle cx='16' cy='14' r='9' fill='%231b1915'/%3E%3Crect x='11' y='22' width='10' height='5' fill='%231b1915'/%3E%3Ccircle cx='12.5' cy='13' r='2.4' fill='%23f3eee2'/%3E%3Ccircle cx='19.5' cy='13' r='2.4' fill='%23f3eee2'/%3E%3C/svg%3E">
+<style>
+/* The same washi paper, sumi ink and system serif type as /baton. Nothing here is fetched. Red only for what is refused or stale. */
+:root{--paper:#f3eee2;--ink:#1b1915;--mute:#57514a;--red:#9c1f1d;--hair:rgba(27,25,21,.28);--serif:"Iowan Old Style","Palatino","Georgia","Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Songti SC",serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--paper)}
+body{margin:0;color:var(--ink);background-color:var(--paper);background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 .14 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");font:16px/1.5 var(--serif);overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+.page{display:grid;grid-template-columns:minmax(0,1fr)}
+/* The first screen is exactly one window high (svh: the small viewport, so a phone's address bar does not push the button down).
+   The skeleton takes what the other things leave, and never more: it is absolutely placed in its box, so its own size cannot grow the page. */
+main{height:100vh;height:100svh;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:.5rem 1rem calc(.5rem + env(safe-area-inset-bottom))}
+h1{font:600 clamp(1.05rem,4vw,1.4rem)/1.25 var(--serif);letter-spacing:.08em;margin:0;padding-bottom:.2rem;border-bottom:1px solid var(--ink)}
+h2{font:600 14px/1.5 var(--serif);letter-spacing:.14em;margin:0 0 .3rem}
+p{margin:0}
+.mute{color:var(--mute)}
+.red{color:var(--red)}
+.small{font-size:13px;line-height:1.4}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#beltLine{margin-top:.2rem;font-size:14px;line-height:1.35}
+#arenaNote{margin-top:.2rem;font-size:12px;line-height:1.3}
+#challenge{margin-top:.2rem;padding:.1rem 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);font-size:14px;line-height:1.35}
+/* the stage */
+#stage{min-height:0;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.15rem;padding-top:.25rem}
+#poseName{text-align:center;font-size:14px;letter-spacing:.06em;line-height:1.3}
+#skeleton{min-height:0;position:relative}
+#skeleton svg{position:absolute;inset:0;width:100%;height:100%}
+#stand{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:flex-end;justify-content:center;min-height:26px;border-top:1px solid var(--hair);padding-top:.15rem}
+#stand svg{width:18px;height:22px}
+#standNote{width:100%;text-align:center;font-size:12px;line-height:1.3}
+/* the controls: under the stage on a phone, a column beside it on a wide screen */
+#controls{min-height:0;display:block}
+#live{padding-top:.2rem}
+#status{min-height:2.6em;font-size:14px;line-height:1.3}
+.ink{height:5px;border-bottom:1px solid var(--hair);margin:.1rem 0}
+.ink i{display:block;height:3px;width:0;background:var(--ink)}
+#heard{min-height:1.3em;font-size:13px;line-height:1.3}
+#result{padding:.2rem 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--hair)}
+#total{font:600 clamp(1.7rem,7vw,2.3rem)/1.05 var(--serif);font-variant-numeric:tabular-nums}
+#parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 .5rem;margin:.1rem 0}
+#parts dt{color:var(--mute);font-size:12px;line-height:1.3}
+#parts dd{margin:0;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.3}
+#judgeLine{font-size:14px;line-height:1.3}
+#beltResult{line-height:1.3}
+/* once a score is shown, the live lines and the audience step aside, so the score fits the same screen */
+main.has-result #live .ink,main.has-result #heard,main.has-result #stand{display:none}
+main.has-result #status{min-height:0}
+#bar{display:grid;gap:.3rem;padding-top:.3rem}
+#nameRow{display:flex;gap:.5rem;align-items:center}
+#nameRow label{font-size:13px;color:var(--mute);white-space:nowrap}
+input{flex:1;font:16px/1.3 var(--serif);color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--ink);padding:.1rem 0;border-radius:0}
+#buttons{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+button{font:600 17px/1.2 var(--serif);letter-spacing:.06em;color:var(--paper);background:var(--ink);border:1px solid var(--ink);border-radius:0;padding:.7rem 1rem;min-height:52px;cursor:pointer;touch-action:manipulation}
+button.quiet{color:var(--ink);background:transparent;padding:.7rem .9rem;font-size:15px}
+button:disabled{opacity:.45;cursor:default}
+#micButton{min-height:60px;font-size:19px}
+a{color:var(--ink);text-underline-offset:.2em}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#notice{color:var(--mute);font-size:11px;line-height:1.3}
+aside{padding:.8rem 1rem 3rem}
+aside details{border-top:1px solid var(--ink);padding:.4rem 0;margin-bottom:.6rem}
+aside summary{cursor:pointer;font:600 14px/1.5 var(--serif);letter-spacing:.12em}
+aside ol{margin:.4rem 0 0;padding-left:0;list-style:none;font-size:14px}
+aside li{border-top:1px solid var(--hair);padding:3px 0}
+aside li:first-child{border-top:0}
+aside li.refused{color:var(--red)}
+footer{margin-top:1.2rem;padding-top:.5rem;border-top:1px solid var(--hair);color:var(--mute);font-size:12px}
+/* the first visit */
+#preface{position:fixed;inset:0;z-index:5;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:1.5rem}
+#preface div.box{max-width:30rem}
+#preface p{font-size:clamp(1.15rem,4.5vw,1.45rem);line-height:1.6;margin-bottom:1rem}
+#preface button{background:transparent;color:var(--ink)}
+/* a wide screen: stage on the left, controls and the result in a column beside it, the record in its own column */
+@media (min-width:900px){
+  .page{grid-template-columns:minmax(0,1fr) 20rem}
+  main{grid-template-columns:minmax(0,1fr) 19rem;grid-template-rows:auto minmax(0,1fr);column-gap:1.5rem;padding-left:1.5rem;padding-right:1.5rem}
+  header{grid-column:1/-1}
+  #stage{grid-column:1;grid-row:2}
+  #controls{grid-column:2;grid-row:2;display:flex;flex-direction:column;justify-content:center;gap:.4rem;padding-top:.25rem}
+  main.has-result #stand{display:flex}
+  aside{height:100vh;height:100svh;overflow:auto;padding-top:1rem;border-left:1px solid var(--hair)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<div id="preface" role="dialog" aria-modal="true" aria-label="Welcome" hidden>
+  <div class="box">
+    <p id="prefaceText"></p>
+    <div class="ink" aria-hidden="true"><i id="prefaceInk"></i></div>
+    <button id="skip" type="button">Skip</button>
+  </div>
+</div>
+<div class="page">
+<main>
+  <header>
+    <h1>Bone Classic</h1>
+    <p id="arenaNote" class="mute" hidden></p>
+    <p id="beltLine" aria-live="polite">Reading the belt…</p>
+    <p id="challenge" hidden></p>
+  </header>
+  <section id="stage" aria-label="The stage">
+    <p id="poseName"></p>
+    <div id="skeleton"></div>
+    <div id="stand" aria-label="The audience"><span id="standNote" class="mute"></span></div>
+  </section>
+  <div id="controls">
+    <section id="live" aria-label="The microphone">
+      <p id="status" role="status" aria-live="polite">Press the button, then shout.</p>
+      <div class="ink" aria-hidden="true"><i id="holdInk"></i></div>
+      <div class="ink" aria-hidden="true"><i id="loudInk"></i></div>
+      <p id="heard" class="mute"></p>
+      <div id="result" hidden>
+        <p id="total" aria-hidden="true">0</p>
+        <p id="resultSummary" class="sr"></p>
+        <dl id="parts"><div><dt>Bite</dt><dd id="pBite">0</dd></div><div><dt>Form</dt><dd id="pForm">0</dd></div><div><dt>Fit</dt><dd id="pFit">0</dd></div><div><dt>Volume</dt><dd id="pVolume">0</dd></div></dl>
+        <p id="judgeLine"></p>
+        <p id="beltResult" class="small"></p>
+        <p class="small"><a id="challengeLink" href="/" hidden></a></p>
+      </div>
+    </section>
+    <div id="bar">
+      <div id="nameRow"><label for="name">Your name</label><input id="name" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Skeleton #…"></div>
+      <div id="buttons"><button id="micButton" type="button">Take the mic</button><button id="cheerButton" class="quiet" type="button">Cheer</button></div>
+      <p id="notice"></p>
+    </div>
+  </div>
+</main>
+<aside>
+  <details id="recordBox" open><summary id="recordTitle">The baton’s record</summary><p class="small mute" id="recordNote"></p><ol id="record"></ol></details>
+  <details id="hallBox"><summary id="hallTitle">Hall of fame</summary><ol id="hall"></ol></details>
+  <footer id="footer"></footer>
+</aside>
+</div>
+<noscript><p style="padding:1rem">Bone Classic needs JavaScript and a microphone.</p></noscript>
+<script type="module" src="/src/client/main.ts"></script>

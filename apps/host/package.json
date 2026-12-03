@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "One process that serves the Faceless Ghost at / and Deploy Baton at /baton.",
+  "description": "One process that serves Bone Classic at / and Deploy Baton at /baton.",
   "scripts": {
     "dev": "node server.ts",
     "start": "node server.ts",

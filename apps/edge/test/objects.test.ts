@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ApiRequest } from "../../deploy-baton/src/api.ts";
-import { DEMO_STEPS } from "../../noppera/src/game/demo.ts";
-import { seedFace } from "../../noppera/src/http/api.ts";
+import { DEMO_STEPS } from "../../../archive/noppera/src/game/demo.ts";
+import { seedFace } from "../../../archive/noppera/src/http/api.ts";
 import { createBatonObject } from "../src/baton-object.ts";
 import { createGhostObject } from "../src/ghost-object.ts";
 import { fakeStorage } from "./support/fake-storage.ts";
