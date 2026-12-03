@@ -72,7 +72,7 @@ The hook `deploy-baton-tests-on-save` runs the package's tests on every save und
     - _Requirements: 10.4_
 
 - [x] 8. Board at `/baton` (was the optional status page; read only, on both hosts). Written and tests added; the tests have not been seen to run yet, and the page has not been looked at in a browser (owner)
-  - [x] 8.1 `src/board.ts` (`boardView`, `pollDue`, `spanText`), `src/board-client.ts`, `src/board-page.ts` (`boardPage`): holder or free, fence, time held, time left as draining ink, queue in order, re-read every 5 seconds while visible, stop when hidden and after 10 minutes without a touch. Erasable syntax only, relative imports with `.ts`
+  - [x] 8.1 `src/board.ts` (`boardView`, `pollDue`, `spanText`), `src/board-client.ts`, `src/board-page.ts` (`boardPage`): holder or free, fence, time held, time left as draining ink, queue in order, re-read every 10 seconds while visible (5 until the second review round), stop when hidden and after 10 minutes without a touch. Erasable syntax only, relative imports with `.ts`
     - _Requirements: 11.1 to 11.6_
   - [x] 8.2 Serving: `apps/edge/src/router.ts` and `apps/host/server.ts` return the page for `/baton` and `/baton/` (with or without `?token=`); the script as `/board/*.js` (`apps/edge/build/assets.ts` for the edge, stripped on request on the host). The JSON API is unchanged
     - _Requirements: 11.1, 11.2_
@@ -186,22 +186,30 @@ The rule for every task below: no change under `packages/kit`. The expiry is the
 
 ## The board that never looks empty (Requirements 11.2, 11.3, 11.7 to 11.9, 18)
 
-The rule for every task below: no change under `packages/kit`; the CLI's and the MCP tools' answers for an unknown token stay exactly as they are (their tests pass unchanged). Written in the second review round; nothing here has been run (the agent had no shell). The owner runs the tests.
+The rule for every task below: no change under `packages/kit`; the CLI's and the MCP tools' answers for an unknown token stay exactly as they are (their tests pass unchanged). Shipped and tested: `corepack pnpm -r test` is green, typecheck and the privacy guard are clean, CI passed, the Worker is deployed and its smoke check passes. The board and `/baton?token=demo:loop` were looked at in device emulation at 390x844 and 1440x900 (no console error, no 404, the demo moves). Not looked at: a real phone.
 
-- [ ] 18. The board asks in a way that is answered 200 (Requirements 11.2, 11.3)
-  - [ ] 18.1 Tests first: `test/board.pbt.test.ts` (`{ result: "free" }` is `free`; `POLL_MS` is 10000; the page says 10 seconds), `test/board-api.test.ts` (`board=1` turns only `no-such-token` into 200 `free`; without it, 404 as before)
+- [x] 18. The board asks in a way that is answered 200 (Requirements 11.2, 11.3)
+  - [x] 18.1 Tests first: `test/board.pbt.test.ts` (`{ result: "free" }` is `free`; `POLL_MS` is 10000; the page says 10 seconds), `test/board-api.test.ts` (`board=1` turns only `no-such-token` into 200 `free`; without it, 404 as before)
     - _Requirements: 11.2, 11.3_
-  - [ ] 18.2 `src/board.ts` (`POLL_MS` 10 s, `free`), `src/api.ts` (`board=1`), `src/board-client.ts` (`&board=1`), `src/board-page.ts` (the sentence)
+  - [x] 18.2 `src/board.ts` (`POLL_MS` 10 s, `free`), `src/api.ts` (`board=1`), `src/board-client.ts` (`&board=1`), `src/board-page.ts` (the sentence)
     - _Requirements: 11.2, 11.3_
 
-- [ ] 19. The demo target (Requirement 18)
-  - [ ] 19.1 Tests first: `test/demo-loop.pbt.test.ts` (**Property 13**), refusals in `test/board-api.test.ts`, `apps/edge/test/objects.test.ts` and `router.test.ts` (the drive, the alarm stops a minute after the last request, a `demo:*` write never reaches an object)
+- [x] 19. The demo target (Requirement 18)
+  - [x] 19.1 Tests first: `test/demo-loop.pbt.test.ts` (**Property 13**), refusals in `test/board-api.test.ts`, `apps/edge/test/objects.test.ts` and `router.test.ts` (the drive, the alarm stops a minute after the last request, a `demo:*` write never reaches an object)
     - **Validates: Requirements 18.1 to 18.6**
-  - [ ] 19.2 `src/demo-loop.ts` (`planStep`, `performLoopStep`), `src/api.ts` (403 `demo-token`, other `demo:*` tokens do not exist), `apps/edge/src/baton-object.ts` (the drive and the alarm), `apps/edge/src/router.ts`
+  - [x] 19.2 `src/demo-loop.ts` (`planStep`, `performLoopStep`), `src/api.ts` (403 `demo-token`, other `demo:*` tokens do not exist), `apps/edge/src/baton-object.ts` (the drive and the alarm), `apps/edge/src/router.ts`
     - _Requirements: 18.1 to 18.7_
-  - [ ] 19.3 Board page: the "watch a demo target" link, the one-line "simulated" note, `demoLabel`; favicon on both pages
+  - [x] 19.3 Board page: the "watch a demo target" link, the one-line "simulated" note, `demoLabel`; favicon on both pages
     - _Requirements: 11.7 to 11.9_
   - [ ] 19.4 Break it and check, one way at a time (not done): let `planStep` pick the holder as the taker, drop the `released` rule, let the drive set an alarm after 60 s of silence, let `board=1` turn a 400 into a 200
     - _Requirements: 18.3, 18.4, 18.5, 11.2_
-  - [ ] 19.5 Owner: `bash scripts/build-edge.sh`, deploy, open `/baton?token=demo:loop` and look at it for a minute at 390 px and 1440 px
+  - [x] 19.5 Owner: `bash scripts/build-edge.sh`, deploy, open `/baton?token=demo:loop` and look at it for a minute at 390 px and 1440 px (done in device emulation; not on a real phone)
     - _Requirements: 18.1, 18.5_
+
+- [ ] 20. The delivered clock (Requirements 18.2, 11.10), found by looking at the deployed board
+  - [x] 20.1 Spec: the demo target's delivery lease is its 20-second hold; the board labels a delivered baton's time "To be taken within"; the no-script link asks with `board=1`
+    - _Requirements: 18.2, 11.10_
+  - [x] 20.2 Tests: `test/demo-loop.pbt.test.ts` (the loop runs with `deliveryLeaseMs`, `leftMs` never exceeds the hold, the option's default and its `RangeError`), `test/board-api.test.ts` (the label's place, the no-script link). Code: `createBaton({ deliveryLeaseMs })`, `apps/edge/src/baton-object.ts`, `board-client.ts`, `board-page.ts`. Written after the last full run: not run yet
+    - _Requirements: 18.2, 11.10_
+  - [ ] 20.3 Owner: run the tests, deploy, and look at `/baton?token=demo:loop` while a baton is delivered: it must show "To be taken within" and at most 20 s
+    - _Requirements: 18.2_

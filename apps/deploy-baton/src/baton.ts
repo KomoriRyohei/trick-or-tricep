@@ -118,16 +118,21 @@ function stateOf(status: string): TokenState {
 
 const unexpected = (o: Outcome): Error => new Error(`unexpected outcome from the kit: ${JSON.stringify(o)}`);
 
-export function createBaton(options: { now: () => number; store?: BatonStore; holdMs?: number }) {
+export function createBaton(options: { now: () => number; store?: BatonStore; holdMs?: number; deliveryLeaseMs?: number }) {
   const holdMs = options.holdMs ?? DEFAULT_HOLD_MS;
   if (!Number.isSafeInteger(holdMs) || holdMs < MIN_HOLD_MS) {
     throw new RangeError(`holdMs must be a whole number of milliseconds, at least ${MIN_HOLD_MS}, got ${String(holdMs)}`);
+  }
+  // The delivery lease is 10 minutes unless a host sets it (the demo target uses its short hold time, so that its board does not show 10 minutes).
+  const deliveryLease = options.deliveryLeaseMs ?? DELIVERY_LEASE_MS;
+  if (!Number.isSafeInteger(deliveryLease) || deliveryLease < MIN_HOLD_MS) {
+    throw new RangeError(`deliveryLeaseMs must be a whole number of milliseconds, at least ${MIN_HOLD_MS}, got ${String(deliveryLease)}`);
   }
   const store = options.store ?? memoryStore();
   const kit = createBatonKit<DeployPayload>({
     store,
     now: options.now,
-    config: { policy: "directed", maxHold: holdMs, deliveryLease: DELIVERY_LEASE_MS, maxRetries: MAX_RETRIES },
+    config: { policy: "directed", maxHold: holdMs, deliveryLease, maxRetries: MAX_RETRIES },
   });
 
   /** `{ expired: true }` when the hold of this state has expired, else nothing, so that other answers keep their shape. */

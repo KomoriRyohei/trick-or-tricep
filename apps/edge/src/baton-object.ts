@@ -42,7 +42,8 @@ export function createBatonObject(options: BatonObjectOptions) {
 
   // The demo target (`demo:loop`, deploy-baton requirement 18) runs on the same store with its own short hold. Only its object
   // ever sees it: the router sends a request to the object of its token, and the shared request logic refuses writes to `demo:*`.
-  const demoBaton = createBaton({ now, store, holdMs: DEMO_HOLD_MS });
+  // The delivery lease is as short as the hold, so a delivered baton on this target never shows 10 minutes next to a 20-second hold.
+  const demoBaton = createBaton({ now, store, holdMs: DEMO_HOLD_MS, deliveryLeaseMs: DEMO_HOLD_MS });
   const { kv } = storage;
 
   /** Do the next step of the loop if it is due, and write down when the one after it is due. One step at most per call. */

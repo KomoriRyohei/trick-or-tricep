@@ -88,19 +88,19 @@ A task is marked done only when its code and its test are in the repository. The
   - [x] 12.4 `corepack pnpm typecheck` in `apps/edge`, and the ghost's e2e (`apps/noppera/e2e/solo.mjs`) against `wrangler dev`. Both typechecks pass, and the e2e passes in English and Japanese against `wrangler dev`
   - [x] 12.5 `corepack pnpm deploy` (when the owner says OK), then `SMOKE_SKIP_ALARM=1 node smoke.mjs <workers.dev URL>` (https://one-baton-kit.one-baton-edge.workers.dev; the alarm part has NOT run on the deployed Worker with its 10-minute hold)
   - [ ] 12.6 Break each of E1, E3, E5, E7, E8 once on purpose and see its test fail (not done: the tests pass, but none of the five has been broken on purpose and seen to fail)
-  - [x] 12.7 After the board change: `bash scripts/build-edge.sh` and deploy again, then open `/baton` on the public address (owner). The owner looked at the board in a browser at 390 px and 1440 px on the deployed Worker (https://one-baton-kit.one-baton-edge.workers.dev/baton). That was the board before the second review round (5-second poll, no demo target, a 404 in the console for an unknown token); the changes of tasks 13 to 15 have not been looked at yet
+  - [x] 12.7 After the board change: `bash scripts/build-edge.sh` and deploy again, then open `/baton` on the public address (owner). The owner looked at the board in a browser at 390 px and 1440 px on the deployed Worker (https://one-baton-kit.one-baton-edge.workers.dev/baton). That was the board before the second review round; after it, `/`, `/baton` and `/baton?token=demo:loop` were looked at again at 390x844 (device emulation) and 1440x900: no console error, no 404, the demo target moves (fence rises, queue, an expiry). Not looked at: a real phone
 
-- [ ] 13. Board polling and the demo loop in the budget (Requirements 13.5, 13.6)
-  - [ ] 13.1 `apps/deploy-baton/src/board.ts` `POLL_MS` 10 s
+- [x] 13. Board polling and the demo loop in the budget (Requirements 13.5, 13.6). Tested, deployed, and looked at in device emulation
+  - [x] 13.1 `apps/deploy-baton/src/board.ts` `POLL_MS` 10 s
     - _Requirements: 13.5_ · test: `apps/deploy-baton/test/board.pbt.test.ts`
-  - [ ] 13.2 `apps/edge/src/baton-object.ts` drives `demo:loop` (alarm only while watched, at most one per 6 s), `router.ts` routes it and refuses writes to `demo:*` first
+  - [x] 13.2 `apps/edge/src/baton-object.ts` drives `demo:loop` (alarm only while watched, at most one per 6 s); the refusal of writes to `demo:*` is in the shared `apps/deploy-baton/src/api.ts`, so the router answers it before any object without a change of its own
     - _Requirements: 13.6_ · tests: `apps/edge/test/objects.test.ts`, `router.test.ts`
-  - [ ] 13.3 The budget in `design.md` and `apps/edge/README.md` (done in the second review round; the row counts are estimates)
+  - [x] 13.3 The budget in `design.md` and `apps/edge/README.md` (the row counts are estimates from the store code, not measured)
     - _Requirements: 13.4_
 
 - [ ] 14. Break it on purpose, the new ones (not done)
   - [ ] 14.1 Let the alarm re-arm after 60 s of silence, and see `objects.test.ts` fail. Let a `demo:loop` write reach the object, and see `router.test.ts` fail
     - _Requirements: 13.6_
 
-- [ ] 15. Owner: build, deploy, look at `/baton?token=demo:loop` for a minute at 390 px and 1440 px, and check in the Cloudflare dashboard that the Object request count rises as the design says
+- [ ] 15. Owner: check in the Cloudflare dashboard, after a day with the loop watched, that the Object request count and rows written are as the design estimates (the demo target itself was looked at in device emulation; the dashboard was not)
     - _Requirements: 13.6_

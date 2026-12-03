@@ -47,6 +47,10 @@ describe("the board page", () => {
     expect(page).toContain("every 10 seconds");
     expect(page).not.toContain("every 5 seconds");
     expect(page).toContain("received (fence N)");
+    // The no-script link asks the way the board does, so a free target is a 200 and not a 404.
+    expect(page).toContain('href="https://example.test/baton/api/status?token=deploy:web&amp;board=1"');
+    // A delivered baton's clock has its own label (client side), so the page has a place for it.
+    expect(page).toContain('id="leftLabel"');
   });
 });
 

@@ -85,9 +85,9 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
   - _Requirements: 7.4_
 
 - [ ]* 11. Animate the target mask (replay several frames), and take the best score in a 5-second try
-  - For now the mask is still, and it is "Try it" + 3 seconds. If there is time
+  - Not built. The mask is a still face, and a try is "Try it" plus 3 seconds. Optional, and left as it is
 
-- [x] 12. Playable with your eyes closed (Requirement 13). Code and tests are written; the tests have not been seen to run (task 15)
+- [x] 12. Playable with your eyes closed (Requirement 13). Code and tests are written, and the tests pass. Not done: breaking each rule on purpose (task 15) and trying it on a real phone, eyes closed (task 16)
   - [x] 12.1 `client/hold.ts`: `holdStep`, with the one-second hold and the single-send gate in `main.ts`
     - [x] 12.1.1 Property test (`test/hold.pbt.test.ts`): **Property 15**. **Validates: Requirements 13.1, 13.2, 13.3**
   - [x] 12.2 `client/sound.ts`: `toneFor`, and the Web Audio wrapper (tone, countdown beeps, taken, not enough, unlock on first tap, on/off in `localStorage`)
@@ -126,9 +126,9 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
 - Do not change the scoring (`matchScore`) or the threshold values until task 9
 - Do not write code that stores or sends video. `scripts/guard-privacy.sh` stops it with the hook
 
-- [ ] 17. The first screen on a phone, and the favicon (Requirement 16). Written in the second review round without a browser: not looked at
+- [ ] 17. The first screen on a phone, and the favicon (Requirement 16). Checked in device emulation at 390x844 (not on a real phone)
   - [x] 17.1 `index.html`: `@media(max-width:479px){figure svg{max-height:42vh;max-height:42svh}}`, and the inline favicon
     - _Requirements: 16.1, 16.2, 16.3_
   - Measured in Chrome's 390x844 device emulation: the "Copy it" button ends at about y=800 in English and y=760 in Japanese, inside the first screen. Not measured: a real phone with Safari's toolbar showing.
-  - [ ] 17.2 Owner: open the page at 390x844 in English and in Japanese, with the banner and the first-time line showing, and check that the main instruction and "Copy it" are on the first screen. If not, lower the cap or tighten the spacing in `.play`. Then `node e2e/solo.mjs --lang=en` and `--lang=ja` against a local server (no layout rule is tested by a script, only no sideways scroll)
+  - [ ] 17.2 Owner, on a real phone (the emulation check above is done; `e2e/solo.mjs` in both languages passes locally): open the page at 390x844 in English and in Japanese, with the banner and the first-time line showing, and check that the main instruction and "Copy it" are on the first screen. If not, lower the cap or tighten the spacing in `.play`. Then `node e2e/solo.mjs --lang=en` and `--lang=ja` against a local server (no layout rule is tested by a script, only no sideways scroll)
     - _Requirements: 16.1_

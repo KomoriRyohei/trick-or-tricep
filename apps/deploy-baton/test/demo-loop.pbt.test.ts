@@ -19,7 +19,7 @@ describe("the demo loop on the real baton", () => {
     await fc.assert(
       fc.asyncProperty(fc.array(fc.nat(1_200_000), { minLength: 1, maxLength: 80 }), async (extras) => {
         const clock = { now: T0 };
-        const baton = createBaton({ now: () => clock.now, holdMs: DEMO_HOLD_MS });
+        const baton = createBaton({ now: () => clock.now, holdMs: DEMO_HOLD_MS, deliveryLeaseMs: DEMO_HOLD_MS });
         let lastFence = -1;
         for (const [n, extra] of extras.entries()) {
           const plan = await performLoopStep(baton, n);
@@ -37,6 +37,8 @@ describe("the demo loop on the real baton", () => {
           lastFence = status.fence;
           // A token that is let go has nobody waiting: the loop never leaves a waiting queue behind a released token.
           if (status.state === "released") expect(status.queue).toEqual([]);
+          // Held or delivered, the time left is never longer than the 20-second hold: no "9 min" next to a 20-second hold.
+          expect(status.leftMs).toBeLessThanOrEqual(DEMO_HOLD_MS);
         }
       }),
       { numRuns },
@@ -45,7 +47,7 @@ describe("the demo loop on the real baton", () => {
 
   it("moves: with no extra wait, the fence has gone up by at least 8 after 60 steps, and a hold has run out at least once", async () => {
     const clock = { now: T0 };
-    const baton = createBaton({ now: () => clock.now, holdMs: DEMO_HOLD_MS });
+    const baton = createBaton({ now: () => clock.now, holdMs: DEMO_HOLD_MS, deliveryLeaseMs: DEMO_HOLD_MS });
     let expiries = 0;
     for (let n = 0; n < 60; n++) {
       const before = await baton.status(DEMO_TOKEN);
@@ -57,6 +59,23 @@ describe("the demo loop on the real baton", () => {
     if (!("result" in status)) throw new Error("the token must exist");
     expect(status.fence).toBeGreaterThanOrEqual(8);
     expect(expiries).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("the delivery lease option", () => {
+  it("sets how long a delivered baton can wait, defaults to 10 minutes, and refuses a value that is not a whole number of at least 1000 ms", async () => {
+    const clock = { now: T0 };
+    const short = createBaton({ now: () => clock.now, holdMs: DEMO_HOLD_MS, deliveryLeaseMs: DEMO_HOLD_MS });
+    const normal = createBaton({ now: () => clock.now });
+    for (const baton of [short, normal]) {
+      await baton.take("deploy:x", "ann", "k1");
+      await baton.pass("deploy:x", "ann", "ben", "k2");
+    }
+    expect(await short.status("deploy:x")).toMatchObject({ state: "delivered", leftMs: DEMO_HOLD_MS });
+    expect(await normal.status("deploy:x")).toMatchObject({ state: "delivered", leftMs: 600_000 });
+    for (const bad of [0, 999, 1.5, Number.NaN]) {
+      expect(() => createBaton({ now: () => clock.now, deliveryLeaseMs: bad })).toThrow(RangeError);
+    }
   });
 });
 

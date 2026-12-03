@@ -63,6 +63,8 @@ function paint(): void {
   const live = view !== null && (view.kind === "held" || view.kind === "delivered");
   $("fence").textContent = view && view.fence !== null ? String(view.fence) : "–";
   $("held").textContent = live && view ? spanText(view.heldMs) : "–";
+  // A delivered baton has its own clock: the time left for the named holder to take it, not the hold (which starts when they take it).
+  $("leftLabel").textContent = view && view.kind === "delivered" ? "To be taken within" : "Time left";
   $("left").textContent = live && view ? (view.expired ? "0 s" : spanText(view.leftMs)) : "–";
   $("ink").style.width = `${live && view ? Math.round(view.fraction * 1000) / 10 : 0}%`;
 

@@ -60,14 +60,14 @@ footer{margin-top:2.2rem;padding-top:.6rem;border-top:1px solid var(--hair);colo
 <p class="token" id="token">deploy:web</p>
 <p class="holder" id="holder" role="status" aria-live="polite">Reading the board…</p>
 <p class="mute small" id="detail"></p>
-<dl><div><dt>Fence</dt><dd id="fence">–</dd></div><div><dt>Held for</dt><dd id="held">–</dd></div><div><dt>Time left</dt><dd id="left">–</dd></div></dl>
+<dl><div><dt>Fence</dt><dd id="fence">–</dd></div><div><dt>Held for</dt><dd id="held">–</dd></div><div><dt id="leftLabel">Time left</dt><dd id="left">–</dd></div></dl>
 <div class="ink" aria-hidden="true"><i id="ink"></i></div>
 <h2 style="margin-top:1rem">Queue</h2>
 <ol id="queue"></ol>
 <p class="mute small" id="noQueue">Nobody is waiting.</p>
 <p class="small mute" id="note" role="status"></p>
 <p class="small" id="demoNote" hidden>The three callers on this target are simulated: ana (a person), ci:web (a CI job) and kiro-agent (an agent, via MCP) are played by the server, and only the public site runs them. <code>deploy:web</code> is the real one. <a href="?token=deploy:web">Back to deploy:web</a>.</p>
-<noscript><p class="small">This board needs JavaScript. Without it, read <a href="${url}/api/status?token=deploy:web">${url}/api/status?token=deploy:web</a>.</p></noscript>
+<noscript><p class="small">This board needs JavaScript. Without it, read <a href="${url}/api/status?token=deploy:web&amp;board=1">${url}/api/status?token=deploy:web&amp;board=1</a>.</p></noscript>
 </section>
 <p class="mute small">A board only looks. It has no button to take or pass, because a name is a label, not an account. Add <code>?token=deploy:api</code> to the address to look at another target, or <a href="?token=demo:loop">watch a demo target</a>. It reads again every 10 seconds while this tab is open and in use.</p>
 <h2>Try it from a clone</h2>

@@ -11,7 +11,7 @@ One Baton Kit is a zero-dependency TypeScript starter for exactly that: **always
 ```sh
 corepack pnpm install
 ./scripts/demo-deploy-race.sh      # two callers, the same instant: one "received (fence 0)", one "queued (1)"
-corepack pnpm -r test              # the invariants, and both samples
+corepack pnpm -r test              # the kit's invariants, both samples, the on-call example and the hosts
 ```
 
 ### Why not ...
@@ -152,7 +152,7 @@ await rota.takeOver("dan", "claim-1");             // ... 15 minutes later this 
 await rota.whoIsOnCall();                          // always exactly one name
 ```
 
-Run it: `corepack pnpm --filter @one-baton/on-call-example test`. It has not been run yet (see Status).
+Run it: `corepack pnpm --filter @one-baton/on-call-example test` (4 tests).
 
 INV-7 is optional in use: `place` is an optional field, and the reason for the rule is that the kit never stores where a holder is more precisely than about 11 km, so it cannot become a tracker. Neither sample stores a place.
 
@@ -250,13 +250,13 @@ apps/host/           one Node process that serves both samples (ghost at /, Depl
 .github/workflows/   ci.yml: tests, type checks, and the action run once on a runner
 docs/                break-it.md (the 47 breaks), kiro/ (screenshots), tapes/ (vhs scripts that record the terminal demos)
 Dockerfile           one container for apps/host (a fallback to apps/edge, never deployed)
-scripts/             build-site.sh, build-edge.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh
+scripts/             build-site.sh, build-edge.sh, demo-deploy-race.sh, demo-three-way.sh, demo-lease-expiry.sh, hook-test.sh, guard-privacy.sh
 infra/aws/           a fallback container deploy script (Amazon ECS Express Mode), never run
 ```
 
 ## Status
 
-**Has run:** the kit with its property tests, and both samples end to end on localhost. On the public Worker (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)): both samples, the baton's two-callers race, the smoke test with the alarm part skipped (`SMOKE_SKIP_ALARM=1`), and the ghost's end-to-end run. The alarm hand-over was checked on `wrangler dev` with a short hold. Note that the ghost's run (`apps/noppera/e2e/solo.mjs`) takes the real ghost on the server it is pointed at, so it refuses any base that is not localhost / 127.0.0.1 unless you add `--allow-remote`. The container (`apps/host`) was built and run locally:
+**Has run:** the kit with its property tests, and both samples end to end on localhost. 317 tests pass (host 9, kit 31, on-call-example 4, noppera 70, deploy-baton 150, edge 53), the type checks and the privacy guard are clean, and CI passes on a GitHub runner. The demo loop (`/baton?token=demo:loop`), the board's `board=1` answer, the 10-second board, the favicons, the ghost's phone layout and `apps/on-call-example` are all part of that run, and the deployed Worker answers the smoke check; the demo target was watched moving (fence rising, a queue, an expiry) with no console error and no 404. On the public Worker (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)): both samples, the baton's two-callers race, the smoke test with the alarm part skipped (`SMOKE_SKIP_ALARM=1`), and the ghost's end-to-end run. The alarm hand-over was checked on `wrangler dev` with a short hold. Note that the ghost's run (`apps/noppera/e2e/solo.mjs`) takes the real ghost on the server it is pointed at, so it refuses any base that is not localhost / 127.0.0.1 unless you add `--allow-remote`. The container (`apps/host`) was built and run locally:
 
 ```sh
 docker build -t one-baton . && docker run --rm -p 8080:8080 one-baton
@@ -265,7 +265,7 @@ BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take d
 
 **Not yet:**
 
-- The second review round (December 4) was written without a shell and has not been run: the demo loop and the `board=1` answer, the 10-second board, the favicon, the phone layout of the ghost, and `apps/on-call-example` (its first `pnpm install` and test run). Until `corepack pnpm -r test` passes and the Worker is deployed again, treat them as unverified.
+- A real phone. The ghost's first screen and the board were checked in Chrome's device emulation at 390x844 and 1440x900, not on a phone.
 - The alarm hand-over on the deployed Worker with its real 10-minute hold, and how the free plan's daily limits hold up under real visitors.
 - The DynamoDB store: it is written, and it has not run against DynamoDB.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
