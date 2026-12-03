@@ -19,18 +19,25 @@ apps/noppera/                 # @one-baton/noppera (sample 1)
   src/game/                   # rule.ts (the rule for one try), game.ts (the flow on top of the kit)
   src/client/                 # camera.ts, mask.ts, main.ts (the screen)
   src/copy/                   # ja.ts, en.ts (all wording lives here; voice.md applies), who.ts (nickname codes), index.ts (language choice)
+  src/http/api.ts             # the request logic with no HTTP server in it: (method, path, query, body) -> (status, json). Shared with apps/edge
+  src/game/demo.ts            # the fast-forward demo as data (steps), run by timers on Node and by alarms on the edge
   test/                       # *.pbt.test.ts (properties), copy.test.ts (wording)
   e2e/                        # end-to-end checks in headless Chrome
 apps/deploy-baton/            # @one-baton/deploy-baton (sample 2)
-  src/                        # baton.ts (status, take, pass on the kit), cli.ts (the CLI and the key derivation), names.ts
+  src/                        # api.ts (the request logic, shared with apps/edge), baton.ts (status, take, pass, expire on the kit), cli.ts (the CLI and the key derivation), names.ts
   bin/baton.ts  server.ts     # the CLI entry, and the local server (state in memory)
   action/action.yml           # GitHub Actions composite action: fail the job unless it holds the token
   demo/race.ts                # two terminals take at the same instant
   test/                       # *.pbt.test.ts (properties), *.test.ts (examples)
 apps/host/                    # one process serving both samples (ghost at /, Deploy Baton at /baton)
-Dockerfile                    # one container for apps/host
+apps/edge/                    # @one-baton/edge: both samples on Cloudflare Workers + Durable Objects (one object per baton)
+  wrangler.jsonc  smoke.mjs   # config (assets, DO bindings, migration, vars), and checks against a running instance
+  src/                        # router.ts (Worker), store.ts (BatonStore over DO storage), baton-object.ts, ghost-object.ts, lease.ts (alarm), storage.ts, worker.ts (entry)
+  build/                      # assets.ts, build.ts: dist/edge (browser TS stripped to .js)
+  test/                       # store contract, routing, alarm hand-over, objects, assets (vitest in Node, no workerd)
+Dockerfile                    # one container for apps/host (the fallback to apps/edge)
 infra/aws/                    # deploy script for the public demo (ECS Express Mode)
-scripts/                      # build-site.sh, hook-test.sh, guard-privacy.sh, demo scripts
+scripts/                      # build-site.sh, build-edge.sh, hook-test.sh, guard-privacy.sh, demo scripts
 .kiro/
   specs/one-baton-kit/        # requirements.md, design.md, tasks.md
   specs/noppera/              # requirements.md, design.md, tasks.md

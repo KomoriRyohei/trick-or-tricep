@@ -35,3 +35,55 @@ Puts both samples behind one address from one container (`apps/host`). No file u
 - [ ] 5. Checkpoint (owner)
   - [ ] 5.1 Run `corepack pnpm --filter @one-baton/host test`, and `corepack pnpm -r test` to confirm the apps are unchanged
   - [ ] 5.2 Build and run the image once, then check `/healthz`, the ghost page and `BATON_URL=…/baton baton status`
+
+---
+
+# Part B tasks: Cloudflare Workers and Durable Objects
+
+A task is marked done only when its code and its test are in the repository. The owner runs `pnpm install`, the tests, `wrangler dev` and the smoke test; nothing below has been run.
+
+- [x] 6. Shared request logic
+  - [x] 6.1 `apps/deploy-baton/src/api.ts` (`planBaton`, `handleBaton`); `server.ts` calls it. Existing tests unchanged
+    - _Requirements: 11.1, 11.2_
+  - [x] 6.2 `apps/noppera/src/http/api.ts` (`planGhost`, `handleGhost`, `GhostPorts`), `src/game/demo.ts` (`DEMO_STEPS`); `server.ts` calls them
+    - _Requirements: 11.1, 11.2, 11.3, 14.1_
+  - [x] 6.3 `baton.expire` (additive)
+    - _Requirements: 15.2, 15.6_ · test: `apps/edge/test/lease.pbt.test.ts`
+
+- [x] 7. Store
+  - [x] 7.1 `apps/edge/src/storage.ts`, `store.ts` (`doStore`)
+    - _Requirements: 10.1, 10.3, 10.4_ · tests: `store.pbt.test.ts` (contract, all or nothing, ids that start alike)
+  - [x] 7.2 The kit's `runStoreContract` passes on the fake storage
+    - _Requirements: 10.2_ · test: `store.pbt.test.ts`
+
+- [x] 8. Objects and Worker
+  - [x] 8.1 `router.ts`
+    - _Requirements: 8.1 to 8.6, 9.1, 9.2_ · test: `router.test.ts`
+  - [x] 8.2 `baton-object.ts`, `lease.ts` (the hold alarm)
+    - _Requirements: 9.4, 15.1 to 15.5_ · tests: `lease.pbt.test.ts`, `objects.test.ts`
+  - [x] 8.3 `ghost-object.ts` (demo by alarm, cross-object init), `worker.ts`, `config.ts`
+    - _Requirements: 9.2, 14.1 to 14.4, 16.2_ · test: `objects.test.ts`
+
+- [x] 9. Static files
+  - [x] 9.1 `build/assets.ts`, `build/build.ts`, `scripts/build-edge.sh`
+    - _Requirements: 12.1 to 12.4_ · test: `assets.pbt.test.ts`
+
+- [x] 10. Polling budget
+  - [x] 10.1 `apps/noppera/src/client/poll.ts`, used by `main.ts`
+    - _Requirements: 13.1, 13.2_ · test: `apps/noppera/test/poll.pbt.test.ts`
+  - [x] 10.2 The budget in the design
+    - _Requirements: 13.4_
+
+- [x] 11. Config and docs
+  - [x] 11.1 `wrangler.jsonc`, `package.json`, `tsconfig*.json`, `vitest.config.ts`
+    - _Requirements: 16.1, 16.3_
+  - [x] 11.2 `smoke.mjs`, `apps/edge/README.md`, `docs/why-durable-objects.md`, root README, steering
+    - _Requirements: 17.4_
+
+- [ ] 12. Checkpoint (owner)
+  - [ ] 12.1 `corepack pnpm install`, then `corepack pnpm -r test`
+  - [ ] 12.2 `./scripts/build-site.sh`, then `bash scripts/build-edge.sh`
+  - [ ] 12.3 In `apps/edge`: `corepack pnpm dev -- --var BATON_HOLD_MS:3000`, then `node smoke.mjs http://127.0.0.1:8787`
+  - [ ] 12.4 `corepack pnpm typecheck` in `apps/edge`, and the ghost's e2e (`apps/noppera/e2e/solo.mjs`) against `wrangler dev`
+  - [ ] 12.5 `corepack pnpm deploy` (when the owner says OK), then `SMOKE_SKIP_ALARM=1 node smoke.mjs <workers.dev URL>`
+  - [ ] 12.6 Break each of E1, E3, E5, E7, E8 once on purpose and see its test fail (not done)

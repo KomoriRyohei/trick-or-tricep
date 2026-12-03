@@ -55,6 +55,13 @@ export type PassAnswer =
   | { result: "released" }
   | { error: "not-holder" | "self-pass" | "no-such-token" | "bad-input" | "key-reused" | "busy" };
 
+/** What `expire` did. `none`: nothing to do (the hold has not run out, or the token is not held). */
+export type ExpireAnswer =
+  | { result: "none" }
+  | { result: "handed"; to: string; version: number }
+  | { result: "released" }
+  | { error: "bad-input" | "no-such-token" | "busy" };
+
 /** Written once, when the token is created, and never changed. It lets a resend of the creating take get its first answer. */
 interface DeployPayload {
   createdBy: string;
@@ -233,6 +240,32 @@ export function createBaton(options: { now: () => number; store?: BatonStore; ho
       }
       if (outcome.result === "handed") return { result: "handed", to: outcome.hop.to, version: outcome.hop.version };
       // The kit's name for "nobody to hand to, so the holder keeps it": a release.
+      if (outcome.result === "waiting") return { result: "released" };
+      throw unexpected(outcome);
+    },
+
+    /**
+     * For a host that has a timer for the end of a hold (a Durable Object alarm). If the hold has run out, it does at once what
+     * the next `take` would otherwise do: the right goes to the head of the queue (state `delivered`, so the queued caller's
+     * next `take` is `received` with this same fence), or, with nobody queued, it is released. Both are one `pass` of the kit
+     * by the holder on record, so the invariants are the kit's own: one holder, one hop per change, a new fence only for a new
+     * holder. The key is `~alarm:<version>` (`~` cannot be in a caller's key), so a second call for the same hold changes nothing.
+     * Nothing here runs unless a host calls it: the Node server does not, and expiry stays lazy there.
+     */
+    async expire(token: string): Promise<ExpireAnswer> {
+      if (!validToken(token)) return { error: "bad-input" };
+      const loaded = await store.load(token);
+      if (!loaded) return { error: "no-such-token" };
+      const { state } = loaded;
+      if (!isExpired(state, options.now(), holdMs)) return { result: "none" };
+      const outcome = await kit.pass(token, { from: state.holder, idempotencyKey: `~alarm:${state.version}` });
+      if ("error" in outcome) {
+        // The holder on record is no longer the holder: someone else's write got there first, and there is nothing left to do.
+        if (outcome.error === "NOT_HOLDER") return { result: "none" };
+        if (outcome.error === "CONTENDED") return { error: "busy" };
+        throw unexpected(outcome);
+      }
+      if (outcome.result === "handed") return { result: "handed", to: outcome.hop.to, version: outcome.hop.version };
       if (outcome.result === "waiting") return { result: "released" };
       throw unexpected(outcome);
     },

@@ -187,8 +187,9 @@ apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local s
 apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, demos
 .kiro/               specs, steering, hooks
 docs/                break-it.md (the 47 breaks), kiro/ (screenshots), tapes/ (vhs scripts that record the terminal demos)
+apps/edge/           both samples on Cloudflare Workers + Durable Objects (one object per baton, alarms for the end of a hold)
 apps/host/           one process that serves both samples (ghost at /, Deploy Baton at /baton)
-Dockerfile           one container for apps/host
+Dockerfile           one container for apps/host (the fallback to apps/edge)
 scripts/             build-site.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh
 infra/aws/           deploy script for the public demo (Amazon ECS Express Mode)
 ```
@@ -206,7 +207,8 @@ BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take p
 
 Not done yet:
 
-- Hosting. The container has not been deployed yet; the script for it is in [`infra/aws`](infra/aws) (one instance, because both samples keep state in memory). The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
+- Hosting on Cloudflare. `apps/edge` runs both samples on Workers and Durable Objects ([`apps/edge/README.md`](apps/edge/README.md), [why](docs/why-durable-objects.md)). It is written and its tests run in Node, but it has not been run on `wrangler dev` or deployed yet.
+- Hosting in a container. The container has not been deployed yet; the script for it is in [`infra/aws`](infra/aws) (one instance, because both samples keep state in memory). The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
 - Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.
 

@@ -46,6 +46,17 @@
       "timeout": 120
     },
     {
+      "name": "edge-tests-on-save",
+      "description": "Run the edge tests (store contract, routing, alarm hand-over) when the agent saves a file under apps/edge.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/edge/.*\\.(ts|mjs)$",
+      "action": {
+        "type": "command",
+        "command": "./scripts/hook-test.sh @one-baton/edge"
+      },
+      "timeout": 120
+    },
+    {
       "name": "privacy-guard-on-save",
       "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
       "trigger": "PostFileSave",

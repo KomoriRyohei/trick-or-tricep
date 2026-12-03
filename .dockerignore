@@ -8,3 +8,4 @@ infra
 
 # Markdown is not needed to build or run.
 **/*.md
+**/.wrangler

@@ -1,0 +1,27 @@
+{
+  "name": "@one-baton/edge",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Both samples on Cloudflare Workers and Durable Objects: one object per baton, alarms for the end of a hold.",
+  "scripts": {
+    "build": "bash ../../scripts/build-edge.sh",
+    "dev": "wrangler dev --port 8787",
+    "deploy": "bash ../../scripts/build-edge.sh && wrangler deploy",
+    "smoke": "node smoke.mjs http://127.0.0.1:8787",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
+  },
+  "dependencies": {
+    "@one-baton/kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.0.0"
+  }
+}

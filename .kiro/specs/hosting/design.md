@@ -101,3 +101,76 @@ The two apps' own tests are not touched, and cover Requirements 1.3 to 1.6. The 
 - **Two instances.** Not detectable from inside. The mitigation is documentation and the health check alone; a platform setting of "1 task, no overlap" is the owner's.
 - **Restart empties the state.** The ghost's seed face is made again, batons are gone. This is how both samples already work.
 - **The Ghost's `/api/demo/*` and score log are public on the host.** They are the same as on localhost: the demo uses its own `demo-*` token, and the score log holds no face numbers or ids.
+
+---
+
+# Part B: Cloudflare Workers and Durable Objects
+
+Part A above (the container) is the fallback. Part B is `apps/edge`. `packages/kit` does not change.
+
+## Overview (Part B)
+
+```
+ browser / baton CLI / MCP / CI ── HTTPS ──▶ Cloudflare
+   page, /src/*.js, /models, /mediapipe ──▶ Workers Static Assets (dist/edge)         no Worker request
+   /api/*, /baton, /baton/*, /healthz   ──▶ Worker (router.ts, run_worker_first)
+                                              │  answers /healthz and every refusal itself
+                                              ├─ ghost token ──▶ GhostObject  = idFromName("noppera" | "demo-<me>-<n>")
+                                              └─ baton token ──▶ BatonObject  = idFromName("deploy:web" …)
+                                                    doStore over ctx.storage (SQLite, transactionSync) · alarm()
+```
+
+Docs checked (December 2026): Workers Static Assets (`assets.directory`, `binding`, `run_worker_first` as a list of patterns, 25 MiB per file, 20,000 files on Free), SQLite-backed Durable Objects (`new_sqlite_classes`, the synchronous `ctx.storage.kv`, `transactionSync`, `setAlarm`/`getAlarm`/`deleteAlarm`, `alarm()` with retries), `nodejs_compat`, `wrangler dev --var`. The docs now also describe an `exports` field that replaces `migrations`; both are supported and a Worker uses one. We use `migrations`, as asked.
+
+## Decisions
+
+- **State machine in the Object, not in the Worker.** The Worker is stateless. It reads the request far enough to name the Object (`planBaton` / `planGhost`, the same functions the Object runs), forwards, and returns the Object's response.
+- **Plain classes, `fetch` and `alarm`.** The Objects do not extend `DurableObject` and do not use RPC, so `worker.ts` imports nothing from `cloudflare:workers`, and everything else runs in plain Node in the tests. A `fetch` to a stub and an RPC call both bill one Object request.
+- **Storage.** The synchronous key-value API with `transactionSync`. `commit` reads every condition and then writes, inside one `transactionSync`. Keys: `s:` state, `h:` hops, `w:` queue (by `seq`), `n:` notices, `i:` idempotency, `a:` app records with tombstones; every outside part is percent-encoded.
+- **Ghost, cross-object demo.** `/api/demo/start` goes to the real ghost's Object, which checks the player holds an open face, takes a number from `meta:demoCount`, and sends `/_internal/demo-init` to the demo ghost's Object (an Object-to-Object `fetch`; the Worker never routes `/_internal`). The demo Object makes the ghost, keeps the player's face in `demo:face`, and rings its alarm.
+- **Demo by alarm.** `DEMO_STEPS` (shared with Node) has 11 steps. Each ring does one step with the key `demo:<token>:<i>`, stores `meta:demoDone`, and sets the next alarm. The demo clock is `now + skippedMs(done)`; during a step it already counts that step's skip, as the Node server does. No timer, no sleep.
+- **Hold alarm by `baton.expire`.** A new method of `createBaton` (additive; the Node server never calls it). After each POST the Object sets the alarm to `alarmAt(state)`: `since + holdMs` while `held`, none otherwise. On a ring, `planAlarm` says `expire` only if the hold has run out, and `expire` does one kit `pass` by the holder on record with the key `~alarm:<version>`: the head of the queue becomes the holder in state `delivered` (new fence), or the right is released. The queued caller's next `take` is then a claim by the delivered holder: `received`, no hop, same fence. This uses only the kit's public `pass`; the invariants are the kit's. The one thing the kit cannot do here is check "expired" in the same commit as the pass; inside an Object nothing runs between the check and the `pass` (one event at a time), and a wrongly early hand-over could only change who waits, never break one holder, fences or the record. If a lost alarm leaves a hold expired, expiry is decided at the next claim, as before.
+- **Delivery lease stays lazy.** A `delivered` right that nobody confirms is taken at the next claim after 10 minutes, as on Node. No alarm for it.
+- **Config.** `NOPPERA_THRESHOLD` and `BATON_HOLD_MS` come from `vars`; `wrangler dev --var BATON_HOLD_MS:3000` shortens the hold for a try-out.
+- **Dropped on the edge.** The attempts log file and `/api/attempts` (404). The score is still computed on the server, against the stored face.
+- **Polling.** `apps/noppera/src/client/poll.ts` is pure: a poll is due when the tab is visible, the last touch was under 10 minutes ago, and 15 seconds have passed since the last refresh. A refresh after the visitor's own action restarts the 15 seconds. Same client on Node and on the edge.
+
+## Budget (Free plan, until 2027-01-29)
+
+Each polled `/api/state` is 1 Worker request plus 1 Object request. A page load is 0 of either (Assets).
+
+| | Worker requests | Object requests |
+|---|---|---|
+| Visitor-hour, tab open and in use, polling every 15 s | 240 | 240 |
+| Plus own actions (about 20 actions, each a POST and a refresh) | about 40 | about 40 |
+| **Visitor-hour in total** | **about 280** | **about 280** |
+| An abandoned tab (10 minutes, then nothing) | 40 | 40 |
+| A fast-forward demo (start, init, 11 alarm rings) | 1 to 2 | about 14 |
+
+100,000 ÷ 280 ≈ **350 visitor-hours a day**, for Workers and for Objects alike, because both count one per call. Real use will be well below it: most visits are minutes, and idle tabs stop. A day over the limit fails the further requests until 00:00 UTC; it does not bill.
+
+Duration: a request takes tens of milliseconds, about 0.006 GB-s at 128 MB, so 100,000 requests is about 600 GB-s against 13,000. No Object holds a timer or a WebSocket, so an idle Object can hibernate (10 s after its last event) and is not billed while idle. The worst case, one Object busy all day, is 86,400 s × 0.125 GB ≈ 10,800 GB-s, still under the limit.
+
+SQLite rows (Free: 5 million read and 100,000 written a day). A handover writes about 5 to 8 rows (state, hop, notice, idempotency, app records, the notice's delete), so about 15,000 handovers a day. A ghost state read costs about one row per past reign plus 8. This grows with the life of the real ghost: at 100 reigns, a poll reads about 110 rows, and 5 million rows allows about 45,000 polls a day, which is below the request limit. Known lever, not done: `game.holders` reads every hop; it could use `version + 1`. A per-object hard limit is not needed.
+
+## Correctness Properties (Part B)
+
+- **E1 (Requirement 10.2).** For any sequence of claims, passes and resends, any crash or lost response, and any interleaving, `doStore` keeps INV-1 to INV-8. Test: `apps/edge/test/store.pbt.test.ts` (`runStoreContract` on the fake storage).
+- **E2 (10.3, 10.4).** A commit that fails at any one write leaves the storage as it was; tokens whose ids start alike never see each other's rows. Test: the same file, "all or nothing" and "start alike".
+- **E3 (8.1 to 8.6).** Each valid token reaches the Object of exactly that name, once; refusals wake no Object; the forwarded request has only a content type; `/_internal` is never routed; `/batonx` is not Deploy Baton. Test: `apps/edge/test/router.test.ts` (one property over tokens, the rest examples with fake Object stubs).
+- **E4 (11.1, 11.2).** The shared logic answers as the Node servers did. Tests: the existing `apps/deploy-baton/test/server.test.ts` and `apps/host/test/host.test.ts` run unchanged through the shared functions; `apps/edge/test/objects.test.ts` runs them in an Object.
+- **E5 (15.2 to 15.4).** After any sequence of takes, releases, passes, clock moves and alarms: one holder; hop versions without a gap; a fence belongs to one holder for good; an old fence is stale; no hold is left expired when every alarm rang on time; a delivered holder's take is `received` with the fence `status` showed. Test: `apps/edge/test/lease.pbt.test.ts` (fake clock, `createBaton` on `memoryStore`).
+- **E6 (15.1, 15.5).** The alarm time is `since + holdMs` for `held` and none otherwise; an early or repeated ring changes nothing. Tests: `lease.pbt.test.ts` (pure functions) and `objects.test.ts` (the Object).
+- **E7 (12.2, 12.3).** Every relative import of the browser build ends in `.js` afterwards and resolves to a file in the build; bare specifiers and other strings are untouched; a file over 25 MiB is reported. Test: `apps/edge/test/assets.pbt.test.ts`.
+- **E8 (13.1).** A poll is never due within 15 s of the last refresh, while hidden, or after 10 minutes without a touch, and is due otherwise. Test: `apps/noppera/test/poll.pbt.test.ts`.
+- **E9 (14.1 to 14.3).** The demo takes one ring per step, ends with the ghost taken and four notices, erases the copy of the face, and a repeated init changes nothing. Test: `objects.test.ts`.
+
+Not covered by a test, and said so: that `wrangler dev` and the deployed Worker run all of this (the owner's checks with `smoke.mjs`), that the real storage's `list` and `transactionSync` behave as the fake does, and that the alarm rings on time.
+
+## Risks (Part B)
+
+- **Fake versus real storage.** The fake follows the documented interface. A difference would show only on workerd; `smoke.mjs` is the check.
+- **Free-plan limits.** Past the daily limit requests fail until 00:00 UTC.
+- **A lost alarm** delays a hand-over; the next claim still decides it.
+- **Idempotency rows are never deleted** (DynamoDB expires them by TTL). One row per request; small for a demo.
+- **Compatibility date and package versions** were set without running `wrangler`; the owner's first `wrangler dev` will say if one is off.

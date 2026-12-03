@@ -102,3 +102,131 @@ The host is a `@one-baton/host` workspace package in `apps/host`. It is TypeScri
 2. THE Host SHALL NOT read, store or log a request body, an address or a User-Agent. It forwards the request as it is.
 3. THE Host SHALL NOT add a rule of its own to either sample, and SHALL NOT add a route other than `/healthz`.
 4. ALL new code SHALL be erasable TypeScript, with relative imports that end in `.ts`.
+
+---
+
+# Part B: Cloudflare Workers and Durable Objects (first choice; Part A above is the fallback)
+
+## Introduction (Part B)
+
+Part B hosts both samples on Cloudflare's free plan: a Worker routes requests, Workers Static Assets serves the pages, and one SQLite-backed Durable Object per baton holds the state. It adds `apps/edge` (`@one-baton/edge`). It does not change `packages/kit`, and Part A (the container, `apps/host`) stays as the fallback. The budget to hold until 2027-01-29 is Workers 100,000 requests a day, Durable Objects 100,000 requests a day and 13,000 GB-s a day.
+
+## Glossary (Part B)
+
+- **Worker**: `apps/edge/src/worker.ts`, the entry. It runs only for `/api/*`, `/baton`, `/baton/*` and `/healthz`.
+- **Object**: a Durable Object. `GhostObject` holds a ghost token; `BatonObject` holds a Deploy Baton token. One object per token, `idFromName(token id)`.
+- **Assets**: Workers Static Assets, built into `dist/edge` by `scripts/build-edge.sh`.
+- **Request logic**: the function from (method, path, query, body) to (status, json) that the Node servers and the Worker share.
+- **Hold alarm**: the Object's alarm, set for the end of a Deploy Baton hold.
+
+## Requirements (Part B)
+
+### Requirement 8: Same routing as the host
+
+**User Story:** As a visitor, I want the same addresses on the edge as on the container.
+
+#### Acceptance Criteria
+
+1. `GET /healthz` SHALL answer 200 `ok` from the Worker without waking an Object.
+2. `/baton` and every path that begins with `/baton/` SHALL reach Deploy Baton with the prefix removed and the query kept. `/batonx` SHALL NOT.
+3. `/api/*` SHALL reach the ghost. Every other path SHALL be answered from Assets, so an unknown path is 404.
+4. A request that is refused without any state (a body of the wrong shape or too large, an unknown path, a token that is not a token id, a demo token that is not the player's own) SHALL be answered by the Worker and SHALL NOT cost an Object request.
+5. The Worker SHALL pass on only the path, the query, and the body with its content type. It SHALL NOT pass, store or log an address or a User-Agent.
+6. NO path under `/_internal` SHALL be routed to an Object.
+
+### Requirement 9: One Object per baton
+
+**User Story:** As the owner, I want the platform's "one object per id" to be the place where a baton is decided.
+
+#### Acceptance Criteria
+
+1. A Deploy Baton token SHALL be handled by the Object `BATON.idFromName(token id)`. Each token (`deploy:web`) is its own Object.
+2. The real ghost `noppera` SHALL be one Object, and each demo ghost (`demo-<me>-<n>`) SHALL be its own Object.
+3. The Objects SHALL be SQLite-backed (`new_sqlite_classes`), as the free plan requires.
+4. The kit's `rev` condition and idempotency keys SHALL stay in force inside the Object. The Object's single-threadedness is not relied on for the invariants.
+
+### Requirement 10: A store over the Object's storage
+
+**User Story:** As a developer, I want a `BatonStore` over Durable Object storage that passes the kit's contract.
+
+#### Acceptance Criteria
+
+1. THE `doStore` SHALL implement `BatonStore` over a small storage interface (`get`, `put`, `delete`, `list`, `transactionSync`) that the Object's `ctx.storage` satisfies as it is.
+2. THE `doStore` SHALL pass `runStoreContract` (INV-1 to INV-8), run in Node against an in-memory fake of that interface.
+3. One `commit` SHALL be one `transactionSync`: every condition is read and everything is written, or nothing is. A failure at any write SHALL leave no change.
+4. Ids from outside SHALL be percent-encoded in keys, so that one token's rows are never read as another's.
+
+### Requirement 11: The request logic is shared
+
+**User Story:** As the owner, I want one answer for one request, whichever host runs it.
+
+#### Acceptance Criteria
+
+1. THE Node servers and the Worker SHALL call the same function for each sample (`apps/deploy-baton/src/api.ts`, `apps/noppera/src/http/api.ts`). Routing and `node:http` / `node:fs` stay in the Node servers.
+2. NO behaviour of the Node servers SHALL change: same paths, status codes and bodies. Their tests SHALL pass unchanged.
+3. What cannot exist on Workers SHALL be replaced: `process.env` by the Worker's `vars`; the attempts log file by nothing (it is dropped on the edge, and `/api/attempts` is 404); the in-memory fast-forward offsets, demo counter and names by the Object's storage; timers by the Object's alarm.
+
+### Requirement 12: Static files without Worker requests
+
+**User Story:** As the owner, I want a page load to cost no Worker request.
+
+#### Acceptance Criteria
+
+1. THE pages, modules, model and wasm SHALL be served by Assets. `run_worker_first` SHALL list only the API paths and `/healthz`.
+2. THE build SHALL write browser TypeScript as `.js` (types stripped, relative specifiers and the script tag rewritten), so that every module has a JavaScript content type.
+3. THE build SHALL fail if a file is over the Static Assets limit (25 MiB), if an import points at a file that is not in the build, or if the model or the wasm is missing.
+4. NO video or image SHALL leave the browser (unchanged). The model and wasm are served from our own origin.
+
+### Requirement 13: A polling budget
+
+**User Story:** As the owner, I want the free plan to last until 2027-01-29.
+
+#### Acceptance Criteria
+
+1. THE page SHALL ask for the state at most every 15 seconds, only while the tab is visible, and SHALL stop after 10 minutes without a touch and start again on the next touch. This applies on every host.
+2. THE page SHALL refresh right after the visitor's own actions.
+3. NO WebSocket SHALL be accepted by an Object, and NO Object SHALL use `setTimeout` or `setInterval`.
+4. THE design SHALL show the budget in requests per visitor-hour and visitor-hours per day.
+
+### Requirement 14: The ghost's demo by alarm
+
+**User Story:** As a visitor, I want the fast-forward demo to work on the edge.
+
+#### Acceptance Criteria
+
+1. THE demo SHALL be the same steps as on Node (`DEMO_STEPS`), run one step per alarm ring in the demo ghost's own Object.
+2. A step SHALL have a fixed idempotency key, so an alarm the platform retries answers what it answered.
+3. WHEN the demo ends, THE copy of the player's face kept for it SHALL be erased.
+4. THE real ghost SHALL never receive a fake try (unchanged).
+
+### Requirement 15: The hold alarm (Deploy Baton)
+
+**User Story:** As a team, I want an expired hold to move on by itself.
+
+#### Acceptance Criteria
+
+1. WHILE someone holds a token, THE Object SHALL have an alarm at the end of the hold (`since + holdMs`), and no alarm otherwise.
+2. WHEN it rings and the hold has run out, THE Object SHALL do what the next `take` would do, through the kit's `pass` only: the head of the queue becomes the holder (state `delivered`, a new fence), or with an empty queue the right is released.
+3. THE old holder's fence SHALL be stale. Fences SHALL never repeat for another holder. There SHALL never be two holders.
+4. THE queued caller's later `take` SHALL be `received` with the same fence as `status` showed, never a second one.
+5. A lost or late alarm SHALL change nothing but the wait: expiry is still decided at the next claim.
+6. THE Node server SHALL NOT change: its expiry stays lazy.
+
+### Requirement 16: Configuration
+
+**User Story:** As the owner, I want the settings in `wrangler.jsonc`.
+
+#### Acceptance Criteria
+
+1. `wrangler.jsonc` SHALL set `name` `one-baton-kit`, a recent `compatibility_date`, `nodejs_compat`, `workers_dev: true`, the assets directory and binding, the two Object bindings and the `new_sqlite_classes` migration, and `vars` for the threshold (60) and the hold time (10 minutes). Keys SHALL follow the Cloudflare docs.
+2. THE threshold and hold time SHALL be read from the Worker's `vars`. A bad value SHALL be refused, not turned into NaN.
+3. `package.json` SHALL have `dev` (`wrangler dev --port 8787`), `deploy` (build, then `wrangler deploy`) and `test` (vitest, Node).
+
+### Requirement 17: Nothing else changes
+
+#### Acceptance Criteria
+
+1. NOTHING under `packages/kit` SHALL change.
+2. NO AWS or Cloudflare resource is created by this spec. The owner runs `wrangler`.
+3. ALL new code SHALL be erasable TypeScript, with relative imports that end in `.ts`.
+4. `infra/aws` and the container SHALL stay as the fallback.

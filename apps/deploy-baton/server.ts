@@ -2,23 +2,10 @@ import type { BatonStore } from "@one-baton/kit";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pathToFileURL } from "node:url";
+import { handleBaton, MAX_BODY_BYTES, type ApiReply, type LogEntry } from "./src/api.ts";
 import { createBaton, DEFAULT_HOLD_MS, readHoldMs } from "./src/baton.ts";
 
-const MAX_BODY_BYTES = 4096;
-const SHAPES = {
-  take: ["as", "key", "token"],
-  pass: ["as", "key", "to", "token"],
-  /** A pass without `to`: the holder lets go, to the head of the queue if there is one. */
-  release: ["as", "key", "token"],
-} as const;
-
-/** What a request leaves in the log. No address, no User-Agent, no key. */
-export interface LogEntry {
-  command: "take" | "pass" | "status" | "check";
-  token?: string;
-  as?: string;
-  answer: string;
-}
+export type { LogEntry };
 
 export interface ServerOptions {
   /** 0 picks a free port. Default 5180. */
@@ -31,26 +18,9 @@ export interface ServerOptions {
   holdMs?: number;
 }
 
-type Answer = { result: string } | { error: string };
-
-function httpStatus(a: Answer): number {
-  // `lost` and `stale` are 409, so that a client that only tests for a 2xx is never told it holds what it does not hold.
-  if ("result" in a) return a.result === "lost" || a.result === "stale" ? 409 : 200;
-  switch (a.error) {
-    case "no-such-token":
-      return 404;
-    case "bad-input":
-    case "bad-request":
-      return 400;
-    default:
-      return 409;
-  }
-}
-
-function send(res: ServerResponse, a: Answer | { error: "not-found" | "internal" }, code?: number) {
-  const status = code ?? ("error" in a && a.error === "not-found" ? 404 : "error" in a && a.error === "internal" ? 500 : httpStatus(a));
-  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(a));
+function send(res: ServerResponse, r: ApiReply) {
+  res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(JSON.stringify(r.body));
 }
 
 /** The whole body, or `null` if it is larger than the limit. */
@@ -67,27 +37,10 @@ function readBody(req: IncomingMessage): Promise<string | null> {
   });
 }
 
-/** An object with exactly these keys, all strings. Anything else is `null`. */
-function parseBody(text: string | null, keys: readonly string[]): Record<string, string> | null {
-  if (text === null) return null;
-  let v: unknown;
-  try {
-    v = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-  const got = Object.keys(v).sort();
-  if (got.length !== keys.length || got.some((k, i) => k !== keys[i])) return null;
-  const o = v as Record<string, unknown>;
-  for (const k of keys) if (typeof o[k] !== "string") return null;
-  return o as Record<string, string>;
-}
-
 /**
  * A function that handles one HTTP request, with its own baton and store. It does not listen: `startServer` listens with it,
  * and a host (apps/host) may mount it. Paths are the ones of the standalone server (`/api/take`); a host that serves it
- * under a prefix removes the prefix from `req.url` first.
+ * under a prefix removes the prefix from `req.url` first. The request logic itself is `src/api.ts`, shared with the edge Worker.
  */
 export function createRequestHandler(options: Omit<ServerOptions, "port"> = {}): (req: IncomingMessage, res: ServerResponse) => void {
   const now = options.now ?? Date.now;
@@ -98,52 +51,14 @@ export function createRequestHandler(options: Omit<ServerOptions, "port"> = {}):
     ...(options.holdMs === undefined ? {} : { holdMs: options.holdMs }),
   });
 
-  async function handle(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
-
-    if (req.method === "GET" && url.pathname === "/api/status") {
-      const token = url.searchParams.get("token") ?? "";
-      const answer = await baton.status(token);
-      log({ command: "status", token, answer: "result" in answer ? answer.result : answer.error });
-      return send(res, answer);
-    }
-
-    if (req.method === "GET" && url.pathname === "/api/check") {
-      const token = url.searchParams.get("token") ?? "";
-      const as = url.searchParams.get("as") ?? "";
-      const raw = url.searchParams.get("fence") ?? "";
-      // Only digits count as a number here. Anything else reaches the core as NaN, which it refuses as bad-input.
-      const fence = /^\d{1,15}$/.test(raw) ? Number(raw) : Number.NaN;
-      const answer = await baton.check(token, as, fence);
-      log({ command: "check", token, as, answer: "result" in answer ? answer.result : answer.error });
-      return send(res, answer);
-    }
-
-    if (req.method === "POST" && (url.pathname === "/api/take" || url.pathname === "/api/pass")) {
-      const command = url.pathname === "/api/take" ? "take" : "pass";
-      const text = await readBody(req);
-      const body: Record<string, string> | null =
-        command === "take" ? parseBody(text, SHAPES.take) : (parseBody(text, SHAPES.pass) ?? parseBody(text, SHAPES.release));
-      if (!body) {
-        log({ command, answer: "bad-request" });
-        return send(res, { error: "bad-request" });
-      }
-      const answer =
-        command === "take"
-          ? await baton.take(body.token!, body.as!, body.key!)
-          : await baton.pass(body.token!, body.as!, body.to, body.key!);
-      log({ command, token: body.token!, as: body.as!, answer: "result" in answer ? answer.result : answer.error });
-      return send(res, answer);
-    }
-
-    send(res, { error: "not-found" });
-  }
-
   return (req, res) => {
-    handle(req, res).catch(() => {
-      if (!res.headersSent) send(res, { error: "internal" });
-      else res.end();
-    });
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    handleBaton(baton, log, { method: req.method ?? "GET", path: url.pathname, query: url.searchParams, body: () => readBody(req) })
+      .then((r) => send(res, r))
+      .catch(() => {
+        if (!res.headersSent) send(res, { status: 500, body: { error: "internal" } });
+        else res.end();
+      });
   };
 }
 

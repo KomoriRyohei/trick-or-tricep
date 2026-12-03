@@ -1,0 +1,65 @@
+import { planBaton, type LogEntry } from "../../deploy-baton/src/api.ts";
+import { createBaton } from "../../deploy-baton/src/baton.ts";
+import { validToken } from "../../deploy-baton/src/names.ts";
+import { planGhost } from "../../noppera/src/http/api.ts";
+import { BATON_JSON, forwardTo, GHOST_JSON, jsonResponse, MAX_BODY_BYTES, readLimited } from "./http.ts";
+
+export const BATON_PREFIX = "/baton";
+
+export interface ObjectStub {
+  fetch(request: Request): Promise<Response>;
+}
+export interface ObjectNamespace {
+  idFromName(name: string): unknown;
+  get(id: never): ObjectStub;
+}
+export interface RouterEnv {
+  /** One object per ghost token: the real ghost "noppera", and each demo ghost. */
+  GHOST: ObjectNamespace;
+  /** One object per Deploy Baton token. */
+  BATON: ObjectNamespace;
+  /** Static Assets. Only reached for a path that is not an API path (the pages, /src, /mediapipe, /models). */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
+}
+
+const stubOf = (ns: ObjectNamespace, name: string): ObjectStub => ns.get(ns.idFromName(name) as never);
+const logLine = (e: LogEntry) => console.log(JSON.stringify(e));
+/** A store that must not be touched: a request whose token is not a token id is answered before any store is read. */
+const untouchable = new Proxy({}, { get: () => () => { throw new Error("this store must not be touched"); } }) as never;
+
+const text = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+
+/**
+ * The Worker's routing, the same as apps/host: `/healthz`, `/baton` and `/baton/...` (Deploy Baton, prefix removed), the
+ * ghost's `/api/...`, and everything else from Static Assets. A request that needs state goes to the one Durable Object of
+ * its token. A request that is refused without state (a bad body, an unknown path, a token that is not an id) is answered
+ * here, and costs no Durable Object request. Only the body and its type are passed on: no address, no User-Agent.
+ */
+export async function route(request: Request, env: RouterEnv): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  try {
+    if (request.method === "GET" && path === "/healthz") return text(200, "ok");
+
+    if (path === BATON_PREFIX || path.startsWith(BATON_PREFIX + "/")) {
+      const rest = path.slice(BATON_PREFIX.length) || "/";
+      const body = request.method === "POST" ? await readLimited(request, MAX_BODY_BYTES) : "";
+      const plan = await planBaton({ method: request.method, path: rest, query: url.searchParams, body: async () => body }, logLine);
+      if ("reply" in plan) return jsonResponse(plan.reply, BATON_JSON);
+      if (!validToken(plan.token)) return jsonResponse(await plan.run(createBaton({ now: Date.now, store: untouchable })), BATON_JSON);
+      return await stubOf(env.BATON, plan.token).fetch(forwardTo(rest + url.search, request.method, body ?? ""));
+    }
+
+    if (path.startsWith("/api/")) {
+      const body = request.method === "POST" ? await readLimited(request, MAX_BODY_BYTES) : "";
+      const plan = await planGhost({ method: request.method, path, query: url.searchParams, body: async () => body });
+      if ("reply" in plan) return jsonResponse(plan.reply, GHOST_JSON);
+      return await stubOf(env.GHOST, plan.target).fetch(forwardTo(path + url.search, request.method, body ?? ""));
+    }
+
+    return env.ASSETS ? await env.ASSETS.fetch(request) : text(404, "not found");
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    return jsonResponse({ status: 500, body: { error: "internal" } }, path.startsWith(BATON_PREFIX) ? BATON_JSON : GHOST_JSON);
+  }
+}

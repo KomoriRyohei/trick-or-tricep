@@ -5,6 +5,7 @@ import { averageFace, startCamera, type Camera } from "./camera.ts";
 import { copies, pickLang, type Copy } from "../copy/index.ts";
 import { whoText } from "../copy/who.ts";
 import { createMask } from "./mask.ts";
+import { pollDue, type PollState } from "./poll.ts";
 
 type Src = "cam" | "slider";
 interface Notice { kind: "turned" | "stolen"; who: string | null; score: number; turnedAway: number }
@@ -52,6 +53,7 @@ let byHand = params.has("nocam");
 let hand: Sliders = { ...RESTING };
 let busy = false;
 let run = 0;
+const poll: PollState = { lastRefreshAt: 0, lastInteractionAt: Date.now(), visible: !document.hidden };
 
 const say = (message: string, sub = "", tone: "" | "red" | "ok" = "") => {
   $("msg").textContent = message;
@@ -86,6 +88,7 @@ async function call<T>(path: string, body?: unknown): Promise<{ status: number; 
 }
 
 async function refresh() {
+  poll.lastRefreshAt = Date.now();
   state = (await call<State>(`/api/state?me=${encodeURIComponent(me)}&token=${encodeURIComponent(token)}`)).data;
   target = decodePose(state.face?.t);
   const holderName = state.isHolder ? t.you : who(state.ownerName);
@@ -352,9 +355,24 @@ $("backReal").onclick = () => {
   void look();
 };
 
-// Keep the holder's and the waiting visitor's view fresh. Nothing is polled while a face is being made.
+// Keep the holder's and the waiting visitor's view fresh, slowly: at most every 15 seconds, only while the tab is visible,
+// and not at all after 10 minutes without a touch (any touch starts it again). Nothing is polled while a face is being made.
+for (const event of ["pointerdown", "keydown", "touchstart", "input"]) {
+  window.addEventListener(event, () => { poll.lastInteractionAt = Date.now(); }, { passive: true });
+}
+let polling = false;
 setInterval(async () => {
-  if (busy || mode === "play") return;
+  poll.visible = !document.hidden;
+  if (polling || busy || mode === "play" || !pollDue(poll, Date.now())) return;
+  polling = true;
+  try {
+    await pollOnce();
+  } finally {
+    polling = false;
+  }
+}, 1000);
+
+async function pollOnce(): Promise<void> {
   if (mode === "holder") {
     await refresh();
     if (state.isHolder) return holderText();
@@ -367,7 +385,7 @@ setInterval(async () => {
     await refresh();
     if (JSON.stringify([state.face, state.triesLeft, state.isHolder]) !== before) void look();
   }
-}, 1500);
+}
 
 // Leaving or hiding the page stops the camera at once.
 document.addEventListener("visibilitychange", () => {
