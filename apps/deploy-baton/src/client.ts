@@ -8,6 +8,8 @@ export interface ClientOptions {
   fetch?: typeof fetch;
   /** Waits between tries of a failed connection. Tests pass a no-op. */
   sleep?: (ms: number) => Promise<void>;
+  /** A team token (`obk_v1...`). Sent as `Authorization: Bearer <token>` on every request. Without one, nothing is sent. */
+  token?: string;
 }
 
 const TRIES = 3;
@@ -21,6 +23,7 @@ const TRIES = 3;
  */
 export function createClient(options: ClientOptions) {
   const base = new URL(options.url).href.replace(/\/$/, "");
+  const authorization: Record<string, string> = options.token ? { authorization: `Bearer ${options.token}` } : {};
   const fetchFn = options.fetch ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
@@ -28,9 +31,12 @@ export function createClient(options: ClientOptions) {
     let why = "";
     for (let attempt = 1; attempt <= TRIES; attempt++) {
       try {
+        // The token (a team's credential) goes on every request as the Authorization header, and nowhere else.
+        const headers: Record<string, string> = { ...(body ? { "content-type": "application/json" } : {}), ...authorization };
         const res = await fetchFn(base + path, {
           method,
-          ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
+          ...(Object.keys(headers).length > 0 ? { headers } : {}),
+          ...(body ? { body: JSON.stringify(body) } : {}),
         });
         const data: unknown = await res.json();
         if (typeof data !== "object" || data === null || Array.isArray(data)) return { unreachable: "the server gave an answer that is not an object" };

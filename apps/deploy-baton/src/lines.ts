@@ -25,6 +25,10 @@ const minutes = (ms: number): string => {
 function refusal(a: Answer): Line | undefined {
   if (typeof a.error !== "string") return undefined;
   if (a.error === "bad-request") return err("the server did not accept the request", 2);
+  // Team tokens (Requirement 21.3): say why the token or the name was not accepted.
+  if ((a.error === "unauthorized" || a.error === "forbidden" || a.error === "as-mismatch") && typeof a.reason === "string") {
+    return err(`refused: ${a.error} (${a.reason})`);
+  }
   return err(`refused: ${a.error}`);
 }
 

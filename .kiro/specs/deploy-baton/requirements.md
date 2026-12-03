@@ -313,3 +313,74 @@ The theme of the whole project is one unique thing that humans and AI agents con
 7. THE status of `demo:loop` SHALL be read with `GET /baton/api/status?token=demo:loop` like any other. Nothing in the JSON API is added for it.
 8. ON the Node hosts (`apps/deploy-baton/server.ts`, `apps/host`) THE demo loop SHALL be absent: `demo:loop` stays a token that does not exist, so its board shows "Free". Expiry on Node stays lazy (Requirement 3.4), and a timer there would add a second way to drive a baton for no gain. The page says on that target that it is the public site that runs the loop.
 9. THE demo SHALL NOT store or log a name other than the three, an address or a User-Agent (Requirement 7.7).
+
+### Requirement 19: Team tokens (a real team can use it)
+
+**User Story:** As a team that deploys, I want only my team's people, CI jobs and agents to be able to take, pass or read my batons, and I want the name on a baton to be the one the token says, so that a name is no longer a label that anyone can type.
+
+This requirement uses the kit's caller auth (`.kiro/specs/kit-callers`): `createCallerAuth`, `scopedTokenId`, `mayTouch`. The core (`src/baton.ts`) does not change. The new work is a gate in front of it (`src/gate.ts`) that the shared request logic (`src/api.ts`) runs, so the Node server, `apps/host` and the Worker answer the same way. Requirements 12.5 and 16.6 still hold for the open playground (Requirement 20) and are replaced by this one for a request that carries a token.
+
+#### Acceptance Criteria
+
+1. THE server SHALL have auth configured when the list of secrets is not empty: on Node, the environment variable `BATON_AUTH_SECRETS` (comma-separated, read with the kit's `parseSecretList`); on the Worker, the secret `BATON_AUTH_SECRETS`. The first secret signs and all verify (rotation). IF the variable is set but a secret is shorter than 16 characters, THEN the Node server SHALL exit with code 2 at start and print the reason on stderr; on the Worker such a request is answered 500 `internal` and logs the reason.
+2. WHEN auth is NOT configured, THE server SHALL behave exactly as before this requirement: it ignores an `Authorization` header, and every existing test passes unchanged.
+3. WHEN auth is configured and a request has an `Authorization` header, THE gate SHALL require the form `Bearer <token>` and a token that the kit verifies. A header of any other form, or a token that does not verify (`malformed`, `unsupported-version`, `bad-signature`, `expired`), SHALL be answered `401 {"error":"unauthorized","reason":"<reason>"}` and change nothing. A request that carries a token SHALL NEVER fall back to the playground.
+4. THE token's team SHALL NOT be `playground` (Requirement 20), and its name SHALL be a name the core accepts (`normalizeName`, which lowercases it). Otherwise the answer is `401` with the reason `reserved-team` or `bad-name`.
+5. WHEN the token has a scope and the token id of the request (as the caller wrote it, before it is namespaced) does not start with one of its prefixes, THE gate SHALL answer `403 {"error":"forbidden","reason":"out-of-scope"}` and change nothing.
+6. THE caller's name and team SHALL come from the token and never from the request. FOR `take`, `pass` (named or release) and `check`, THE request still carries `as` (its shape does not change). IF `as`, normalised, differs from the token's name, THEN THE gate SHALL answer `403 {"error":"as-mismatch","reason":"..."}` and change nothing. The name of whoever takes, queues, passes, releases or checks is therefore always the token's name. (A named pass names the next holder: that name is the passer's choice, any name valid in the team's namespace. It need not belong to a token yet. It becomes a caller only when that person takes, with their own token.)
+7. THE token id SHALL be namespaced by the token's team: the gate rewrites the request's token id `x` to `scopedTokenId(team, x)` (`team/x`) before the core sees it. So team A's `deploy:web` and team B's `deploy:web` are different tokens in the store and, on the Worker, different Durable Objects (`idFromName("team/x")`). The scoped id SHALL be a valid token id (at most 200 characters), else `400 bad-input`.
+8. **Isolation (the invariant of this requirement).** NO sequence of requests by callers of team A SHALL change the state of any token of team B, or return a holder name, a queue entry, a fence or a time that belongs to a token of team B. This follows from the kit's team isolation (kit-callers Requirement 6) and from 7, and is checked as Property 14.
+9. EVERY route that reads or changes a baton (`status`, `take`, `pass`, `check`) SHALL be gated. The page `/baton`, `/healthz` and the static assets are not state and are not gated.
+10. THE answers to a request that carries a verified token SHALL be exactly the answers of the same request without auth in the same state, with one addition on a `status` answer (and on the board's `free` answer): `team` (the caller's team) and `kinds` (an object from name to `"person" | "ci" | "agent"` for the holder and each name in the queue whose kind is known). Nothing else in an answer changes, and no answer contains another team's data.
+11. THE kind of a caller SHALL be recorded when a verified request names it (`take`, `pass`, `check`): a map from name to kind inside the same token's storage (the process memory for the Node server, the object's own key-value storage on the Worker, written only when it changes). It is a label for the board, not an authority: the kind of a name is that of its most recent verified request, and two tokens with the same name in one team are the same participant. IT SHALL NOT be used in any decision.
+12. THE log line of a request SHALL contain what it contained before (the command, the token, the name and the answer). With a token, the token id is the namespaced one. It SHALL NOT contain the token string or any part of it.
+
+### Requirement 20: The open playground
+
+**User Story:** As a visitor to the public site, I want to try Deploy Baton without a token, as before.
+
+#### Acceptance Criteria
+
+1. WHEN auth is configured and a request has NO `Authorization` header, THE request SHALL act in the playground: the namespace of the fixed public team `playground`. Its token ids are the ones the request names, with no prefix (`deploy:web`, `demo:loop`), exactly as before, so every existing token, board link and test of the open site keeps working. The names are labels, as before (Requirement 12.5).
+2. HOW the two are told apart: by the presence of the `Authorization` header and nothing else. No header: the playground. A header: a team, or `401` (Requirement 19.3). There is no default team, no cookie and no query parameter, and a bad token is never read as no token.
+3. THE playground and the teams SHALL NOT meet. A team token id is always `team/<id>`; so that no playground token id can equal one, WHEN auth is configured, a request without a token whose token id contains `/` SHALL be answered `400 {"error":"bad-input"}` and change nothing. (Without auth configured the token ids are as before, `/` allowed.) The team `playground` cannot be issued (the CLI refuses it) and is refused at the gate (Requirement 19.4).
+4. WITH auth configured, a request without a token SHALL be answered exactly as it is today for the same request in the same state (Property 16), including `demo:*` and `board=1`.
+5. THE board page SHALL say, when auth is configured and no team token has been entered, that this is the open playground and that anyone can take any name here.
+
+### Requirement 21: CLI, action and MCP with a token
+
+**User Story:** As a developer, a CI job and an agent, I want to put one token in the environment and be that caller.
+
+#### Acceptance Criteria
+
+1. THE Cli SHALL read a token from `--token-file <path>` (the first line, trimmed) or else from `BATON_TOKEN`, and send it as `Authorization: Bearer <token>` on every request (`status`, `take`, `pass`, `check`). A token that is not shaped like a baton token (`obk_v1.<claims>.<mac>`) SHALL be refused with exit code 2 before anything is sent.
+2. WHEN a token is given, THE Cli SHALL take the caller's name from the token's claims (read without verifying: the server verifies). `--as` and `BATON_AS` are then optional. IF one is given and, normalised, differs from the token's name, THEN THE Cli SHALL exit with code 2 and print the reason, and send nothing. This does not weaken Requirement 8.11: the name still never comes from the machine.
+3. THE answers `401`, `403` (`forbidden`, `as-mismatch`) SHALL be printed as `refused: <error> (<reason>)` on stderr with exit code 1. (`demo-token` is printed as before.)
+4. THE Cli SHALL provide, for a team's admin and with no server: `baton token issue --team <team> --name <name> --kind <person|ci|agent> [--days <n>] [--scope <prefix>]...`, reading `BATON_AUTH_SECRETS` (the first secret signs). It SHALL print the token alone on stdout and a short note (team, name, kind, expiry, scope, "shown once") on stderr, so that `$(baton token issue ...)` captures only the token. `--days` is a whole number from 1 to 3650 and defaults to 30. `--scope` may be repeated or comma-separated. IF `BATON_AUTH_SECRETS` is missing, a secret is too short, a claim is not valid or the team is `playground`, THEN it SHALL exit with code 2 and print the reason. The command SHALL NOT create or change any file and SHALL NOT call any server.
+5. THE Cli SHALL provide `baton token inspect <token>`: it prints the team, name, kind, expiry and scope, and the line `signature not checked` (it has no secrets), and exits 0; for a string that is not a token it prints `not a baton token (<reason>)` and exits 1.
+6. THE other commands SHALL NOT need the kit to be installed: only `baton token issue` loads `@one-baton/kit` (a dynamic import), so the action still runs on a runner that has only Node. A copy of the claims reader that does not import the kit (`src/token-claims.ts`) SHALL agree with the kit's `inspectToken` (tested).
+7. THE Action SHALL have a fourth input `auth-token` (for a repository secret) and SHALL pass it as `BATON_TOKEN` through `env`, never into the script text. The input `as` SHALL no longer be required. The target token id SHALL be passed as `BATON_TARGET` (it was `BATON_TOKEN`).
+8. THE McpServer SHALL read the credential from `BATON_TOKEN` of its process and take the agent's name from the token. IF `BATON_TOKEN` is set, its kind SHALL be `agent` (else the server refuses to start with exit code 2), and `BATON_AS`, if also set, SHALL match the token's name. WITHOUT `BATON_TOKEN` the rule of Requirement 14.3 applies (the name from `BATON_AS`). No tool has an argument that names the caller, as before. Requirement 14.3 becomes: the name comes only from the environment of the MCP process, and with a token, only from the token.
+9. THE steering file `.kiro/steering/deploy-baton.md` SHALL say that the agent's name comes from the token it was given, and that it must not look for, read or use any other credential.
+
+### Requirement 22: The board with a team token
+
+**User Story:** As a team member, I want to read my team's baton in the browser without putting my token in a link.
+
+#### Acceptance Criteria
+
+1. WHEN auth is configured, THE page SHALL have one small field, "Team token" (a password-type input, no form, no button). The token SHALL be kept only in a variable of the page's script for that tab: not in the address, not in `localStorage`, `sessionStorage`, a cookie or the DOM after it is read. A new tab, or a reload, starts without it.
+2. WHEN a token has been entered, THE script SHALL send it as the `Authorization: Bearer` header on the status request (and only on that one, to the page's own origin), and nothing else of it. WITHOUT a token the request is the one of today.
+3. THE board SHALL show the team name (when the answer has `team`) and, next to each name in the holder and the queue, the caller's kind in words: `a person`, `a CI job`, `an agent`. No icons. On the demo target the existing labels stay.
+4. WHEN the server answers `401` or `403`, THE board SHALL say so in one line with the reason, SHALL keep the token in memory only, and SHALL NOT show a stale board as current.
+5. WHEN auth is not configured, THE page SHALL be the page of today (no field, no new text), so the page tests that exist still hold. The page SHALL carry no control that writes (Requirement 11.4): the field only reads.
+6. `boardView` SHALL stay pure and SHALL NOT throw for any value; it reads `team` and `kinds` only if they have the expected shape, and gives `denied` for an `unauthorized` or `forbidden` answer.
+
+### Requirement 23: Limits and documents
+
+#### Acceptance Criteria
+
+1. THE README of the app SHALL have "Use it with your team in 10 minutes": deploy `apps/edge` to the owner's own free Cloudflare account, set the secret `BATON_AUTH_SECRETS`, issue tokens for people, the CI job and the agent, where to put each, and the deploy step.
+2. THE README and the root README SHALL state what is true: labels in the open playground; signed team tokens otherwise; no user accounts, no single sign-on, no revocation of one token (rotate a secret, or let it expire); tokens are bearer secrets. They SHALL say that a request without a token goes to the playground, so a job whose secret is missing or empty does not fail, it takes the playground baton: check that the secret exists.
+3. THE CI workflow SHALL issue two tokens with a throwaway secret, start a server on the runner's localhost with auth on, run the action with the first token (it must hold) and with the second (it must not), and check that a bad token is refused. The public site is not touched.
+4. THE deploy-baton package SHALL keep importing the kit only through `@one-baton/kit`, and `packages/kit` SHALL NOT import the app.

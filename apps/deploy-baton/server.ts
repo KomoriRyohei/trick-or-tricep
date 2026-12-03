@@ -1,9 +1,11 @@
-import type { BatonStore } from "@one-baton/kit";
+import { createCallerAuth, type BatonStore } from "@one-baton/kit";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pathToFileURL } from "node:url";
 import { handleBaton, MAX_BODY_BYTES, type ApiReply, type LogEntry } from "./src/api.ts";
 import { createBaton, DEFAULT_HOLD_MS, readHoldMs } from "./src/baton.ts";
+import { readAuthSecrets } from "./src/gate.ts";
+import { memoryKindBook } from "./src/kinds.ts";
 
 export type { LogEntry };
 
@@ -16,6 +18,11 @@ export interface ServerOptions {
   log?: (entry: LogEntry) => void;
   /** The hold time in milliseconds, at least 1000. Default 10 minutes (Requirement 17). */
   holdMs?: number;
+  /**
+   * Secrets for team tokens (Requirement 19): the first signs, all verify, each at least 16 characters. Left out or empty:
+   * no auth, and the server behaves as it always did. A secret that is too short makes `createRequestHandler` throw a TypeError.
+   */
+  secrets?: readonly string[];
 }
 
 function send(res: ServerResponse, r: ApiReply) {
@@ -50,10 +57,20 @@ export function createRequestHandler(options: Omit<ServerOptions, "port"> = {}):
     ...(options.store ? { store: options.store } : {}),
     ...(options.holdMs === undefined ? {} : { holdMs: options.holdMs }),
   });
+  // The expiry of a token is judged by the same clock as everything else.
+  const auth = options.secrets && options.secrets.length > 0 ? createCallerAuth({ secrets: options.secrets, now }) : undefined;
+  const kinds = memoryKindBook();
 
   return (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    handleBaton(baton, log, { method: req.method ?? "GET", path: url.pathname, query: url.searchParams, body: () => readBody(req) })
+    const request = {
+      method: req.method ?? "GET",
+      path: url.pathname,
+      query: url.searchParams,
+      body: () => readBody(req),
+      authorization: req.headers.authorization ?? null,
+    };
+    handleBaton(baton, log, request, auth ? { auth, kinds } : {})
       .then((r) => send(res, r))
       .catch(() => {
         if (!res.headersSent) send(res, { status: 500, body: { error: "internal" } });
@@ -94,6 +111,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(2);
   }
-  const { url } = await startServer({ port, ...(holdMs === undefined ? {} : { holdMs }) });
+  const secrets = readAuthSecrets(process.env);
+  let url: string;
+  try {
+    ({ url } = await startServer({ port, ...(holdMs === undefined ? {} : { holdMs }), secrets }));
+  } catch (e) {
+    // A secret that is too short: say so and do not start (Requirement 19.1).
+    console.error(e instanceof TypeError ? `BATON_AUTH_SECRETS: ${e.message}` : e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
   console.log(`deploy-baton listening on ${url} (hold time ${holdMs ?? DEFAULT_HOLD_MS} ms)`);
+  if (secrets.length > 0) console.log("team tokens are on: a request with a token acts in its team, a request without one is the open playground");
 }

@@ -463,3 +463,77 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 - **Not verified**: the MCP server running inside Kiro with a real model (the handlers are tested; the SDK wiring in `bin/mcp.ts` is checked by hand, once, with Kiro's MCP panel and a three-way race). The action running on a real GitHub runner (`.github/workflows/ci.yml` starts the server on the runner's localhost and uses the action against it once; until that workflow has run on GitHub, the action has been checked only by reading it and by `test/action.test.ts`).
 - **Board examples and property** (`test/board.pbt.test.ts`, `apps/edge/test/router.test.ts`, `apps/host/test/host.test.ts`): `boardView` of the real baton's status (holder, queue order, time left, expired, released, a token that does not exist is free, a bad token is invalid, any value never throws, counting on between reads never goes out of range), `pollDue`, `spanText`, the page has no control that writes and escapes its address; both hosts return the page for `/baton`, `/baton/` and either with a token, and the script files; `/baton/api/status` of an unknown token keeps answering 404 `no-such-token`. Not checked: the page in a real browser (the owner looks at it) Behavior across more than one server process (the store is memory). Authentication: a name is a label, and anyone who can reach the server can claim any name
 - **Decision made (was task 10)**: a CI re-run keeps `GITHUB_RUN_ID` and gets a new `GITHUB_RUN_ATTEMPT`. The owner decided to put the attempt in the derived key when it is set (Requirement 8.8). A job that was queued and is re-run after it has been passed the token now decides afresh and can get through. One attempt keeps one key, so it never takes or queues twice. Across attempts the kit queues a name only once and answers `already-holding` to a holder, so a re-run does not take or queue twice either. The key tests of Property 6 change only the attempt
+
+## Team tokens (Requirements 19 to 23)
+
+### Where it sits
+
+```
+ request ──▶ gate (src/gate.ts) ──▶ planBaton (src/api.ts) ──▶ baton core (unchanged)
+              │ no auth configured: the request goes through as it is
+              │ no Authorization header: playground (token ids without "/"), through as it is
+              │ header: verify with the kit ──▶ 401 | 403 | the same request with token id "team/x" and a caller attached
+```
+
+`gate(req, auth)` is the one place that knows about tokens. `auth` is anything with `verify(token)` (the kit's `createCallerAuth(...)` fits as it is), so `api.ts` and `gate.ts` do not need the secrets, and the tests can use a fake clock. The gate runs before `planBaton`, in the Node handler (`handleBaton(baton, log, req, { auth, kinds })`) and in the Worker's router. The core never sees a token.
+
+**Telling the playground from a team.** The `Authorization` header. A header always means a team (or 401). No header always means the playground. Alternatives considered: a `team` query parameter or a `?token=` in the address (a token would end up in logs and history), a cookie (not sent by the CLI, the action or the MCP server), a default team (a missing secret would silently use it). The header is the only one that every client already sends the same way.
+
+**Namespacing.** `scopedTokenId(team, x) = team/x`. The playground has no prefix, so everything that exists today (`deploy:web`, `demo:loop`, the edge's `demo:` routing, the board's links) is untouched. The one price: with auth configured, a playground token id may not contain `/` (400), because `acme/deploy:web` must belong only to team `acme`. Without auth configured nothing changes, `/` included.
+
+**The gate, step by step** (only for `GET /api/status`, `GET /api/check`, `POST /api/take`, `POST /api/pass`):
+
+1. No auth configured: pass the request through unchanged.
+2. No `Authorization` header: for a request whose token id contains `/`, `400 bad-input`; otherwise pass through unchanged.
+3. Header: `^Bearer +(\S+)$` (case-insensitive scheme) else `401 unauthorized (malformed-header)`. `verify` fails: `401 unauthorized (<kit reason>)`. Team `playground`: `401 (reserved-team)`. A name the core would not take: `401 (bad-name)`.
+4. A request whose token id or body is not valid is passed through (with the caller attached) so that the core and `planBaton` give their usual `bad-input` / `bad-request` before any store is touched. The gate rewrites only what `planBaton` would accept (it uses the same body parser).
+5. Scope: `mayTouch(caller, rawTokenId)` else `403 forbidden (out-of-scope)`.
+6. `as` (query for `check`, body for `take` and `pass`): `normalizeName(as) === name` else `403 as-mismatch`.
+7. Rewrite: the token id (query or body) becomes `team/x` (checked to be a valid id), and the request carries `caller = { team, name, kind }`. The body is read once and given to `planBaton` as the rewritten text.
+
+**Kinds.** `planBaton` takes an optional `KindBook` (`src/kinds.ts`): `note(token, name, kind)` and `kindsOf(token, names)`. For a request with a caller it calls `note` for `take`, `pass` and `check`, and adds `team` and `kinds` to a `status` answer (and to the board's `free` answer). `memoryKindBook()` is a `Map`; on the Worker the object keeps it in its own key-value storage under `kind:<name>`, writing only when the value changes. The kind is never read by a decision.
+
+**Edge.** The router verifies (it has the secret) and sends the Durable Object the rewritten request (the scoped token id in the query or body), so the object is `idFromName("team/x")`. It adds one internal header, `x-baton-caller` (`{"team","name","kind"}`; every character in it is already restricted by the kit's patterns), to a request that has a caller. The object does not verify: it can only be reached from the Worker, and it trusts that header only to record the kind and to put `team` in a status answer. A request without a caller is forwarded exactly as before (a `content-type` header only). The Worker's `BATON_AUTH_SECRETS` is a Worker secret (`wrangler secret put`), never in `wrangler.jsonc`.
+
+**CLI, action, MCP.** `createClient({ url, token })` adds the header to every request. `src/token-claims.ts` reads a token's claims without the kit (for the name); `baton token issue` and `baton token inspect` are in `src/cli.ts` (`issue` imports the kit dynamically). MCP: `createTools({ url, as?, token? })`.
+
+**Board.** `board.ts` gains `team`, `kinds`, `denied` on `BoardView` and `kindLabel`; `board-client.ts` keeps `teamToken` in a variable and puts it on the status request; `boardPage(url, { teams: true })` adds the field and the playground note. With no option the page is today's page.
+
+### What it does not do
+
+- It does not revoke one token: rotate a secret or let it expire.
+- It does not make names unique across kinds: two tokens with the same name in one team are one participant.
+- It does not stop strangers from using the playground of a public server (their requests cost Durable Object requests). The playground stays open on purpose (Requirement 20); a private server that wants it off needs a switch this spec does not add.
+- A job whose token secret is empty sends no header and reaches the playground, not an error (Requirement 23.2).
+
+## Correctness Properties (team tokens)
+
+Tests: `apps/deploy-baton/test/team.pbt.test.ts`, with examples in `test/team.test.ts`. They drive `handleBaton` with the kit's `createCallerAuth` and a clock the test sets, in one process, on one store.
+
+### Property 14: Teams never meet
+
+*For any* two different teams A and B, and any sequence of requests (take, pass, release, check, status, with any token ids including ids that contain `/` and ids that look like another team's namespace, any keys, and `as` equal to the token's name) made by callers of team A while team B has batons in any state: every status of every token of team B is the same after the sequence as before it, every answer to a team A request contains only names that team A used, and a request by team A for a token id never reaches the token with that id in team B.
+
+**Validates: Requirements 19.7, 19.8, 19.10**
+
+### Property 15: The stored name is the token's name
+
+*For any* sequence of requests by callers with tokens, where each request's `as` is the token's name or any other name: a request whose `as` is not the token's name (normalised) is answered 403 `as-mismatch` and changes nothing, and after any sequence every holder and queue entry in the team's tokens is the name of a token that made an accepted request, or the next holder that such a caller named in a pass (a named pass is the passer's choice). A token whose scope does not cover the token id is answered 403 `out-of-scope` and changes nothing. A bad or expired token is answered 401 and changes nothing, and is never read as no token.
+
+**Validates: Requirements 19.3, 19.5, 19.6, 21.2**
+
+### Property 16: The playground is today
+
+*For any* sequence of requests without a token, with token ids that have no `/`, the answers (status code and body) of a server with auth configured are equal, step by step, to the answers of a server without auth to the same requests at the same clock. With auth configured, a request without a token for an id with `/` is 400 `bad-input` and changes nothing.
+
+**Validates: Requirements 19.2, 20.1, 20.3, 20.4**
+
+### Examples (`test/team.test.ts`, `test/token-cli.test.ts`, the others named in tasks)
+
+- 401 for a missing prefix, a garbled token, a wrong signature, an expired token; 403 for a scope and for `as-mismatch`; the token string is not in the log
+- a `status` answer of a team has `team` and `kinds`; the playground's does not
+- `baton token issue` prints only the token on stdout and refuses the team `playground`; `baton token inspect` prints the claims and `signature not checked`
+- the action has the `auth-token` input and passes it as `BATON_TOKEN` through `env`; `BATON_TARGET` is the target
+- `createTools` with a token: the name from the token, kind `agent` only, a mismatching `BATON_AS` refused
+- the router with auth: the Durable Object name is `team/x`, the forwarded request carries `x-baton-caller`, a request without a token is forwarded as before
+- `boardPage` with `teams: true` has the field and no button or form; without the option it is unchanged; `boardView` of `team`, `kinds` and a 401

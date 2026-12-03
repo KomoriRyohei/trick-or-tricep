@@ -1,3 +1,4 @@
+import { doStore } from "@one-baton/kit";
 import { SEED_WHO } from "../../noppera/src/copy/who.ts";
 import { decodePose } from "../../noppera/src/face/pose.ts";
 import { DEMO_STEPS, performStep, skippedMs } from "../../noppera/src/game/demo.ts";
@@ -5,7 +6,6 @@ import { createGame } from "../../noppera/src/game/game.ts";
 import type { Face } from "../../noppera/src/game/rule.ts";
 import { planGhost, REAL, seedFace, type ApiReply, type ApiRequest, type GhostPorts } from "../../noppera/src/http/api.ts";
 import type { ObjectStorage } from "./storage.ts";
-import { doStore } from "./store.ts";
 
 /** What the real ghost's object sends to a new demo ghost's object. The face is the 57 numbers of the player's own lent face. */
 export interface DemoInit {

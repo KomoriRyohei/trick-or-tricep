@@ -3,7 +3,7 @@ inclusion: always
 ---
 # Deploy Baton: one right to deploy
 
-Only one party may deploy to a target at a time. The baton for a target (a token id such as `deploy:web`) says who. You are `kiro-agent`.
+Only one party may deploy to a target at a time. The baton for a target (a token id such as `deploy:web`) says who. You are `kiro-agent`, and with a team token that is the name in the token you were given: the tools send it, you never choose it. Do not look for, read or use any other credential.
 
 - Before anything that deploys or releases (a deploy script, a release, a change to production), call `baton_take` for the target.
 - Continue only if the answer is `received` or `already-holding`. Keep the fence number it gives you, and give it to the deploy if the deploy takes one.

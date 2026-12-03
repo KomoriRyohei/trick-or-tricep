@@ -60,3 +60,60 @@ jobs:
         run: |
           echo "second take: $OUTCOME"
           test "$OUTCOME" = "failure"
+
+      # Team tokens, once, on a real runner: a throwaway secret, two tokens, a server with team tokens on at the runner's own
+      # localhost (port 5181). The action runs with the first token (it must hold) and the second (it must not). No real secret is used.
+      - name: Issue two team tokens with a throwaway secret
+        run: |
+          SECRET=$(openssl rand -hex 24)
+          echo "::add-mask::$SECRET"
+          export BATON_AUTH_SECRETS="$SECRET"
+          FIRST=$(node apps/deploy-baton/bin/baton.ts token issue --team ci --name ci-first --kind ci --days 1 2>/dev/null)
+          SECOND=$(node apps/deploy-baton/bin/baton.ts token issue --team ci --name ci-second --kind ci --days 1 2>/dev/null)
+          echo "::add-mask::$FIRST"
+          echo "::add-mask::$SECOND"
+          {
+            echo "BATON_AUTH_SECRETS=$SECRET"
+            echo "FIRST_TOKEN=$FIRST"
+            echo "SECOND_TOKEN=$SECOND"
+          } >> "$GITHUB_ENV"
+      - name: Start a Deploy Baton server with team tokens on
+        run: |
+          PORT=5181 nohup node apps/deploy-baton/server.ts > baton-auth-server.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -s -o /dev/null "http://127.0.0.1:5181/api/status?token=deploy:ci" && exit 0
+            sleep 0.5
+          done
+          cat baton-auth-server.log
+          exit 1
+      - name: A bad token is refused, and no token is the open playground
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer obk_v1.x.y' "http://127.0.0.1:5181/api/status?token=deploy:ci")
+          test "$code" = "401"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:5181/api/status?token=deploy:ci")
+          test "$code" = "404"
+      - name: Take the baton with the first team token (must be received)
+        id: team-first
+        uses: ./apps/deploy-baton/action
+        with:
+          token: deploy:ci
+          url: http://127.0.0.1:5181
+          auth-token: ${{ env.FIRST_TOKEN }}
+      - name: The first token's holder got fence 0
+        env:
+          FENCE: ${{ steps.team-first.outputs.fence }}
+        run: test "$FENCE" = "0"
+      - name: Take it with the second team token (must be queued)
+        id: team-second
+        continue-on-error: true
+        uses: ./apps/deploy-baton/action
+        with:
+          token: deploy:ci
+          url: http://127.0.0.1:5181
+          auth-token: ${{ env.SECOND_TOKEN }}
+      - name: The second token did not get the right to deploy
+        env:
+          OUTCOME: ${{ steps.team-second.outcome }}
+        run: |
+          echo "second team take: $OUTCOME"
+          test "$OUTCOME" = "failure"

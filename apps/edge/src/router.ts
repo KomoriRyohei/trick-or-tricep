@@ -1,4 +1,6 @@
+import { createCallerAuth } from "@one-baton/kit";
 import { planBaton, type LogEntry } from "../../deploy-baton/src/api.ts";
+import { gate, readAuthSecrets } from "../../deploy-baton/src/gate.ts";
 import { createBaton } from "../../deploy-baton/src/baton.ts";
 import { boardPage } from "../../deploy-baton/src/board-page.ts";
 import { validToken } from "../../deploy-baton/src/names.ts";
@@ -21,6 +23,8 @@ export interface RouterEnv {
   BATON: ObjectNamespace;
   /** Static Assets. Only reached for a path that is not an API path (the pages, /src, /board, /mediapipe, /models). */
   ASSETS?: { fetch(request: Request): Promise<Response> };
+  /** The Worker secret `BATON_AUTH_SECRETS` (`wrangler secret put`): comma-separated, the first signs, all verify. Not set: no team tokens. */
+  BATON_AUTH_SECRETS?: string;
 }
 
 const stubOf = (ns: ObjectNamespace, name: string): ObjectStub => ns.get(ns.idFromName(name) as never);
@@ -44,16 +48,31 @@ export async function route(request: Request, env: RouterEnv): Promise<Response>
   try {
     if (request.method === "GET" && path === "/healthz") return text(200, "ok");
 
+    // Team tokens (Deploy Baton Requirements 19 and 20): on only when the secret BATON_AUTH_SECRETS is set. Verifying needs no state.
+    const secrets = readAuthSecrets(env);
+    const auth = secrets.length > 0 ? createCallerAuth({ secrets, now: Date.now }) : undefined;
+
     // /baton opened in a browser is the read-only board (its script reads /baton/api/status). The page itself needs no state.
-    if (request.method === "GET" && (path === BATON_PREFIX || path === BATON_PREFIX + "/")) return html(200, boardPage(url.origin + BATON_PREFIX));
+    if (request.method === "GET" && (path === BATON_PREFIX || path === BATON_PREFIX + "/")) return html(200, boardPage(url.origin + BATON_PREFIX, auth ? { teams: true } : {}));
 
     if (path === BATON_PREFIX || path.startsWith(BATON_PREFIX + "/")) {
       const rest = path.slice(BATON_PREFIX.length) || "/";
       const body = request.method === "POST" ? await readLimited(request, MAX_BODY_BYTES) : "";
-      const plan = await planBaton({ method: request.method, path: rest, query: url.searchParams, body: async () => body }, logLine);
+      // The gate first: a request with a token becomes the same request in its team's namespace (`team/<token id>`), so it reaches
+      // the Durable Object of that name. A request with no token goes on as it is (the playground).
+      const gated = await gate(
+        { method: request.method, path: rest, query: url.searchParams, body: async () => body, authorization: request.headers.get("authorization") },
+        auth,
+      );
+      if ("reply" in gated) return jsonResponse(gated.reply, BATON_JSON);
+      const plan = await planBaton(gated.req, logLine);
       if ("reply" in plan) return jsonResponse(plan.reply, BATON_JSON);
       if (!validToken(plan.token)) return jsonResponse(await plan.run(createBaton({ now: Date.now, store: untouchable })), BATON_JSON);
-      return await stubOf(env.BATON, plan.token).fetch(forwardTo(rest + url.search, request.method, body ?? ""));
+      const caller = gated.req.caller;
+      const scopedQuery = caller ? gated.req.query.toString() : "";
+      const search = caller ? (scopedQuery === "" ? "" : `?${scopedQuery}`) : url.search;
+      const forwarded = caller ? ((await gated.req.body()) ?? "") : (body ?? "");
+      return await stubOf(env.BATON, plan.token).fetch(forwardTo(rest + search, request.method, forwarded, caller));
     }
 
     if (path.startsWith("/api/")) {

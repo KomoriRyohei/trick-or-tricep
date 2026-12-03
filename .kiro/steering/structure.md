@@ -6,7 +6,8 @@ inclusion: always
 ```
 packages/kit/                 # @one-baton/kit
   src/core/                   # types.ts, decide.ts (pure functions), place.ts (place rounding and distance)
-  src/store/                  # types.ts (BatonStore), memory.ts, dynamodb.ts, faulty.ts (fault injection for tests)
+  src/store/                  # types.ts (BatonStore), memory.ts, dynamodb.ts, durable-object.ts (doStore), faulty.ts (fault injection for tests)
+  src/auth/                   # signed caller tokens (createCallerAuth), participantOf, scopedTokenId, mayTouch. Spec: .kiro/specs/kit-callers
   src/kit.ts                  # createBatonKit (look up the record -> read -> decide -> one commit -> retry -> notify)
   src/contract/index.ts       # runStoreContract: the INV-1 to INV-8 properties. Takes the store as an argument (public)
   src/index.ts                # public API
@@ -24,7 +25,7 @@ apps/noppera/                 # @one-baton/noppera (sample 1)
   test/                       # *.pbt.test.ts (properties), copy.test.ts (wording)
   e2e/                        # end-to-end checks in headless Chrome
 apps/deploy-baton/            # @one-baton/deploy-baton (sample 2)
-  src/                        # api.ts (the request logic, shared with apps/edge), baton.ts (status, take, pass, expire on the kit), cli.ts (the CLI and the key derivation), names.ts, board.ts + board-client.ts + board-page.ts (the read-only board at /baton, served by apps/edge and apps/host)
+  src/                        # api.ts (the request logic, shared with apps/edge), gate.ts (team tokens: 401/403, namespacing), kinds.ts, body.ts, token-claims.ts, baton.ts (status, take, pass, expire on the kit), cli.ts (the CLI and the key derivation), names.ts, board.ts + board-client.ts + board-page.ts (the read-only board at /baton, served by apps/edge and apps/host)
   bin/baton.ts  server.ts     # the CLI entry, and the local server (state in memory)
   action/action.yml           # GitHub Actions composite action: fail the job unless it holds the token
   demo/race.ts                # two terminals take at the same instant
@@ -32,7 +33,7 @@ apps/deploy-baton/            # @one-baton/deploy-baton (sample 2)
 apps/host/                    # one process serving both samples (ghost at /, Deploy Baton at /baton)
 apps/edge/                    # @one-baton/edge: both samples on Cloudflare Workers + Durable Objects (one object per baton)
   wrangler.jsonc  smoke.mjs   # config (assets, DO bindings, migration, vars), and checks against a running instance
-  src/                        # router.ts (Worker), store.ts (BatonStore over DO storage), baton-object.ts, ghost-object.ts, lease.ts (alarm), storage.ts, worker.ts (entry)
+  src/                        # router.ts (Worker; verifies team tokens), baton-object.ts, ghost-object.ts, lease.ts (alarm), storage.ts (the alarm part; the store is the kit's doStore), worker.ts (entry)
   build/                      # assets.ts, build.ts: dist/edge (browser TS stripped to .js)
   test/                       # store contract, routing, alarm hand-over, objects, assets (vitest in Node, no workerd)
 Dockerfile                    # one container for apps/host (the fallback to apps/edge)

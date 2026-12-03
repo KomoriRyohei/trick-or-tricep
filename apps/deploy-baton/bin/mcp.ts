@@ -15,9 +15,14 @@ import { createTools, type ToolResult, type Tools } from "../src/mcp-tools.ts";
 
 let tools: Tools;
 try {
-  tools = createTools({ url: process.env.BATON_URL || "http://127.0.0.1:5180", as: process.env.BATON_AS ?? "" });
+  // The name comes from the team token (BATON_TOKEN, kind agent) when there is one, else from BATON_AS. Never from a tool's arguments.
+  tools = createTools({
+    url: process.env.BATON_URL || "http://127.0.0.1:5180",
+    as: process.env.BATON_AS ?? "",
+    ...(process.env.BATON_TOKEN ? { token: process.env.BATON_TOKEN } : {}),
+  });
 } catch (e) {
-  process.stderr.write(`deploy-baton MCP server: ${e instanceof Error ? e.message : String(e)}\nSet BATON_AS to the name of this agent (for example kiro-agent) and BATON_URL to the baton server.\n`);
+  process.stderr.write(`deploy-baton MCP server: ${e instanceof Error ? e.message : String(e)}\nSet BATON_TOKEN to the team token of this agent (made with: baton token issue --kind agent), or BATON_AS to its name (for example kiro-agent) for a server without team tokens, and BATON_URL to the baton server.\n`);
   process.exit(2);
 }
 

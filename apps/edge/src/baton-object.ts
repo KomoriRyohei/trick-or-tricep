@@ -1,10 +1,11 @@
+import { doStore, firstToken } from "@one-baton/kit";
 import { handleBaton, type ApiReply, type ApiRequest, type Log } from "../../deploy-baton/src/api.ts";
 import { createBaton } from "../../deploy-baton/src/baton.ts";
 import { DEMO_TOKEN } from "../../deploy-baton/src/board.ts";
+import type { Kind, KindBook } from "../../deploy-baton/src/kinds.ts";
 import { DEMO_HOLD_MS, performLoopStep } from "../../deploy-baton/src/demo-loop.ts";
 import { alarmAt, planAlarm } from "./lease.ts";
 import type { ObjectStorage } from "./storage.ts";
-import { doStore, firstToken } from "./store.ts";
 
 /** The demo loop keeps ringing while the last status request is younger than this. After it, no alarm is set. */
 export const WATCH_MS = 60_000;
@@ -67,6 +68,23 @@ export function createBatonObject(options: BatonObjectOptions) {
     if (have !== at) await storage.setAlarm(at);
   }
 
+  // What kind of caller each name is, for the board (Deploy Baton Requirement 19.11). One object is one token, so the book is keyed by
+  // name alone. A row is written only when the kind changes, so a request that changes nothing costs no write. Never read by a decision.
+  const kindKey = (name: string) => `kind:${encodeURIComponent(name)}`;
+  const kinds: KindBook = {
+    note(_token, name, kind) {
+      if (kv.get<string>(kindKey(name)) !== kind) kv.put(kindKey(name), kind);
+    },
+    kindsOf(_token, names) {
+      const out: Record<string, Kind> = {};
+      for (const name of names) {
+        const kind = kv.get<string>(kindKey(name));
+        if (kind === "person" || kind === "ci" || kind === "agent") out[name] = kind;
+      }
+      return out;
+    },
+  };
+
   const isDemoRead = (req: ApiRequest): boolean =>
     req.method === "GET" && (req.path === "/api/status" || req.path === "/api/check") && req.query.get("token") === DEMO_TOKEN;
 
@@ -88,7 +106,7 @@ export function createBatonObject(options: BatonObjectOptions) {
         }
         return answer;
       }
-      const reply = await handleBaton(baton, log, req);
+      const reply = await handleBaton(baton, log, req, { kinds });
       if (req.method === "POST") {
         // The alarm only brings forward what the next take decides anyway, so a failure here must not hide the answer.
         try {

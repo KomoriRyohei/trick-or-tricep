@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createClient, type ClientResult } from "./client.ts";
 import { formatPass, formatStatus, formatTake, type Answer, type Line } from "./lines.ts";
 import { normalizeName, validKey, validToken } from "./names.ts";
+import { claimsOf } from "./token-claims.ts";
 
 /**
  * The four tools of the MCP server, as plain functions. An agent is a caller like any other: every tool sends its request to the
@@ -22,8 +23,13 @@ export interface ToolResult {
 export interface ToolDeps {
   /** The baton server, for example `http://127.0.0.1:5180`. */
   url: string;
-  /** The caller's name: the only name these tools ever send. Never an argument. */
-  as: string;
+  /** The caller's name: the only name these tools ever send. Never an argument. With a `token` it is optional and must match the token's name. */
+  as?: string;
+  /**
+   * A team token (BATON_TOKEN of the MCP process). Its kind must be `agent`. The name is then the token's name, and the token is sent
+   * as the Authorization header of every request. Never an argument of a tool.
+   */
+  token?: string;
   fetch?: typeof fetch;
   /** The random part of a key made for a call that was not given one. */
   random?: () => string;
@@ -50,10 +56,25 @@ const unreachable = (reason: string): ToolResult => ({ text: reason, structured:
 
 /** Throws if `deps.as` is not a name, or `deps.url` is not a URL: the server that makes the tools must not start. */
 export function createTools(deps: ToolDeps) {
-  const as = normalizeName(deps.as);
-  if (!as) throw new TypeError(`"${deps.as}" is not a name (letters, digits and . _ : -, up to 64)`);
+  // The name comes from the token when there is one (it must be an agent's), else from `as`. Never from a tool's arguments.
+  let resolved: string | null;
+  if (deps.token) {
+    const claims = claimsOf(deps.token);
+    if (!claims) throw new TypeError("BATON_TOKEN is not a baton token (it looks like obk_v1.<claims>.<mac>)");
+    if (claims.kind !== "agent") throw new TypeError(`BATON_TOKEN is a token for a ${claims.kind}, not for an agent. Ask your admin for a token with --kind agent`);
+    resolved = normalizeName(claims.name);
+    if (!resolved) throw new TypeError(`the token's name "${claims.name}" is not a name (letters, digits and . _ : -, up to 64)`);
+    if (deps.as !== undefined && deps.as !== "" && normalizeName(deps.as) !== resolved) {
+      throw new TypeError(`BATON_AS "${deps.as}" does not match the name in the token ("${resolved}")`);
+    }
+  } else {
+    resolved = normalizeName(deps.as ?? "");
+    if (!resolved) throw new TypeError(`"${deps.as ?? ""}" is not a name (letters, digits and . _ : -, up to 64)`);
+  }
+  const as: string = resolved;
   const client = createClient({
     url: deps.url,
+    ...(deps.token ? { token: deps.token } : {}),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(deps.sleep ? { sleep: deps.sleep } : {}),
   });

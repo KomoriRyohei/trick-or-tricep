@@ -17,6 +17,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readHoldMs } from "../deploy-baton/src/baton.ts";
+import { readAuthSecrets } from "../deploy-baton/src/gate.ts";
 import { BOARD_FILES, boardPage } from "../deploy-baton/src/board-page.ts";
 import { createRequestHandler } from "../deploy-baton/server.ts";
 import { rewriteSpecifiers } from "../edge/build/assets.ts";
@@ -31,6 +32,8 @@ export interface HostOptions {
   port?: number;
   /** Deploy Baton's hold time in milliseconds (at least 1000). Default 10 minutes. */
   holdMs?: number;
+  /** Secrets for Deploy Baton's team tokens (BATON_AUTH_SECRETS). Left out or empty: no auth, as before. */
+  secrets?: readonly string[];
 }
 
 /** The pathname of a request target, without the query. */
@@ -56,9 +59,13 @@ function originOf(req: IncomingMessage): string {
   return `${proto}://${req.headers.host ?? "localhost"}`;
 }
 
-export function createHostHandler(options: { holdMs?: number } = {}): (req: IncomingMessage, res: ServerResponse) => void {
+export function createHostHandler(options: { holdMs?: number; secrets?: readonly string[] } = {}): (req: IncomingMessage, res: ServerResponse) => void {
   // One handler, so one baton and one store, for as long as the process lives. No request log line carries an address.
-  const baton = createRequestHandler(options.holdMs === undefined ? {} : { holdMs: options.holdMs });
+  const teams = (options.secrets?.length ?? 0) > 0;
+  const baton = createRequestHandler({
+    ...(options.holdMs === undefined ? {} : { holdMs: options.holdMs }),
+    ...(options.secrets === undefined ? {} : { secrets: options.secrets }),
+  });
   return (req, res) => {
     const target = req.url ?? "/";
     const path = pathOf(target);
@@ -70,7 +77,7 @@ export function createHostHandler(options: { holdMs?: number } = {}): (req: Inco
     // The read-only board of Deploy Baton (the same page as the edge Worker serves) and its script.
     if (req.method === "GET" && (path === BATON_PREFIX || path === BATON_PREFIX + "/")) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      res.end(boardPage(originOf(req) + BATON_PREFIX));
+      res.end(boardPage(originOf(req) + BATON_PREFIX, { teams }));
       return;
     }
     const board = /^\/board\/([a-z-]+)\.js$/.exec(path);
@@ -89,7 +96,12 @@ export function createHostHandler(options: { holdMs?: number } = {}): (req: Inco
 }
 
 export async function startHost(options: HostOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
-  const server = createServer(createHostHandler(options.holdMs === undefined ? {} : { holdMs: options.holdMs }));
+  const server = createServer(
+    createHostHandler({
+      ...(options.holdMs === undefined ? {} : { holdMs: options.holdMs }),
+      ...(options.secrets === undefined ? {} : { secrets: options.secrets }),
+    }),
+  );
   const host = options.host ?? "127.0.0.1";
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -121,6 +133,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(2);
   }
-  await startHost({ host, port, ...(holdMs === undefined ? {} : { holdMs }) });
+  try {
+    await startHost({ host, port, ...(holdMs === undefined ? {} : { holdMs }), secrets: readAuthSecrets(process.env) });
+  } catch (e) {
+    console.error(e instanceof TypeError ? `BATON_AUTH_SECRETS: ${e.message}` : e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
   console.log(`one-baton host listening on http://${host}:${port}  (ghost at /, Deploy Baton at ${BATON_PREFIX}, health at /healthz; run exactly one instance)`);
 }

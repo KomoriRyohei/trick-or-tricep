@@ -21,7 +21,7 @@ corepack pnpm -r test              # the kit's invariants, both samples, the on-
 | GitHub Actions `concurrency:` | Runs of one workflow (or one group) do not overlap | It covers workflow runs only: no people, no agents, no hand-over to a named person, and no fence for a job to check right before the irreversible step |
 | Environment protection rules | A deployment waits for an approval or a timer | It is approval, not exclusivity: two approved deployments can still overlap |
 | A Redis or Terraform-style lock | Mutual exclusion, and it works | You write the expiry, the fencing number, the idempotency of a resend and the tests yourself |
-| This kit | Those four are the kit (one holder, expiry, fence, resend-safe hand-over), with the property tests to run against your own store | Names are labels, not accounts. It is not on npm. The DynamoDB store has never run against DynamoDB |
+| This kit | Those four are the kit (one holder, expiry, fence, resend-safe hand-over), with the property tests to run against your own store, and signed team tokens so a name can be a caller you have verified | Names are labels in the open playground, and signed team tokens elsewhere. There are no user accounts and no single sign-on, and tokens are bearer secrets with no revocation (rotate a secret or let a token expire). It is not on npm. The DynamoDB store has never run against DynamoDB |
 
 The theme is **one unique thing that humans and AI agents contend for**. Two samples are built on the same, unchanged kit, as different from each other as we could make them. The first is the way in: people against people. The second is the real case: a person at a CLI, a CI job and a Kiro agent all want the same right to deploy, and exactly one gets it.
 
@@ -31,7 +31,7 @@ The theme is **one unique thing that humans and AI agents contend for**. Two sam
 | Handover | `pick`: copy the face well enough and it is yours | `directed`: the holder names the next one |
 | Who | Strangers, on a phone | A person at a CLI, a CI job, and an AI agent through MCP |
 
-The kit did not change for the second sample, the two hosts or the lease. You can check it: `git diff --stat f5b1502^ HEAD -- packages/kit/src packages/kit/test` prints nothing.
+Since sample 2, **no existing kit file has changed**: the second sample, the two hosts and the lease needed nothing from the kit. The kit has grown since, by new files only, written by Kiro from a spec ([`.kiro/specs/kit-callers`](.kiro/specs/kit-callers)): the caller auth (`src/auth/`) and the Durable Object store (`src/store/durable-object.ts`, moved from `apps/edge`). You can check it, once the change is committed: `git diff --name-status f5b1502^ HEAD -- packages/kit/src packages/kit/test` lists only added files (`A`), and one modified line, `M packages/kit/src/index.ts`, where the new modules are exported. No existing kit test changed.
 
 Kiroween 2026, category **Skeleton Crew**. Requires Node.js 24 or later (it runs the TypeScript sources directly) and pnpm through corepack.
 
@@ -93,7 +93,8 @@ In GitHub Actions, one step keeps a job from deploying unless it holds the baton
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs this action on a GitHub runner on every push (it passes), against a server started on the runner's own localhost: the first take must be received (fence 0), a second one must fail.
 
-- **An AI agent is a caller like any other.** An MCP server (`bin/mcp.ts`: `baton_status`, `baton_take`, `baton_pass`, `baton_release`) is registered for Kiro in `.kiro/settings/mcp.json`, and a steering file tells the agent: take the baton before anything that deploys, stop if you are only queued, release it when done. The agent's name comes from the MCP process, not from a tool argument, so it cannot act as someone else.
+- **An AI agent is a caller like any other.** An MCP server (`bin/mcp.ts`: `baton_status`, `baton_take`, `baton_pass`, `baton_release`) is registered for Kiro in `.kiro/settings/mcp.json`, and a steering file tells the agent: take the baton before anything that deploys, stop if you are only queued, release it when done. The agent's name comes from the MCP process (with team tokens on, from the agent's signed token), not from a tool argument, so it cannot act as someone else.
+- **A team can use it for real.** The server can require signed team tokens (`BATON_AUTH_SECRETS`): a person, a CI job and an agent each get a token made offline with `baton token issue`, and the name and the team come from the token, never from the request. Each team's batons are separate (`acme/deploy:web` and `zeta/deploy:web` are different Durable Objects), the board shows the team and each name's kind in words (a person, a CI job, an agent), and a token can be limited to targets by prefix. A request with no token still goes to the open playground, so the public demo needs no token. How to set it up on your own free Cloudflare account in ten minutes, and its limits: [`apps/deploy-baton/README.md`](apps/deploy-baton/README.md).
 - **Fencing.** Every take returns a number that only goes up when the right changes hands. `baton check --fence N`, the action's `fence` output and a small guard for the deploy target (`src/fence.ts`) refuse an older number, so a holder who lost the baton cannot act late.
 - A holder who disappears does not block the team: when the hold time runs out (10 minutes by default, `BATON_HOLD_MS`), the right moves to the head of the queue, and the old fence number is stale. Below, an agent takes it and crashes; six seconds later the CI job has it (`./scripts/demo-lease-expiry.sh 6`):
 
@@ -168,7 +169,8 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 |---|---|
 | `.kiro/specs/one-baton-kit/` | `requirements.md` (14 requirements in EARS form, INV-1…8), `design.md` (14 correctness properties, each with the requirements it validates), `tasks.md` |
 | `.kiro/specs/noppera/` | The same three files for sample 1 |
-| `.kiro/specs/deploy-baton/` | The same three files for sample 2 (requirements 1 to 18, correctness properties 1 to 13), written by Kiro's agent |
+| `.kiro/specs/deploy-baton/` | The same three files for sample 2 (requirements 1 to 23, correctness properties 1 to 16), written by Kiro's agent |
+| `.kiro/specs/kit-callers/` | The same three files for the kit's caller auth and the Durable Object store: new kit files only, written by Kiro's agent from this spec (correctness properties C1 to C9) |
 | `.kiro/specs/hosting/` | The same three files for the two hosts: the container (`apps/host`) and Cloudflare Workers + Durable Objects (`apps/edge`) |
 | `.kiro/steering/` | Eight files. Always included: `product`, `tech`, `structure`, `privacy`, `invariants`, `deploy-baton`. Included when a file that matches is read: `voice` (`apps/noppera/src/copy/**`). Manual: `run-checks` (type `/run-checks`) |
 | `.kiro/hooks/dev.json` | Nine hooks (below) |
@@ -184,6 +186,7 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 - *A chat, no spec: a type error in the Worker.* `tsc -p tsconfig.worker.json` in `apps/edge` failed with `TS2591: Cannot find name 'node:crypto'` (the kit imports it; Workers provide it at run time through `nodejs_compat`). One chat message with the error text was enough: Kiro added a four-line type declaration under `apps/edge/types-worker` and changed nothing else.
 - *What the spec bought.* Twice the tests showed that Kiro's first spec disagreed with how the kit really behaves (a refused request leaves no idempotency record; the kit checks "not the holder" before "pass to yourself"), and the spec was corrected, not the test. Property 10 (every kind of caller, one right) was flaky at first, and the requirement it validates (5.2: a refused request records nothing) showed that the test was wrong, not the code. The rule "only `bin/mcp.ts` imports the SDK" (Requirement 14.11, checked by `test/config.test.ts`) later stopped a stray file: a demo script written by hand for the video imported the SDK from `demo/`, the test failed on the next run, and the script was moved out of the repository.
 - *The agent became a caller.* The owner set the theme, humans and AI agents contending for one thing, and Kiro extended its own spec: an MCP server, a fencing number, and the re-run key. It judged that the kit's hop version already is a fencing number (so the kit did not change), and found a hole on its own: a resent old `received` would have handed a stale caller the new holder's number, so the core answers `lost` instead.
+- *A spec that reached into the kit, by adding files.* "A real team needs to know who is calling" became `.kiro/specs/kit-callers` (a separate spec, so that INV-1 to INV-8 were not edited) and then Deploy Baton's Requirements 19 to 23. Kiro's agent wrote the signed-token module and moved the Durable Object store into the kit as new files, and wrote Properties C1 to C9 and 14 to 16 (teams never meet; the stored name is the token's name; the open playground behaves as before). The agent could not run anything in that session, so the tests of this change were written but not run by it: the owner runs them. Writing Property 15 turned up a mistake in the first draft of the requirement: a named pass can name anyone, so "every stored name is a token's name" was wrong, and the requirement was corrected before the test was.
 - *Checked from outside.* The type check and the break-it run were done from a terminal. Six of seven breaks were caught; the seventh (a derived key that ignored the caller's name) was sent back to Kiro, which added the missing property.
 
 **3. Hooks.** Nine hooks in `.kiro/hooks/dev.json`, of two kinds (table below).
@@ -200,7 +203,7 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 - *What they caught.* The four breaks in [`docs/break-it.md`](docs/break-it.md) that no test caught at first (the store's idempotency condition, a duplicate request racing itself in the kit, the ghost keeping only the old target after a take, and a derived key that ignored the caller's name) each ended in a new test; for the duplicate request, that property found a real bug in the kit, which was fixed. The flaky Property 10 was a wrong test, not wrong code, and Requirement 5.2 showed it.
 - *Spec work against chat.* In a spec the agent had to write down what "right" meant first, so a wrong test showed up as a requirement that disagreed with it, while a fix made in chat left no such record (we did not time the two).
 
-**What was not written in Kiro.** The kit core and the first sample (the ghost) were written on December 3 with a terminal coding agent, from Kiro-format specs kept in `.kiro/specs`. Kiro then checked them (see the screenshots below), and its hooks now guard every change to them. Everything from sample 2 on was specified and written by Kiro's agent: Deploy Baton, the MCP server, the fencing number, the lease, both hosts (`apps/host`, `apps/edge`), and the ghost's sound and ink redesign. By hand since then: a few one-line fixes (a comment, a test's arrow body, a wait in the e2e script) and the scripts under `infra/aws` and `docs/tapes`.
+**What was not written in Kiro.** The kit core (`decide`, the memory and DynamoDB stores, the contract) and the first sample (the ghost) were written on December 3 with a terminal coding agent, from Kiro-format specs kept in `.kiro/specs`. Kiro then checked them (see the screenshots below), and its hooks now guard every change to them. Everything from sample 2 on was specified and written by Kiro's agent: Deploy Baton, the MCP server, the fencing number, the lease, both hosts (`apps/host`, `apps/edge`), the ghost's sound and ink redesign, and, in the kit, the caller auth and the Durable Object store (new files, from the `kit-callers` spec). So the kit is now partly Kiro's: the core was not written in Kiro, and these two parts were. By hand since then: a few one-line fixes (a comment, a test's arrow body, a wait in the e2e script) and the scripts under `infra/aws` and `docs/tapes`.
 
 | | |
 |---|---|
@@ -231,7 +234,7 @@ When tests fail, the hook hands the agent the failing property and its shrunk co
 
 ### Open it in Kiro and check
 
-1. Open this folder in Kiro. The **Specs** panel shows the four specs; the **Agent Hooks** panel shows the nine hooks.
+1. Open this folder in Kiro. The **Specs** panel shows the five specs; the **Agent Hooks** panel shows the nine hooks.
 2. Type `/run-checks` in the chat. The agent runs the tests, the deeper run, the privacy guard and the type checks, then walks through the correctness properties and reports any without a test.
 3. Ask the agent to break a promise: *"In `packages/kit/src/store/memory.ts`, remove the condition on `rev` in `commit`."* When it saves, `kit-invariants-on-save` fails with a counterexample. Undo the change.
 
@@ -270,7 +273,8 @@ BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take d
 - The DynamoDB store: it is written, and it has not run against DynamoDB.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
 - The container has never been deployed, and `infra/aws` has never been run. The public demo does not use them.
-- Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.
+- **Team tokens have been written and tested only in Node, and the tests of that change have not been run yet.** They have not run on a real Worker (`createHmac` and `timingSafeEqual` through `nodejs_compat`), in a browser (the board's token field), through Kiro's MCP panel with a token, or in CI on GitHub (the new steps in `ci.yml`). Counts above are from before this change.
+- Names are labels in the open playground: anyone who can reach a server can use any name there. With team tokens on, a request that carries a token takes its name from the token; there are still no user accounts and no single sign-on, tokens are bearer secrets, and one token cannot be revoked (let it expire, or rotate the secret). A request with no token goes to the playground even if the secret that should have been sent is missing. With the memory store, fencing numbers restart at 0 when the server restarts.
 
 ## License
 

@@ -6,6 +6,7 @@
   "description": "Hand one unique thing from holder to holder (people, CI jobs or AI agents): exactly one holder, exactly-once handover.",
   "exports": {
     ".": "./src/index.ts",
+    "./auth": "./src/auth/index.ts",
     "./contract": "./src/contract/index.ts",
     "./dynamodb": "./src/store/dynamodb.ts"
   },

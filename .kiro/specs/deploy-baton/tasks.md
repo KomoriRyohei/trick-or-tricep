@@ -213,3 +213,48 @@ The rule for every task below: no change under `packages/kit`; the CLI's and the
     - _Requirements: 18.2, 11.10_
   - [ ] 20.3 Owner: run the tests, deploy, and look at `/baton?token=demo:loop` while a baton is delivered: it must show "To be taken within" and at most 20 s
     - _Requirements: 18.2_
+
+## Team tokens (Requirements 19 to 23)
+
+The rule for every task below: the kit gets only new files (see `.kiro/specs/kit-callers`); the core `src/baton.ts` does not change; with auth not configured every existing test passes unchanged. Written without being able to run anything: the owner runs the tests, the typechecks, wrangler and the browser.
+
+- [x] 21. Spec: Requirements 19 to 23, "Team tokens" and Properties 14 to 16 in `design.md`
+  - _Requirements: 19 to 23_
+
+- [x] 22. The gate and the request logic
+  - [x] 22.1 `src/body.ts` (the body shapes and parser, moved out of `api.ts`), `src/kinds.ts` (`KindBook`, `memoryKindBook`), `src/gate.ts`, `src/api.ts` (`authorization` and `caller` on `ApiRequest`, `handleBaton` with `{ auth, kinds }`, `planBaton` with the kind book, `team` and `kinds` on status)
+    - _Requirements: 19.1 to 19.12, 20.1 to 20.4_
+  - [x] 22.2 `server.ts` and `apps/host/server.ts`: `BATON_AUTH_SECRETS`, exit 2 for a short secret
+    - _Requirements: 19.1_
+  - [x] 22.3 `test/team.pbt.test.ts` (Properties 14, 15, 16) and `test/team.test.ts` (examples)
+    - **Validates: Requirements 19, 20**
+  - [ ] 22.4 Break it and check (owner), one way at a time: namespace by nothing (Property 14), trust `as` over the token (Property 15), read a bad token as no token (Property 15), let the playground take ids with `/` (Property 16)
+    - _Requirements: 19.3, 19.6, 19.7, 20.3_
+
+- [x] 23. Edge
+  - [x] 23.1 `apps/edge/src/router.ts` (gate, scoped Durable Object name, `x-baton-caller`), `http.ts` (`forwardTo` extra header, `toApiRequest` reads it and `authorization`), `baton-object.ts` (kind book over the object's storage), `worker.ts` and `config.ts` (`BATON_AUTH_SECRETS`)
+    - _Requirements: 19.7, 19.11_
+  - [x] 23.2 `apps/edge/test/team-router.test.ts`
+    - _Requirements: 19.7_
+
+- [x] 24. CLI, action, MCP
+  - [x] 24.1 `src/token-claims.ts`, `src/client.ts` (token), `src/lines.ts` (the new refusals), `src/cli.ts` (`--token-file`, `BATON_TOKEN`, `token issue`, `token inspect`)
+    - _Requirements: 21.1 to 21.6_
+  - [x] 24.2 `action/action.yml` (`auth-token`, `BATON_TARGET`), `test/action.test.ts` updated for the renamed variable and the fourth input
+    - _Requirements: 21.7_
+  - [x] 24.3 `src/mcp-tools.ts`, `bin/mcp.ts` (`BATON_TOKEN`, kind `agent`), `.kiro/steering/deploy-baton.md`
+    - _Requirements: 21.8, 21.9_
+  - [x] 24.4 `test/token-cli.test.ts`, MCP examples in `test/team.test.ts`
+    - _Requirements: 21_
+
+- [x] 25. Board
+  - [x] 25.1 `src/board.ts`, `src/board-client.ts`, `src/board-page.ts`; both hosts pass `{ teams }`
+    - _Requirements: 22.1 to 22.6_
+  - [x] 25.2 `test/board-team.test.ts`
+    - _Requirements: 22_
+
+- [x] 26. Docs and CI
+  - [x] 26.1 `apps/deploy-baton/README.md` ("Use it with your team in 10 minutes"), root `README.md`, `apps/edge/README.md`, `.github/workflows/ci.yml`
+    - _Requirements: 23.1 to 23.3_
+  - [ ] 26.2 Checkpoint (owner): `corepack pnpm -r test`, `corepack pnpm -r typecheck`, `./scripts/guard-privacy.sh`, `wrangler dev` with `.dev.vars` holding `BATON_AUTH_SECRETS`, then the smoke checks of the README
+    - _Requirements: 23_

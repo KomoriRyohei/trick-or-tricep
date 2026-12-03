@@ -1,5 +1,27 @@
-import type { AppItem, BatonStore, Hop, Loaded, Outcome, TokenState, Waiter, WritePlan } from "@one-baton/kit";
-import type { TxStorage } from "./storage.ts";
+import type { AppItem, Hop, Outcome, TokenState, Waiter, WritePlan } from "../core/types.ts";
+import type { BatonStore, Loaded } from "./types.ts";
+
+/**
+ * The little of a Durable Object's storage that this store uses. `ctx.storage` of a SQLite-backed Durable Object has this
+ * shape as it is (the synchronous key-value API and `transactionSync`), so the real storage is passed in directly. Tests pass
+ * an in-memory fake of the same interface (test/support/fake-storage.ts).
+ */
+export interface SyncKv {
+  get<T = unknown>(key: string): T | undefined;
+  put(key: string, value: unknown): void;
+  delete(key: string): boolean;
+  /** Keys in ascending order. */
+  list<T = unknown>(options?: { prefix?: string; limit?: number }): Iterable<[string, T]>;
+}
+
+export interface TxStorage {
+  kv: SyncKv;
+  /**
+   * Run `fn` as one transaction: everything it writes lands together, or (if it throws) nothing does.
+   * `fn` must be synchronous.
+   */
+  transactionSync<T>(fn: () => T): T;
+}
 
 /*
  * Keys in one object's key-value storage. Every part that comes from outside is percent-encoded, so ':' only ever separates

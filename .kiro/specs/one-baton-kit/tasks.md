@@ -59,7 +59,7 @@ A task is marked done only when its code and tests are in the repository and `co
   - [x] 7.1 `dynamoStore`: a single table, one `TransactWriteItems`
     - _Requirements: 6.3, 10.2_
   - [ ] 7.2 Pass the contract tests (`runStoreContract`) on a throwaway table
-    - Not done, and no longer planned for the public demo: the DynamoDB store is written and has never run against a real table. The public demo keeps its state in Durable Object storage (`doStore` in `apps/edge`), which passes the same contract on a fake storage (`apps/edge/test/store.pbt.test.ts`)
+    - Not done, and no longer planned for the public demo: the DynamoDB store is written and has never run against a real table. The public demo keeps its state in Durable Object storage (`doStore` in `apps/edge`), which passes the same contract on a fake storage (`packages/kit/test/props/durable-object-store.pbt.test.ts`)
     - _Requirements: 5.3, 10.2, 10.3_
 
 - [x] 8. HTTP API and infrastructure (the AWS route was dropped; see `.kiro/specs/hosting`)

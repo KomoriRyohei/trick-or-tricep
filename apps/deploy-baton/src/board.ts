@@ -46,8 +46,27 @@ export function pollDue(s: PollState, now: number): boolean {
  */
 export type BoardKind = "held" | "delivered" | "free" | "invalid" | "unreadable";
 
+/** The kinds of caller a team token can name. Words, not icons. */
+export type CallerKindName = "person" | "ci" | "agent";
+const KIND_WORDS: Readonly<Record<CallerKindName, string>> = { person: "a person", ci: "a CI job", agent: "an agent" };
+
+/** `a person`, `a CI job`, `an agent`. */
+export const kindLabel = (kind: CallerKindName): string => KIND_WORDS[kind];
+
+/** A name with the kind of caller it is, when the server said (a team token was used): `ana (a person)`. Otherwise the name as it is. */
+export function withKind(name: string, kinds: Readonly<Record<string, CallerKindName>>): string {
+  const kind = kinds[name];
+  return kind === undefined ? name : `${name} (${kindLabel(kind)})`;
+}
+
 export interface BoardView {
   kind: BoardKind;
+  /** The team of a status read with a team token (the server says it), else null. */
+  team: string | null;
+  /** The kind of caller for the names the server knows it for. Empty without a team token. */
+  kinds: Record<string, CallerKindName>;
+  /** When the server refused the token (401 or 403): the error and its reason, in one line. Otherwise null. */
+  denied: string | null;
   /** The holder of a held or delivered token. For a free token, the one who let go, if there was one. Otherwise null. */
   holder: string | null;
   /** The fencing number, or null when the token does not exist. */
@@ -66,7 +85,20 @@ export interface BoardView {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-const empty = (kind: BoardKind): BoardView => ({ kind, holder: null, fence: null, heldMs: 0, leftMs: 0, fraction: 0, expired: false, queue: [] });
+const empty = (kind: BoardKind): BoardView => ({ kind, team: null, kinds: {}, denied: null, holder: null, fence: null, heldMs: 0, leftMs: 0, fraction: 0, expired: false, queue: [] });
+
+/** The `team` and `kinds` of an answer, only if they have the expected shape. */
+function teamOf(answer: Record<string, unknown>): { team: string | null; kinds: Record<string, CallerKindName> } {
+  const team = typeof answer.team === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(answer.team) ? answer.team : null;
+  // No prototype: a name such as "constructor" must not find anything that is not a kind.
+  const kinds: Record<string, CallerKindName> = Object.create(null);
+  if (team !== null && isRecord(answer.kinds)) {
+    for (const [name, kind] of Object.entries(answer.kinds)) {
+      if (kind === "person" || kind === "ci" || kind === "agent") kinds[name] = kind;
+    }
+  }
+  return { team, kinds };
+}
 
 /**
  * One answer of `/baton/api/status` (any status code, parsed JSON, or anything at all) as what the board shows.
@@ -75,9 +107,14 @@ const empty = (kind: BoardKind): BoardView => ({ kind, holder: null, fence: null
 export function boardView(answer: unknown, ageMs: number): BoardView {
   const age = isCount(ageMs) ? ageMs : 0;
   if (!isRecord(answer)) return empty("unreadable");
+  // The server did not accept the team token (401) or the request (403): said in one line, never shown as a board.
+  if (answer.error === "unauthorized" || answer.error === "forbidden" || answer.error === "as-mismatch") {
+    const reason = typeof answer.reason === "string" ? ` (${answer.reason.slice(0, 80)})` : "";
+    return { ...empty("unreadable"), denied: `${answer.error}${reason}` };
+  }
   if (answer.error === "no-such-token") return empty("free");
   // The answer to `board=1` for a token that does not exist yet: 200, so that the browser logs no failed request.
-  if (answer.result === "free") return empty("free");
+  if (answer.result === "free") return { ...empty("free"), ...teamOf(answer) };
   if (answer.error === "bad-input") return empty("invalid");
   if (answer.result !== "status") return empty("unreadable");
 
@@ -87,11 +124,14 @@ export function boardView(answer: unknown, ageMs: number): BoardView {
   const waiting = Array.isArray(queue) ? queue.filter((q): q is string => typeof q === "string") : [];
 
   // Let go with nobody waiting: any caller who takes it receives it. The fence stays, and so does the name of the one who let go.
-  if (state === "released") return { ...empty("free"), holder, fence, queue: waiting };
+  const who = teamOf(answer);
+  if (state === "released") return { ...empty("free"), ...who, holder, fence, queue: waiting };
 
   const left = Math.max(0, leftMs - age);
   const whole = heldForMs + leftMs;
   return {
+    ...who,
+    denied: null,
     kind: state,
     holder,
     fence,

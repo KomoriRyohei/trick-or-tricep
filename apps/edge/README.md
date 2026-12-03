@@ -4,7 +4,8 @@ Both samples on Cloudflare Workers and Durable Objects (free plan): the ghost at
 The container in `apps/host` stays as the fallback. Spec: `.kiro/specs/hosting` (Part B).
 
 - **One Durable Object per baton**: `idFromName(token id)`. `deploy:web` is its own object; the real ghost `noppera` is one; each demo ghost `demo-<me>-<n>` is one.
-- **State** in the object's SQLite storage through `doStore` (`src/store.ts`), a `BatonStore` that passes the kit's `runStoreContract`.
+- **State** in the object's SQLite storage through `doStore`, a `BatonStore` that lives in the kit (`@one-baton/kit`, `packages/kit/src/store/durable-object.ts`) and passes the kit's `runStoreContract` (`packages/kit/test/props/durable-object-store.pbt.test.ts`).
+- **Team tokens** (optional): when the Worker secret `BATON_AUTH_SECRETS` is set, a Deploy Baton request with an `Authorization: Bearer` token is verified in the Worker (no state), and goes to the object `idFromName("<team>/<token id>")`, so team A's `deploy:web` and team B's are two objects. A request with no token goes to the object of the plain token id (the open playground), as before. The Worker adds one internal header, `x-baton-caller`, to a verified request, and the object uses it only to label names on the board. See `apps/deploy-baton/README.md`, "Use it with your team in 10 minutes".
 - **Deploy Baton hold alarm**: while someone holds, the object's alarm is set for the end of the hold. When it rings, the right goes to the head of the queue (or is released), so `baton status` shows it without anyone asking. The queued caller's `take` is then `received` with the same fence.
 - **Ghost demo** runs from the demo object's alarm, one step per ring.
 - **Baton demo target** `demo:loop` (`/baton?token=demo:loop`): three simulated callers (`ana`, `ci:web`, `kiro-agent`) take, queue, pass and sometimes let a 20-second hold run out, using the real baton operations. A status request runs the step that is due and the object's alarm runs the next ones, for a minute after the last request; then it stops. Writes to any `demo:*` token are refused (403 `demo-token`). Absent on the Node servers.
@@ -39,6 +40,15 @@ corepack pnpm deploy        # builds dist/edge, then wrangler deploy (log in wit
 ```
 
 The first deploy creates the two Durable Object classes from the `migrations` entry in `wrangler.jsonc`. Settings are the `vars` there: `NOPPERA_THRESHOLD` (60) and `BATON_HOLD_MS` (600000).
+
+Team tokens are a **secret**, not a `var`: do not put it in `wrangler.jsonc`.
+
+```sh
+openssl rand -hex 32                                   # a secret: 64 hex characters
+corepack pnpm exec wrangler secret put BATON_AUTH_SECRETS   # paste it when asked; comma-separated for rotation: "new,old"
+```
+
+For `wrangler dev`, put `BATON_AUTH_SECRETS=...` in `apps/edge/.dev.vars` (ignored by git). `smoke.mjs` does not use tokens.
 
 ## The ghost's end-to-end script
 

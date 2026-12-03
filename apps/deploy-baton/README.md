@@ -2,7 +2,7 @@
 
 One right to deploy per target, held by one party at a time. Only the holder deploys. When the holder is done, they pass it to a named teammate.
 
-This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. It runs locally (the server below; its state is in memory) and on the public Worker (`apps/edge`, one Durable Object per baton, state kept in the object's storage). `/baton` is a read-only board: the holder, the fence, the time left on the hold and the queue, re-read every 10 seconds (add `?token=deploy:api` for another target). A target nobody has taken yet shows as free until someone takes it. `/baton?token=demo:loop` is a demo target that always moves: on the public site, three simulated callers (`ana`, `ci:web`, `kiro-agent`) take, queue, pass and sometimes let a 20-second hold run out, with the real baton operations, while someone watches. `deploy:web` is the real target, and nobody can take or pass a `demo:*` token (403 `demo-token`). On a local server `demo:loop` stays free. The board never takes or passes: a name is a label, not an account, which is why the public board only reads.
+This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. It runs locally (the server below; its state is in memory) and on the public Worker (`apps/edge`, one Durable Object per baton, state kept in the object's storage). `/baton` is a read-only board: the holder, the fence, the time left on the hold and the queue, re-read every 10 seconds (add `?token=deploy:api` for another target). A target nobody has taken yet shows as free until someone takes it. `/baton?token=demo:loop` is a demo target that always moves: on the public site, three simulated callers (`ana`, `ci:web`, `kiro-agent`) take, queue, pass and sometimes let a 20-second hold run out, with the real baton operations, while someone watches. `deploy:web` is the real target, and nobody can take or pass a `demo:*` token (403 `demo-token`). On a local server `demo:loop` stays free. The board never takes or passes: in the open playground a name is a label, not an account, which is why the public board only reads. A server with team tokens on keeps each team's batons apart and takes the name from a signed token: see "Use it with your team in 10 minutes".
 
 ## Run it
 
@@ -12,7 +12,7 @@ Needs Node 24 and, once, `corepack pnpm install` at the repository root.
 node server.ts              # 127.0.0.1:5180 (PORT=5181 node server.ts for another port)
 ```
 
-The CLI needs only Node 24. It does not import the kit, so it also runs where the workspace is not installed:
+The CLI needs only Node 24. It does not import the kit (only `baton token issue` does, and it loads the kit when it runs), so it also runs where the workspace is not installed:
 
 ```sh
 export BATON_URL=http://127.0.0.1:5180    # the default
@@ -162,9 +162,83 @@ What this does and does not give you:
 - The target's "read the highest, compare, write the highest" must be atomic. `demo/deploy.ts` is single-process and does not do that.
 - With the memory store, the numbers start again at 0 when the server restarts. A guard that has seen higher numbers then rejects every new one until its file is deleted. It fails safe. A durable store keeps the numbers.
 
+## Use it with your team in 10 minutes
+
+A server with **team tokens** turns names into something a caller cannot just type. Each person, CI job and agent gets a signed token. The server reads the name and the team from the token, never from the request, and keeps every team's batons apart: team `acme`'s `deploy:web` and team `zeta`'s `deploy:web` are two different batons. The sample below uses your own free Cloudflare account. Nothing here creates an AWS resource.
+
+You need Node 24, a Cloudflare account, and a clone of this repository.
+
+**1. Deploy the Worker to your account** (the public demo of this repository is not involved).
+
+```sh
+corepack pnpm install
+./scripts/build-site.sh                  # once: the ghost's face model; the Worker serves both samples
+cd apps/edge
+corepack pnpm exec wrangler login
+corepack pnpm deploy                     # builds dist/edge, then wrangler deploy
+```
+
+It prints your address, `https://one-baton-kit.<your-subdomain>.workers.dev` (the name is `name` in `apps/edge/wrangler.jsonc`; change it if you like). Deploy Baton is at `/baton`.
+
+**2. Set the secret.** One long random string. Keep a copy in your password manager: you need it again to issue tokens.
+
+```sh
+openssl rand -hex 32                                          # copy the output
+corepack pnpm exec wrangler secret put BATON_AUTH_SECRETS     # paste it
+```
+
+From now on a request **with** a token acts in its team, and a request **without** one acts in the open playground (below). To rotate later, put the new secret first: `new,old`. Old tokens keep working until you remove `old`.
+
+**3. Issue tokens**, offline, on the admin's machine. The command needs only the secret, not the server.
+
+```sh
+export BATON_AUTH_SECRETS=<the secret>
+node apps/deploy-baton/bin/baton.ts token issue --team acme --name ana        --kind person --days 30
+node apps/deploy-baton/bin/baton.ts token issue --team acme --name ci:web     --kind ci     --days 90 --scope deploy:
+node apps/deploy-baton/bin/baton.ts token issue --team acme --name kiro-agent --kind agent  --days 30 --scope deploy:
+```
+
+Each prints the token once on stdout (`obk_v1....`). `--scope deploy:` limits a token to token ids that start with `deploy:`. `baton token inspect <token>` shows what a token says, without any secret (it does not check the signature). The team is yours to choose (`a-z`, `0-9`, `_`, `-`; `playground` is taken).
+
+**4. Put each token where its owner runs.**
+
+- A person: `export BATON_URL=https://one-baton-kit.<you>.workers.dev/baton` and `export BATON_TOKEN=obk_v1...` in the shell (or `--token-file ~/.config/baton/token`, with the file readable only by you). Then `baton take deploy:web` needs no `--as`: the name is the token's. `--as` is allowed only if it matches.
+- The CI job: a repository secret, for example `BATON_TOKEN_CI`, used as the action's `auth-token` (below).
+- The agent: in the Kiro MCP config (`.kiro/settings/mcp.json`, or your user-level `~/.kiro/settings/mcp.json`), set `BATON_URL` to the same address with `/baton`, and `"BATON_TOKEN": "${BATON_TOKEN_KIRO}"` under `env`. Kiro expands `${NAME}` from its own environment, and only for variables you have approved in its settings ("Mcp Approved Env Vars", see [Kiro's MCP configuration](https://kiro.dev/docs/mcp/configuration/)). The token must be of kind `agent`, and the name `kiro-agent` in `BATON_AS` may stay (it must match the token). Never put a token itself in a file that is committed.
+
+**5. The deploy step.**
+
+```yaml
+      - name: Take the baton (fails the job unless this job holds it)
+        id: baton
+        uses: ./.baton/apps/deploy-baton/action
+        with:
+          token: deploy:web
+          url: https://one-baton-kit.<you>.workers.dev/baton
+          auth-token: ${{ secrets.BATON_TOKEN_CI }}
+      - name: Deploy, with the fence
+        env:
+          FENCE: ${{ steps.baton.outputs.fence }}
+          BATON_URL: https://one-baton-kit.<you>.workers.dev/baton
+          BATON_TOKEN: ${{ secrets.BATON_TOKEN_CI }}
+        run: |
+          node .baton/apps/deploy-baton/bin/baton.ts check deploy:web --fence "$FENCE"
+          ./deploy.sh --fence "$FENCE"
+```
+
+The board at `/baton` has a small "Team token" field. Paste a token there to read your team's baton: the page shows the team and, in words, whether each name is a person, a CI job or an agent. The token stays in that tab's memory: not in the address, not stored, gone on reload.
+
+**What a request with and without a token does.** The `Authorization: Bearer <token>` header decides, and nothing else. With a token: the team's namespace, or a `401` (a bad, forged or expired token, with the reason) or a `403` (the token's scope does not cover the target, or `as` is not the token's name). A bad token never falls back to the playground. Without a token: the playground, the namespace of the fixed public team `playground`, where token ids are as they always were (`deploy:web`, `demo:loop`) and names are labels anyone can type. With team tokens on, a tokenless request whose token id contains `/` is refused (`400`), because `/` is what separates a team from its ids.
+
+**Two things to know before you rely on it.**
+
+- **A missing secret is not an error.** A job whose token secret is empty or unset sends no header, so it acts in the playground: it takes the playground's `deploy:web`, not your team's, and nothing stops it. Check that the repository secret exists. A server that should have no open playground needs a switch this version does not have.
+- **A fixed name cannot take back what it released.** With a token the caller's name is the token's name, always. A caller that releases the baton with nobody waiting stays the holder on record in the state `released`, and its own next `take` answers `lost: you released it` until another name has held it (the rule of "Letting go" above; it was harmless when a CI job used a new name for every run). So a pipeline whose only user is one CI token cannot take, release and take again by itself. Until that is decided, have the pipeline end with a named pass (`baton pass deploy:web @ana`), or let a second token (another name) take in between.
+
 ## Limits
 
-- A name is a label, not a login. Anyone who can reach the server can claim any name. That is fine for a demo and for a team that trusts each other, and not for anything where a name must prove who someone is. It is why the public board only reads.
+- **In the open playground a name is a label, not a login.** Anyone who can reach the server can claim any name. With team tokens on, a request that carries a token is different: the name and the team come from a signed token. Tokens are **bearer secrets**: whoever has the string is that caller, so keep them in a secret store, never in the repository or a log. There are still **no user accounts and no single sign-on**, and **no revocation of one token**: let it expire (`--days`), or rotate the secret to cancel every token signed with the old one.
+- A token's name is a team-local label. Two tokens with the same name in one team are the same participant, and the board shows the kind of the most recent one.
 - On the local Node server the state is in memory and vanishes when the server stops. On the public Worker it is kept in a Durable Object and survives a restart.
 - The server logs the command, the token, the name and the answer. It does not log addresses, User-Agent strings or keys.
 

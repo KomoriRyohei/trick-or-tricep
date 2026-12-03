@@ -5,26 +5,37 @@ const text = readFileSync(new URL("../action/action.yml", import.meta.url), "utf
 const lines = text.split("\n");
 
 describe("action/action.yml", () => {
-  it("is a composite action with the inputs token, as and url, and no other input", () => {
+  it("is a composite action with the inputs token, as, url and auth-token, and no other input", () => {
     expect(text).toMatch(/^\s+using: composite\s*$/m);
     const start = lines.findIndex((l) => l === "inputs:");
     const end = lines.findIndex((l, i) => i > start && /^\S/.test(l));
     const inputs = lines.slice(start + 1, end).filter((l) => /^ {2}\S/.test(l)).map((l) => l.trim().replace(/:$/, ""));
-    expect(inputs).toEqual(["token", "as", "url"]);
+    expect(inputs).toEqual(["token", "as", "url", "auth-token"]);
   });
 
-  it("passes as and url to the CLI as BATON_AS and BATON_URL through env", () => {
+  it("passes as, url and the team token to the CLI as BATON_AS, BATON_URL and BATON_TOKEN through env; the target is BATON_TARGET", () => {
     expect(text).toMatch(/^\s+BATON_AS: \$\{\{ inputs\.as \}\}\s*$/m);
     expect(text).toMatch(/^\s+BATON_URL: \$\{\{ inputs\.url \}\}\s*$/m);
-    expect(text).toMatch(/^\s+BATON_TOKEN: \$\{\{ inputs\.token \}\}\s*$/m);
+    expect(text).toMatch(/^\s+BATON_TOKEN: \$\{\{ inputs\.auth-token \}\}\s*$/m);
+    expect(text).toMatch(/^\s+BATON_TARGET: \$\{\{ inputs\.token \}\}\s*$/m);
+  });
+
+  it("makes `as` optional (a team token names the caller) and the team token optional", () => {
+    const block = (name: string) => {
+      const at = lines.findIndex((l) => l === `  ${name}:`);
+      return lines.slice(at + 1, at + 5).join("\n");
+    };
+    expect(block("as")).toContain("required: false");
+    expect(block("auth-token")).toContain("required: false");
+    expect(block("token")).toContain("required: true");
   });
 
   it("never puts an input into the script text, where its value could become a command", () => {
     for (const line of lines.filter((l) => l.includes("${{ inputs."))) {
-      expect(line, line).toMatch(/^\s+[A-Z_]+: \$\{\{ inputs\.\w+ \}\}\s*$/);
+      expect(line, line).toMatch(/^\s+[A-Z_]+: \$\{\{ inputs\.[\w-]+ \}\}\s*$/);
     }
     const run = lines.find((l) => /^\s+run:/.test(l))!;
-    expect(run).toContain('take "$BATON_TOKEN"');
+    expect(run).toContain('take "$BATON_TARGET"');
     expect(run).not.toContain("inputs.");
   });
 

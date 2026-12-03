@@ -17,8 +17,23 @@ export const FAVICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f3eee2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%231b1915'/%3E%3C/svg%3E";
 
 /** `batonUrl` is this page's own address, with no trailing slash (for example `https://example.test/baton`). */
-export function boardPage(batonUrl: string): string {
+export function boardPage(batonUrl: string, options: { teams?: boolean } = {}): string {
   const url = escapeHtml(batonUrl);
+  // Only when the server has team tokens on (Requirement 22.5): without the option the page is the one it always was.
+  // The field only reads: no form, no button. Its script keeps what is typed in a variable for this tab, and clears the field.
+  const teamStyle = options.teams
+    ? `input{display:block;width:100%;font:14px/1.6 ui-monospace,Menlo,monospace;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--ink);padding:.3rem 0;border-radius:0}\n`
+    : "";
+  const teamBlock = options.teams
+    ? `<section aria-label="Team token">
+<h2>Team token</h2>
+<p class="small" id="playNote">This is the open playground: anyone can take any name here, and a name is a label. To read your team's baton, enter your team token.</p>
+<p class="small mute" id="teamLine" role="status"></p>
+<input id="teamToken" type="password" autocomplete="off" spellcheck="false" placeholder="obk_v1.…" aria-label="Team token">
+<p class="small mute">Press Enter to use it. It stays in this tab's memory only: not in the address, not stored, gone when you reload. Leave the field empty and press Enter to forget it. The board only reads.</p>
+</section>
+`
+    : "";
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Deploy Baton</title>
@@ -52,7 +67,7 @@ ol li:first-child{border-top:0}
 pre{white-space:pre-wrap;word-break:break-word;overflow-x:auto;margin:0 0 1rem;padding:.8rem 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);font:14px/1.6 ui-monospace,Menlo,monospace}
 a{color:var(--ink);text-underline-offset:.2em}
 footer{margin-top:2.2rem;padding-top:.6rem;border-top:1px solid var(--hair);color:var(--mute);font-size:13px}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+${teamStyle}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <main><h1>Deploy Baton</h1>
@@ -69,7 +84,7 @@ footer{margin-top:2.2rem;padding-top:.6rem;border-top:1px solid var(--hair);colo
 <p class="small" id="demoNote" hidden>The three callers on this target are simulated: ana (a person), ci:web (a CI job) and kiro-agent (an agent, via MCP) are played by the server, and only the public site runs them. <code>deploy:web</code> is the real one. <a href="?token=deploy:web">Back to deploy:web</a>.</p>
 <noscript><p class="small">This board needs JavaScript. Without it, read <a href="${url}/api/status?token=deploy:web&amp;board=1">${url}/api/status?token=deploy:web&amp;board=1</a>.</p></noscript>
 </section>
-<p class="mute small">A board only looks. It has no button to take or pass, because a name is a label, not an account. Add <code>?token=deploy:api</code> to the address to look at another target, or <a href="?token=demo:loop">watch a demo target</a>. It reads again every 10 seconds while this tab is open and in use.</p>
+${teamBlock}<p class="mute small">A board only looks. It has no button to take or pass, because a name is a label, not an account. Add <code>?token=deploy:api</code> to the address to look at another target, or <a href="?token=demo:loop">watch a demo target</a>. It reads again every 10 seconds while this tab is open and in use.</p>
 <h2>Try it from a clone</h2>
 <pre>cd apps/deploy-baton
 export BATON_URL=${url}

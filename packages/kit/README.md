@@ -71,11 +71,45 @@ await kit.pick("deck", { participant: "ben", index: 2, expectVersion: (await kit
 
 `appWrites` commit in the same transaction as the token, whether it changes hands or not. Records named in `appReads` are checked at commit: if one changed since it was read, the pick is decided again.
 
+## Know who is calling (caller tokens)
+
+A handover is only as good as the name behind it. The kit stores whatever participant id you give it, so a server that takes the id from a request body trusts anyone who can type. `createCallerAuth` signs and verifies small tokens, with no storage and no dependency except `node:crypto` (Node, and Cloudflare Workers with `nodejs_compat`).
+
+```ts
+import { createCallerAuth, mayTouch, parseSecretList, participantOf, scopedTokenId } from "@one-baton/kit";
+
+const auth = createCallerAuth({ secrets: parseSecretList(process.env.BATON_AUTH_SECRETS), now: Date.now });
+const token = auth.issue({ team: "acme", name: "ana", kind: "person", expiresAt: Date.now() + 30 * 86_400_000, scope: ["deploy:"] });
+const v = auth.verify(token);                                     // { ok: true, caller: { team, name, kind, scope, expiresAt } } or { ok: false, reason }
+if (!v.ok) return reject(401, v.reason);                          // malformed | unsupported-version | bad-signature | expired
+if (!mayTouch(v.caller, "deploy:web")) return reject(403);        // scope: token-id prefixes this caller may touch
+const id = scopedTokenId(v.caller.team, "deploy:web");            // "acme/deploy:web": team A can never name team B's token
+await kit.claim(id, { participant: participantOf(v.caller), idempotencyKey });   // participant "acme/ana"
+```
+
+| Call | What it does |
+|---|---|
+| `createCallerAuth({ secrets, now? })` | `secrets`: at least one, each at least 16 characters. The first signs, all verify. `now` is the clock for expiry |
+| `issue({ team, name, kind, expiresAt?, scope? })` | A token `obk_v1.<claims>.<HMAC-SHA-256>`. `kind` is `"person"`, `"ci"` or `"agent"`. Throws `TypeError` for invalid claims |
+| `verify(token)` | Never throws. Constant-time MAC comparison against every secret. Expired at and after `expiresAt` |
+| `inspectToken(token)` | Reads the claims with no secret and **no check**. For showing a token to its owner, never for deciding anything |
+| `participantOf(caller)`, `scopedTokenId(team, id)`, `splitScopedTokenId(id)` | `team/name` and `team/id`. A team has no `/`, so a token of team A never yields an id of team B (a tested invariant) |
+| `mayTouch(caller, tokenId)` | The scope check. The kit does not enforce it for you: you call it where you handle the request |
+| `parseSecretList(text)` | `"new,old"` to `["new","old"]` |
+
+Limits, plainly:
+
+- **Bearer tokens.** Whoever has the string is the caller. Keep tokens in a secret store or an environment variable, never in code, logs or URLs. The `obk_` prefix is there so that a leaked one can be found with a search.
+- **Secrets** belong in a secret store (a Worker secret, a CI secret), not in the repository. A secret of at least 16 characters is required; use 32 random bytes.
+- **Rotate by adding a secret.** Put the new secret first (`"new,old"`): new tokens are signed with it, old tokens still verify. When the old tokens have expired or been replaced, remove the old secret.
+- **No revocation.** Verification is stateless, so there is no list of tokens to strike one from. A token is valid until it expires or its secret is removed. Give tokens an expiry.
+- **No accounts.** The kit proves that a token was made by someone with a secret. It does not know people, passwords, groups or single sign-on.
+
 ## Your own store
 
 A store is eight methods (`src/store/types.ts`). The only hard one is `commit`: every condition in the plan holds and everything is written, or nothing is.
 
-`memoryStore()` is for tests and single-process servers. `dynamoStore({ client, table })` (`@one-baton/kit/dynamodb`) does one `TransactWriteItems` per commit; it is written but has not been run against DynamoDB yet.
+`memoryStore()` is for tests and single-process servers. `doStore(ctx.storage)` is the store for a SQLite-backed Cloudflare Durable Object (one object per token): one `transactionSync` per commit, no dependency; it passes the contract below over an in-memory fake of the storage, and runs on the public demo. `dynamoStore({ client, table })` (`@one-baton/kit/dynamodb`) does one `TransactWriteItems` per commit; it is written but has not been run against DynamoDB yet.
 
 Check any store against the same promises the kit is tested with:
 

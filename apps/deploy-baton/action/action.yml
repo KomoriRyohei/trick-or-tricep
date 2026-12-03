@@ -5,11 +5,16 @@ inputs:
     description: Token id of the target, for example deploy:web
     required: true
   as:
-    description: Name of this caller, for example ci:web
-    required: true
+    description: Name of this caller, for example ci:web. Optional with a team token (the name is the token's name, and must match if given)
+    required: false
+    default: ""
   url:
     description: Address of the baton server
     required: true
+  auth-token:
+    description: A team token (obk_v1...), from a repository secret. Without one the job acts in the open playground of a server that has team tokens on
+    required: false
+    default: ""
 outputs:
   fence:
     description: The fencing number of the right to deploy. It only goes up, so a deploy target can refuse an older one.
@@ -21,7 +26,8 @@ runs:
       id: take
       shell: bash
       env:
-        BATON_TOKEN: ${{ inputs.token }}
+        BATON_TARGET: ${{ inputs.token }}
+        BATON_TOKEN: ${{ inputs.auth-token }}
         BATON_AS: ${{ inputs.as }}
         BATON_URL: ${{ inputs.url }}
-      run: node "${{ github.action_path }}/../bin/baton.ts" take "$BATON_TOKEN"
+      run: node "${{ github.action_path }}/../bin/baton.ts" take "$BATON_TARGET"

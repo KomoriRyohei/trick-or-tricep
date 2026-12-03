@@ -1,8 +1,8 @@
-import { createBatonKit } from "@one-baton/kit";
-import { runStoreContract } from "@one-baton/kit/contract";
 import { describe, expect, it } from "vitest";
-import { doStore, firstToken } from "../src/store.ts";
-import { fakeStorage } from "./support/fake-storage.ts";
+import { runStoreContract } from "../../src/contract/index.ts";
+import { createBatonKit } from "../../src/kit.ts";
+import { doStore, firstToken } from "../../src/store/durable-object.ts";
+import { fakeStorage } from "../support/fake-storage.ts";
 
 // The kit's own properties (INV-1 to INV-8) against the Durable Object store, over the in-memory fake of its storage.
 runStoreContract("Durable Object storage (fake)", () => doStore(fakeStorage()));

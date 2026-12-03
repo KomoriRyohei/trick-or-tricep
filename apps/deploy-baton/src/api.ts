@@ -5,6 +5,9 @@
  */
 import type { Baton } from "./baton.ts";
 import { DEMO_TOKEN } from "./board.ts";
+import { parseWriteBody } from "./body.ts";
+import { gate, type CallerVerifier, type GateCaller } from "./gate.ts";
+import type { KindBook } from "./kinds.ts";
 import { validToken } from "./names.ts";
 
 /** Every token that starts like this belongs to the server's simulated callers, never to a real one. */
@@ -20,13 +23,6 @@ const absent = (board: boolean): ApiReply => (board ? { status: 200, body: { res
 
 /** A request body larger than this is refused (as `bad-request`). */
 export const MAX_BODY_BYTES = 4096;
-
-const SHAPES = {
-  take: ["as", "key", "token"],
-  pass: ["as", "key", "to", "token"],
-  /** A pass without `to`: the holder lets go, to the head of the queue if there is one. */
-  release: ["as", "key", "token"],
-} as const;
 
 /** What a request leaves in the log. No address, no User-Agent, no key. */
 export interface LogEntry {
@@ -45,6 +41,10 @@ export interface ApiRequest {
   query: URLSearchParams;
   /** The body as text, or `null` if it is larger than `MAX_BODY_BYTES`. Only the routes that need a body call it. */
   body(): Promise<string | null>;
+  /** The `Authorization` header as sent, or absent. Read only by the gate (`gate.ts`), and only when auth is configured. */
+  authorization?: string | null;
+  /** Set by the gate (or, on a Durable Object, from the Worker's internal header): who the verified request is from. */
+  caller?: GateCaller;
 }
 
 export interface ApiReply {
@@ -78,23 +78,6 @@ function reply(a: Answer | { error: "not-found" | "internal" }): ApiReply {
   return { status, body: a };
 }
 
-/** An object with exactly these keys, all strings. Anything else is `null`. */
-function parseBody(text: string | null, keys: readonly string[]): Record<string, string> | null {
-  if (text === null) return null;
-  let v: unknown;
-  try {
-    v = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-  const got = Object.keys(v).sort();
-  if (got.length !== keys.length || got.some((k, i) => k !== keys[i])) return null;
-  const o = v as Record<string, unknown>;
-  for (const k of keys) if (typeof o[k] !== "string") return null;
-  return o as Record<string, string>;
-}
-
 /**
  * What a request needs: either an answer already (a body that is not the right shape, an unknown path), or the token it
  * is about and a function that answers it with a baton. The edge Worker uses the token to pick the Durable Object, and the
@@ -103,9 +86,22 @@ function parseBody(text: string | null, keys: readonly string[]): Record<string,
  */
 export type BatonPlan = { reply: ApiReply } | { token: string; run: (baton: Baton) => Promise<ApiReply> };
 
-export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
+export async function planBaton(req: ApiRequest, log: Log, kinds?: KindBook): Promise<BatonPlan> {
   const { method, path, query } = req;
+  const caller = req.caller;
 
+  /** For a verified request only: say whose team it is and what kind the names on it are. Anything else is left exactly as it was. */
+  const decorate = (token: string, r: ApiReply): ApiReply => {
+    if (!caller || r.status !== 200 || typeof r.body !== "object" || r.body === null) return r;
+    const b = r.body as Record<string, unknown>;
+    if (b.result === "free") return { ...r, body: { ...b, team: caller.team, kinds: {} } };
+    if (b.result !== "status") return r;
+    const names = [b.holder, ...(Array.isArray(b.queue) ? b.queue : [])].filter((n): n is string => typeof n === "string");
+    return { ...r, body: { ...b, team: caller.team, kinds: kinds ? kinds.kindsOf(token, names) : {} } };
+  };
+  const note = (token: string): void => {
+    if (caller && kinds) kinds.note(token, caller.name, caller.kind);
+  };
   if (method === "GET" && path === "/api/status") {
     const token = query.get("token") ?? "";
     // Only the board sends `board=1`: a token that does not exist is then a 200 `free`, so the browser logs no failed request.
@@ -116,8 +112,8 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
       run: async (baton) => {
         const answer = await baton.status(token);
         log({ command: "status", token, answer: label(answer) });
-        if (board && "error" in answer && answer.error === "no-such-token") return absent(true);
-        return reply(answer);
+        if (board && "error" in answer && answer.error === "no-such-token") return decorate(token, absent(true));
+        return decorate(token, reply(answer));
       },
     };
   }
@@ -132,6 +128,7 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
     return {
       token,
       run: async (baton) => {
+        note(token);
         const answer = await baton.check(token, as, fence);
         log({ command: "check", token, as, answer: label(answer) });
         return reply(answer);
@@ -142,8 +139,7 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
   if (method === "POST" && (path === "/api/take" || path === "/api/pass")) {
     const command = path === "/api/take" ? "take" : "pass";
     const text = await req.body();
-    const body: Record<string, string> | null =
-      command === "take" ? parseBody(text, SHAPES.take) : (parseBody(text, SHAPES.pass) ?? parseBody(text, SHAPES.release));
+    const body: Record<string, string> | null = parseWriteBody(command, text);
     if (!body) {
       log({ command, answer: "bad-request" });
       return { reply: reply({ error: "bad-request" }) };
@@ -156,6 +152,7 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
     return {
       token: body.token!,
       run: async (baton) => {
+        note(body.token!);
         const answer =
           command === "take" ? await baton.take(body.token!, body.as!, body.key!) : await baton.pass(body.token!, body.as!, body.to, body.key!);
         log({ command, token: body.token!, as: body.as!, answer: label(answer) });
@@ -168,9 +165,12 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
 }
 
 /** Answer one request with one baton. Never rejects: a failure is a 500 `internal`. */
-export async function handleBaton(baton: Baton, log: Log, req: ApiRequest): Promise<ApiReply> {
+export async function handleBaton(baton: Baton, log: Log, req: ApiRequest, options: { auth?: CallerVerifier; kinds?: KindBook } = {}): Promise<ApiReply> {
   try {
-    const plan = await planBaton(req, log);
+    // With auth configured the gate comes first (Requirements 19 and 20); otherwise the request goes through as it is.
+    const gated = await gate(req, options.auth);
+    if ("reply" in gated) return gated.reply;
+    const plan = await planBaton(gated.req, log, options.kinds);
     return "reply" in plan ? plan.reply : await plan.run(baton);
   } catch {
     return reply({ error: "internal" });
