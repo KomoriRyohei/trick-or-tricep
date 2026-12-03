@@ -68,9 +68,9 @@ A task is marked done only when its code and tests are in the repository and `co
     - _Requirements: 7.3, 11.1, 11.3_
   - [ ] 8.3 Deploy to production and check a handover between two separate devices
 
-- [ ] 9. Sample 2: Deploy Baton (`policy: "directed"`)
-  - CLI `baton status | take | pass <name>`, one GitHub Actions step, and one page that shows the state. See `second-sample.md`
-  - If we want to change the kit side, record it as a problem in the kit's design. Generalizing to an `attempt` that takes per-participant input as-is will be done here if it is needed
+- [x] 9. Sample 2: Deploy Baton (`policy: "directed"`)
+  - CLI `baton status | take | pass @name`, one GitHub Actions step, a race demo. Its own spec is `.kiro/specs/deploy-baton`; the state page there is optional and not built
+  - Built without changing any file under `packages/kit`. The generalization to an `attempt` that takes per-participant input was not needed
   - _Requirements: 3.3, 4.1_
 
 - [ ]* 10. Real-time updates (AppSync Events)
