@@ -1,0 +1,11 @@
+{
+  "name": "curse-baton",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "test": "pnpm -r test",
+    "build:site": "./scripts/build-site.sh"
+  }
+}

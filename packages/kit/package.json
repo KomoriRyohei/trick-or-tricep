@@ -1,0 +1,37 @@
+{
+  "name": "@one-baton/kit",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Hand one unique thing from person to person: exactly one holder, exactly-once handover.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract/index.ts",
+    "./dynamodb": "./src/store/dynamodb.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:pbt": "vitest run test/props",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/lib-dynamodb": "^3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-dynamodb": {
+      "optional": true
+    },
+    "@aws-sdk/lib-dynamodb": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1184.0",
+    "@aws-sdk/lib-dynamodb": "^3.1184.0",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
