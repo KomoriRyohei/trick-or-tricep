@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "apps/curse/src/copy/**"
+fileMatchPattern: "apps/noppera/src/copy/**"
 ---
 # 呪いの文言の口調
 

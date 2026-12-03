@@ -2,12 +2,12 @@
 
 締切：2026-12-05 07:00 JST。**提出は 06:00 までに終える**（1時間は予備）。
 前提：12/4 は丸一日使える。使えない場合は「切る線」から先に落とす。
-順番の原則：キットと PBT を先に緑にする → 呪い → Deploy Baton → 動画。見た目の作り込みは最後。
+順番の原則：キットと PBT を先に緑にする → のっぺらぼう → Deploy Baton → 動画。見た目の作り込みは最後。
 
 ## 12/3（木）午後〜夜
 
 - [ ] 0. 準備（14:00–15:00）
-  - pnpm workspace、TypeScript、vitest、fast-check を入れる。`packages/kit` `apps/curse` `apps/deploy-baton` `services/api` `infra` を作る
+  - pnpm workspace、TypeScript、vitest、fast-check を入れる。`packages/kit` `apps/noppera` `apps/deploy-baton` `services/api` `infra` を作る
   - `.kiro/` をルートに置き、フックの trigger 名が Kiro で動くか、テスト用の保存で確かめる（hooks-plan.md の「確かめていない点」）
   - Kiro の PBT 機能が requirements.md から性質を拾えるか1回試す。拾えなければ手書きの PBT だけでいく
   - _Requirements: 10.1_
@@ -35,29 +35,29 @@
 - [ ] 5. API と基盤（22:00–24:00）
   - Lambda 1本（claim / pass / peek / history）、HTTP API、CloudFront（静的サイト＋ `/api/*`）、DynamoDB を Terraform で
   - CloudFront の viewer 地理ヘッダを API に渡す設定、丸めて `place` にする
-  - `the-curse` を本番に作る（最初の持ち主は自分）
+  - `the-noppera` を本番に作る（最初の持ち主は自分）
   - _Requirements: 7.3, 7.4, 11.1–11.4_
 
 ## 12/4（金）
 
-- [ ] 6. 呪いのババ抜き：札の決まりとキットの pick（07:00–09:00）
-  - 札の型、配る、ペアを捨てる、上がりの純粋関数。PBT で札の総数が変わらないことを確かめる
-  - キットに `pick` と `arrange`、`appWrites` を足し、INV-8 の PBT を足す
-  - _Requirements: 13, curse-old-maid 2, 5_
+- [ ] 6. のっぺらぼう：顔の数字の決まりとキットの attempt（07:00–09:00）
+  - 顔の数字（12個）、基準、強さ、一致度、量子化の純粋関数と PBT（noppera のタスク A）
+  - キットに `attempt`（`pick` はその特別な場合）と `arrange`、`appWrites`、`APP_REJECTED` を足し、INV-8 の PBT を足す。`rule.attempt`（noppera のタスク B）
+  - _Requirements: 13, noppera 2〜5_
 
-- [ ] 7. 呪いのババ抜き：引く・呪われる・罠を仕掛ける画面（09:00–12:00）
-  - 試作 `prototype/index.html` の動きと文言を本番の形に移す（扇形、タップ2回、ためて返す、並べ替え、浮かせる、札ごとの顔の録画と仮面での再生、カメラなしの代わりの顔）
-  - 引かれたときの通知（まずポーリング）と、ババを追いかけて引く流れ。先を越されたときの出し直し
-  - _Requirements: curse-old-maid 1, 3, 4_
+- [ ] 7. のっぺらぼう：真似る・奪う・顔を決める画面（09:00–12:00）
+  - 真似る（1秒の基準、5秒の勝負、お題と自分の2つの仮面、リアルタイムの一致度、ずれた所を1つ、3回まで）、奪った瞬間の赤いフラッシュ、自分の変顔を1.5秒保って送り出す（「それは真顔です」）、カメラなしのスライダー
+  - 追い返した・奪われたの通知（まずポーリング）、「もう一度奪いに行く」。一瞬差で先を越されたときの出し直し
+  - _Requirements: noppera 1〜7_
 
-- [ ] 8. 旅の記録と英語モード（13:00–14:00）
-  - 旅の記録ページ（距離、人数、年齢、通った都市）。`?lang=en`
-  - _Requirements: curse-old-maid 7, 9_
+- [ ] 8. 歴代の持ち主と英語モード（13:00–14:00）
+  - 歴代の持ち主の表（都市の誰か、追い返した人数、期間、奪った人の一致度。顔の数字は持たない）、上の表示（何代目か、旅した距離）。`?lang=en`
+  - _Requirements: noppera 1, 9, 10_
 
-- [ ] 9. 引かれた知らせ（14:00–15:30）**← 15:30 で終わらなければ切る**
-  - 自分の手札から誰かが引いたら Web Push（誰が、どこを、何を、浮かせた札に釣られたか）
+- [ ] 9. 追い返した・奪われた知らせ（14:00–15:30）**← 15:30 で終わらなければ切る**
+  - 追い返したとき（都市の誰か、一致度）と奪われたとき（誰に、一致度、追い返した人数）に Web Push（本人が許可したときだけ）
   - 切った場合：次に開いたときに届いていない知らせをまとめて出すだけにする
-  - _Requirements: 8.1–8.4, curse-old-maid 7_
+  - _Requirements: 8.1–8.4, noppera 8_
 
 - [ ] 10. Deploy Baton（15:30–18:00）
   - `policy: "directed"`。CLI `baton status | take | pass <name>`、GitHub Actions の1ステップ（バトンを持っていなければ失敗）、状態を見る1ページ
@@ -89,4 +89,4 @@
 3. Deploy Baton のページ（CLI と GitHub Actions だけ）
 4. dynamoStore の契約テストの自動化（手動で1回通した記録だけ）
 
-落とさないもの：PBT と不変条件、ババ抜きの引く・呪われる・罠を仕掛ける、英語字幕つきの動画。
+落とさないもの：PBT と不変条件、のっぺらぼうの真似る・奪う・顔を決める、英語字幕つきの動画。

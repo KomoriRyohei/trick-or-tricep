@@ -13,7 +13,7 @@
 - **状態（status）**：`held`（持ち主が受け取り済み）／`released`（持ち主が手放したが、次の人はまだいない）／`delivered`（次の人に割り当てたが、本人はまだ見ていない）
 - **ホップ（hop）**：1回の受け渡しの記録。`version` が1ずつ増える
 - **行列（queue）**：バトンを待っている参加者の並び
-- **渡し方（policy）**：`queue`（行列の先頭へ）／`directed`（名前を指した相手へ）／`pick`（持ち主の `payload` から1つ引き、何を引いたかで渡るかが決まる）
+- **渡し方（policy）**：`queue`（行列の先頭へ）／`directed`（名前を指した相手へ）／`attempt`（参加者が試した中身をアプリの決まりが判定し、渡るかが決まる）／`pick`（`attempt` の特別な場合。持ち主の `payload` から1つ引き、何を引いたかで渡るかが決まる）
 
 正確な言い方：**状態の遷移は exactly-once、通知（onArrive）は at-least-once**。通知は `version` で重複を除ける。
 
@@ -124,16 +124,20 @@
 12.2 WHERE `deliveryLease` が設定されているとき THE SYSTEM SHALL `delivered` のまま期限を過ぎたバトンを、次に `claim` した参加者が受け取れるようにする（Requirement 2.5）。
 12.3 THE SYSTEM SHALL 期限切れの扱いを、タイマーではなく次の `claim` のときに判断する（遅延評価）。期限切れでも持ち主は常に1人いる。
 
-## Requirement 13：引いて決まる受け渡し（pick）
+## Requirement 13：試して決まる受け渡し（attempt）
 
-12/3 追加。呪いのババ抜きで「何を引いたかで渡るかどうかが決まる」受け渡しが要るため。
+12/3 追加、同日に `pick` から一般化。見本1で「参加者が何かを試し、その中身で渡るかどうかが決まる」受け渡しが要るため。`pick` はその特別な場合として残す。
 
-13.1 WHERE `policy` が `pick` のとき THE SYSTEM SHALL `claim` の代わりに `pick(tokenId, { participant, index, expectVersion, idempotencyKey })` を受け付ける。
-13.2 WHEN `pick` を受けたとき THE SYSTEM SHALL アプリが渡した純粋関数 `rule.pick(payload, index)` を呼び、`{ handover, payload, drawn }` を得る。`handover` が真なら持ち主を `participant` に替えてホップを1つ追加し、偽なら持ち主は替えずに `payload` だけを更新する。
-13.3 IF `expectVersion` がいまの `version` と違うとき THEN THE SYSTEM SHALL 何も書かずに `CONTENDED` を返す（見ていた手札が古い）。
+13.1 WHERE `policy` が `attempt` のとき THE SYSTEM SHALL `claim` の代わりに `attempt(tokenId, { participant, input, expectVersion, idempotencyKey })` を受け付ける。再送の扱いは Requirement 5 と同じ。
+13.2 WHEN `attempt` を受けたとき THE SYSTEM SHALL アプリが渡した純粋関数 `rule.attempt(payload, input)` を呼び、`{ handover, payload, effects }` を得る。`handover` が真なら持ち主を `participant` に替えてホップを1つ追加し、偽なら持ち主は替えずに `payload` だけを更新する。
+13.3 IF `expectVersion` がいまの `stateVersion` と違うとき THEN THE SYSTEM SHALL 何も書かずに `CONTENDED` を返す（見ていた `payload` が古い）。
 13.4 WHEN 持ち主が `arrange(tokenId, { from, payload, idempotencyKey })` を送ったとき THE SYSTEM SHALL 持ち主本人のときだけ `payload` を更新する。持ち主以外なら `NOT_HOLDER`。
-13.5 THE SYSTEM SHALL `pick` と `arrange` にもアプリの書き込み（`appWrites`、条件付き）を添えられるようにし、バトンの更新と同じトランザクションで確定させる。
-13.6 THE SYSTEM SHALL `rule.pick` が例外を投げたときは何も書かない。
+13.5 THE SYSTEM SHALL `attempt` と `arrange` にアプリの書き込み（`appWrites`、条件付き）を添えられるようにし、バトンの更新と同じトランザクションで確定させる。`appWrites` は呼び出し側が添えたものと `effects.appWrites` の両方で、`handover` が真でも偽でも同じトランザクションに入れる。
+13.6 THE SYSTEM SHALL `rule.attempt` が例外を投げたときは何も書かない。
+13.7 WHEN `handover` が偽で `payload` が変わらないとき THE SYSTEM SHALL `stateVersion` を進めない（同時に来た失敗どうしが互いを `CONTENDED` にしないため）。
+13.8 IF `appWrites` の条件が外れて確定できなかったとき THEN THE SYSTEM SHALL やり直さず、何も書かずにエラー `APP_REJECTED` を返す（バトンの条件の衝突とは分けて扱う）。
+13.9 THE SYSTEM SHALL `effects` の中身をキットでは解釈せず、`appWrites` 以外は結果としてそのまま呼び出し側に返す。
+13.10 WHERE `policy` が `pick` のとき THE SYSTEM SHALL `pick(tokenId, { participant, index, expectVersion, idempotencyKey })` を `input = { index }` の `attempt` として扱う。`rule.pick(payload, index)` の `{ handover, payload, drawn }` は、`drawn` を `effects.result` に入れた `attempt` の結果と同じにする。
 
 ## 不変条件（PBT で証明する）
 
@@ -146,4 +150,4 @@
 | INV-5 | 同じ参加者は行列に2回入らない。持ち主は行列にいない | 2.7, 3.1 |
 | INV-6 | どの操作の並びでも、結果はある直列順で1つずつ実行した結果と同じ（線形化可能） | 4.2 |
 | INV-7 | 保存される `place` の緯度経度は小数1桁以下 | 11.1 |
-| INV-8 | `pick` で `handover` が偽のとき持ち主もホップも変わらず、真のときだけちょうど1つ増える。古い `expectVersion` の `pick` は何も変えない | 13.2, 13.3 |
+| INV-8 | `attempt`（`pick` を含む）で `handover` が偽のとき持ち主もホップも変わらず、真のときだけちょうど1つ増える。古い `expectVersion` の `attempt` と、`appWrites` の条件が外れた `attempt` は何も変えない（`appWrites` も書かない）。`appWrites` はどちらの結果でもバトンの更新と一緒に確定する | 13.2, 13.3, 13.5, 13.8 |

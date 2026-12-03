@@ -10,7 +10,7 @@
 | pbt-on-kit-save | `packages/kit/src/**` を保存 | PBT を `numRuns=200` で（10秒以内が目標） | 判断や commit の条件を1行変えただけで二重受け渡しが起きうる。書いた直後に反例を見る |
 | invariant-coverage-on-spec-save | キットの requirements.md を保存 | エージェントに、テストのない INV・受け入れ基準を挙げさせ、1つ PBT を足させる | spec と PBT をずらさない。「spec → 性質 → テスト」の流れを動画で見せられる |
 | privacy-guard-on-app-save | `apps/` `services/` の ts/tsx を保存 | `navigator.geolocation` や IP の取得を grep で検出して失敗させる | privacy.md を人の注意力に頼らず守る |
-| voice-check-on-copy-save | `apps/curse/src/copy/**` を保存 | エージェントが voice.md と照らして、まずい表現と ja/en のずれを挙げる（書き換えはしない） | 「怖いけど脅さない」の線を毎回確かめる |
+| voice-check-on-copy-save | `apps/noppera/src/copy/**` を保存 | エージェントが voice.md と照らして、まずい表現と ja/en のずれを挙げる（書き換えはしない） | 「怖いけど脅さない」の線を毎回確かめる |
 | deep-pbt-after-task | タスク終了後 | PBT を `numRuns=2000`、故障注入あり | 保存時は速さ優先、タスクの区切りで深く |
 | readme-api-table-after-task | タスク終了後 | `scripts/api-table.ts` が `packages/kit/src/index.ts` の JSDoc から README の `api-table` の間を作り直す | README の API 表を手で書かない。キットの見た目が常に実装と一致する |
 

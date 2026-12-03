@@ -12,7 +12,7 @@ packages/kit/
   src/index.ts       # 公開 API。README の API 表はここの JSDoc から生成する
   test/props/        # *.pbt.test.ts（不変条件）
   test/contract/     # runStoreContract（公開する）
-apps/curse/          # 呪いのババ抜き（Next.js 静的出力）
+apps/noppera/        # のっぺらぼう（Next.js 静的出力）
   src/copy/          # ja.ts, en.ts（文言はここだけ。voice.md が効く）
 apps/deploy-baton/   # CLI, GitHub Actions のステップ, 状態ページ
 services/api/        # Lambda ハンドラ（両アプリ共通。tokenId で分ける）

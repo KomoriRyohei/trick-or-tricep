@@ -46,9 +46,9 @@
     },
     {
       "name": "voice-check-on-copy-save",
-      "description": "呪いの文言を保存したら、voice.md の「しない」に当たる表現がないか見させる",
+      "description": "見本の文言を保存したら、voice.md の「しない」に当たる表現がないか見させる",
       "trigger": "FileSave",
-      "matcher": "apps/curse/src/copy/**",
+      "matcher": "apps/noppera/src/copy/**",
       "action": {
         "type": "agent",
         "prompt": "保存された文言ファイルを voice.md と照らし、「しない」に当たる表現（実在の危害・死・病気・自傷、急かす表現、特定の集団への言及）を行番号つきで挙げ、言い換えを提案してください。ja と en で同じキーがそろっているかも確かめてください。直接の書き換えはしないでください。"

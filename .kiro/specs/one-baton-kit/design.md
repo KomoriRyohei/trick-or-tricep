@@ -26,6 +26,7 @@ type Status = "held" | "released" | "delivered";
 interface TokenState<P = unknown> {
   tokenId: string;
   version: number;                     // = 最後のホップの version
+  stateVersion: number;                // STATE を書き換えるたびに +1（payload だけの変更も数える。13.3, 13.7）
   holder: ParticipantId;               // 常に1人（INV-1）
   holderPlace: Place | null;
   status: Status;
@@ -43,7 +44,8 @@ interface Hop { version: number; from: ParticipantId | null; to: ParticipantId;
 type Command =
   | { kind: "claim"; participant: ParticipantId; place: Place | null; idempotencyKey: string; notBefore?: number }
   | { kind: "pass";  from: ParticipantId; to?: ParticipantId; idempotencyKey: string }
-  | { kind: "pick";  participant: ParticipantId; place: Place | null; index: number; expectVersion: number; idempotencyKey: string }  // Requirement 13
+  | { kind: "attempt"; participant: ParticipantId; place: Place | null; input: unknown; expectVersion: number; idempotencyKey: string }  // Requirement 13
+  | { kind: "pick";  participant: ParticipantId; place: Place | null; index: number; expectVersion: number; idempotencyKey: string }  // attempt の特別な場合（input = { index }）
   | { kind: "arrange"; from: ParticipantId; payload: unknown; idempotencyKey: string };
 
 type Outcome =
@@ -52,9 +54,10 @@ type Outcome =
   | { result: "already-holding" }
   | { result: "handed"; hop: Hop }
   | { result: "waiting" }                            // 渡す相手がいない。持ち主のまま released
-  | { result: "picked"; handover: boolean; drawn: unknown; hop: Hop | null }   // pick
+  | { result: "attempted"; handover: boolean; effects: unknown; hop: Hop | null }  // attempt（effects から appWrites を除いたもの）
+  | { result: "picked"; handover: boolean; drawn: unknown; hop: Hop | null }   // pick（drawn = effects.result）
   | { result: "arranged" }
-  | { error: "NOT_HOLDER" | "SELF_PASS" | "CONTENDED" | "IDEMPOTENCY_MISMATCH" };
+  | { error: "NOT_HOLDER" | "SELF_PASS" | "CONTENDED" | "IDEMPOTENCY_MISMATCH" | "APP_REJECTED" };
 ```
 
 ## 判断（packages/kit/src/core/decide.ts）
@@ -74,7 +77,11 @@ interface WritePlan {
   appWrites: AppWrite[];               // アプリの条件付き書き込み。同じトランザクションで確定（13.5）
 }
 
-// policy: "pick" のときにアプリが渡す純粋関数。decide() の中で呼ぶので PBT で一緒に試せる
+// policy: "attempt" のときにアプリが渡す純粋関数。decide() の中で呼ぶので PBT で一緒に試せる
+interface AttemptRule<P, I = unknown> {
+  attempt(payload: P, input: I): { handover: boolean; payload: P; effects: { appWrites?: AppWrite[]; result?: unknown } };
+}
+// policy: "pick" はその薄い特別な場合。キットの中で AttemptRule に包む（input = { index }、effects.result = drawn）
 interface PickRule<P> { pick(payload: P, index: number): { handover: boolean; payload: P; drawn: unknown } }
 ```
 
@@ -140,6 +147,8 @@ Map で持ち、`commit` は条件を確かめてから一括で差し替える�
 |---|---|---|
 | POST | `/tokens/{id}/claim` | `claim` |
 | POST | `/tokens/{id}/pass` | `pass` |
+| POST | `/tokens/{id}/attempt` | `attempt`（`pick` も同じ入口。`input = { index }`） |
+| POST | `/tokens/{id}/arrange` | `arrange` |
 | GET | `/tokens/{id}` | `peek` |
 | GET | `/tokens/{id}/history?after=&limit=` | `history` |
 
@@ -173,13 +182,18 @@ Map で持ち、`commit` は条件を確かめてから一括で差し替える�
 | received / handed / waiting / queued / already-holding | 200 |
 | NOT_HOLDER / SELF_PASS | 409 |
 | IDEMPOTENCY_MISMATCH | 422 |
-| CONTENDED | 503（クライアントは同じキーで再送） |
+| CONTENDED | 503（クライアントは同じキーで再送。`attempt`・`pick` で `expectVersion` が古いときは、画面を出し直す） |
+| APP_REJECTED | 409（アプリの条件で断られた。再送しない） |
 
 
-## 12/3 追加：pick（呪いのババ抜き用）
+## 12/3 追加：attempt（pick を一般化）
 
-- 呪いのババ抜きでは、ババの持ち主の手札をバトンの `payload` に置く。引く人は `pick` で位置を指し、`rule.pick` がその札を抜いて、ババなら `handover: true` を返す
-- 見ていた手札が古ければ `CONTENDED`。画面は新しい手札を出し直して選ばせる。だから同じ札を2人が引くことはない
-- ババ以外を引いたときは持ち主が替わらないので、ホップは増やさず `version` だけ進める（INV-3 のホップの連続性は「持ち主が替わった操作」についてのもの。`pick` の非 handover は `stateVersion` として別に数える）
-- 引いた人の手札の更新は `appWrites` で同じトランザクションに入れる。DynamoDB の TransactWriteItems は100件まで入るので足りる
-- Deploy Baton は `pick` を使わない。キットの変更が見本1のための特例に見えないよう、README では「渡すかどうかを中身で決める policy」として説明する
+- `attempt` は「参加者が試した中身（`input`）を、アプリの純粋関数 `rule.attempt(payload, input)` が判定し、渡るかどうかを決める」受け渡し。キットは `input` と `effects` の中身を見ない
+- `decide()` の中で `rule.attempt` を呼び、`{ handover, payload, effects }` から WritePlan を作る。`handover` が真なら持ち主が替わりホップ+1、偽なら持ち主もホップもそのまま
+- `appWrites`（呼び出し側が添えたもの＋`effects.appWrites`）は、`handover` が真でも偽でも、バトンの更新と同じ1回のトランザクションに入れる。DynamoDB の TransactWriteItems は100件まで入るので足りる
+- `expectVersion` は `stateVersion` と比べる。見ていた `payload` が古ければ `CONTENDED`。だから2人が同時に `handover` を取ることはない
+- `handover` が偽で `payload` が変わらないときは `stateVersion` を進めない（13.7）。同時に来た失敗どうしは衝突しない。STATE の条件は `version` に加えて `stateVersion` も見る
+- `handover` が偽で `payload` が変わるとき（`pick` の非 handover など）は、ホップは増やさず `stateVersion` だけ進める（INV-3 のホップの連続性は「持ち主が替わった操作」についてのもの）
+- `appWrites` の条件が外れたとき（`TransactionCanceledException` の理由がアプリの行）は、やり直さずに `APP_REJECTED`（13.8）。バトンの行の衝突だけをやり直しの対象にする
+- `pick` は `attempt` の薄い特別な場合として残す。`input = { index }`、`drawn` は `effects.result`。既存の呼び出しは変えなくてよい
+- Deploy Baton は `attempt` も `pick` も使わない。キットの変更が見本1のための特例に見えないよう、README では「渡すかどうかを中身で決める policy」として説明する

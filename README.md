@@ -3,7 +3,7 @@
 世界に1つしかないものを、増やさず、なくさず、人から人へ渡すためのスターターキット（exactly-one / exactly-once handoff）。
 「いま持っているのは必ず1人だけ」「渡すときに2つに増えない、途中で消えない」を、同時アクセス・再送・クラッシュがあっても守る。
 この約束は Kiro の spec（EARS）に書き、プロパティベーステスト（PBT）で証明し、保存のたびにフックで走らせる。
-同じキットから作ったサンプルが2つある。世界に1つだけの呪いが人から人へ飛んでいく「呪いのババ抜き」と、チームに1本だけのデプロイ権を渡す「Deploy Baton」。
+同じキットから作ったサンプルが2つある。世界に1体だけの顔を真似て奪い合う「のっぺらぼう」と、チームに1本だけのデプロイ権を渡す「Deploy Baton」。
 
 > **One Baton Kit** is a starter kit for passing one thing that exists only once — never duplicated, never lost — proven by Kiro specs and property-based tests.
 > Fork it, and your “one thing” (a curse, a deploy lock, a relay baton) gets exactly-once handoff for free.
@@ -17,7 +17,7 @@
 | | 何か | 渡し方 | 見せたいこと |
 |---|---|---|---|
 | `packages/kit` | One Baton Kit 本体 | — | 不変条件（常に持ち主は1人）、ストレージ差し替え、PBT |
-| `apps/curse` | 呪いのババ抜き（Curse Old Maid） | 引いた札で決まる（pick） | 知らない誰かの手札から1枚引く。ババを引いたら罠を仕掛けて次の誰かに引かせる |
+| `apps/noppera` | のっぺらぼう（Noppera） | 試した中身で決まる（attempt） | 知らない人の変顔を真似て80点で奪う。奪ったら自分の変顔をかぶせて送り出す |
 | `apps/deploy-baton` | Deploy Baton | 名前を指して渡す（directed） | 同じキットでハロウィンでない用途。CI 2本が競っても勝つのは1本 |
 
 ## キットの API（概要）
@@ -51,7 +51,7 @@ hooks-plan.md                     フックの説明と、確かめていない�
     privacy.md                    市区町村まで、個人情報なし（always）
   specs/
     one-baton-kit/                キット本体：requirements / design / tasks（12/3→12/5 の作業順）
-    curse-old-maid/               サンプル1：requirements（設計とタスクも同じファイル）
+    noppera/                      サンプル1：requirements（設計とタスクも同じファイル）
   hooks/dev.json                  保存で PBT、タスク後に API 表を更新 ほか
 prototype/                        別セッションの試作（このプランからは触らない）
 ```
