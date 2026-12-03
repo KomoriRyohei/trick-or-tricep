@@ -71,7 +71,10 @@ In GitHub Actions, one step keeps a job from deploying unless it holds the baton
 
 - **An AI agent is a caller like any other.** An MCP server (`bin/mcp.ts`: `baton_status`, `baton_take`, `baton_pass`, `baton_release`) is registered for Kiro in `.kiro/settings/mcp.json`, and a steering file tells the agent: take the baton before anything that deploys, stop if you are only queued, release it when done. The agent's name comes from the MCP process, not from a tool argument, so it cannot act as someone else.
 - **Fencing.** Every take returns a number that only goes up when the right changes hands. `baton check --fence N`, the action's `fence` output and a small guard for the deploy target (`src/fence.ts`) refuse an older number, so a holder who lost the baton cannot act late.
-- A holder who disappears does not block the team: after 30 minutes the head of the queue can take the baton, and a hand-over nobody confirms can be taken after 10 minutes.
+- A holder who disappears does not block the team: when the hold time runs out (10 minutes by default, `BATON_HOLD_MS`), the right moves to the head of the queue, and the old fence number is stale. Below, an agent takes it and crashes; six seconds later the CI job has it (`./scripts/demo-lease-expiry.sh 6`):
+
+  ![An agent takes the right to deploy and crashes; after the hold time the CI job receives fence 1 and the agent's fence 0 is stale](docs/demo-lease-expiry.gif)
+- A hand-over nobody confirms can be taken after 10 minutes.
 - Re-running a CI job does not take or queue twice: the idempotency key is derived from the run and its attempt.
 - Three callers at the same instant, a person, a CI job and a Kiro agent: exactly one gets it. `./scripts/demo-three-way.sh` sets it up.
 
@@ -183,7 +186,7 @@ packages/kit/        the kit: decide (pure), stores (memory, DynamoDB, fault inj
 apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local server, the screens, e2e
 apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, demos
 .kiro/               specs, steering, hooks
-docs/                break-it.md (the 47 breaks), kiro/ (screenshots)
+docs/                break-it.md (the 47 breaks), kiro/ (screenshots), tapes/ (vhs scripts that record the terminal demos)
 apps/host/           one process that serves both samples (ghost at /, Deploy Baton at /baton)
 Dockerfile           one container for apps/host
 scripts/             build-site.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh
