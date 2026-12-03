@@ -35,7 +35,19 @@ const html = (status: number, body: string) => new Response(body, { status, head
 export function batonHelp(batonUrl: string): string {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deploy Baton</title>
-<style>body{margin:0;background:#000;color:#fff;font:16px/1.5 ui-monospace,Menlo,monospace}main{max-width:44rem;margin:0 auto;padding:1.5rem 1rem}h1{font-size:1.4rem}pre{white-space:pre-wrap;word-break:break-word;border:1px solid #555;padding:.8rem}a{color:#fff}p{font-family:system-ui,sans-serif}</style>
+<style>
+/* The same washi paper, sumi ink and system serif type as the ghost's page. Nothing here is fetched. */
+:root{--paper:#f3eee2;--ink:#1b1915;--mute:#57514a;--serif:"Iowan Old Style","Palatino","Georgia","Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Songti SC",serif}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--paper)}
+body{margin:0;color:var(--ink);background-color:var(--paper);background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 .14 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");font:17px/1.75 var(--serif);overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+main{max-width:44rem;margin:0 auto;padding:1.5rem 1rem 4rem}
+h1{font:600 clamp(1.3rem,4.4vw,1.75rem)/1.35 var(--serif);letter-spacing:.08em;margin:0 0 1rem;padding-bottom:.6rem;border-bottom:1px solid var(--ink)}
+p{margin:0 0 1rem}
+pre{white-space:pre-wrap;word-break:break-word;overflow-x:auto;margin:0 0 1rem;padding:.8rem 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);font:14px/1.6 ui-monospace,Menlo,monospace}
+a{color:var(--ink);text-underline-offset:.2em}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+</style>
 <main><h1>Deploy Baton</h1>
 <p>One right to deploy per target. Exactly one caller holds it: a person at a CLI, a CI job, or an AI agent through MCP. This address is its API; there is no page to click. Try it from a clone of the repository:</p>
 <pre>cd apps/deploy-baton

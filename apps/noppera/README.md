@@ -60,7 +60,7 @@ The camera image is never shown, stored or sent. The server refuses anything tha
 | `src/game/game.ts` | The game on top of the kit: try, lend, view |
 | `src/copy/` | `ja.ts` and `en.ts` (every word on screen, same shape), `who.ts` (name codes), language choice |
 | `e2e/solo.mjs` | The one-person walk-through in headless Chrome, in either language |
-| `src/client/` | Camera (MediaPipe in the browser), the mask, sliders, the screens |
+| `src/client/` | Camera (MediaPipe in the browser), the mask, sliders, the screens; `hold.ts` (the one-second hold), `sound.ts` (the score as sound), `ink.ts` (the weight of the ink) |
 | `server.ts` | Local server: static files, and the API on top of the kit with an in-memory store |
 | `test/` | Property tests for the score and the pose, and the rule on the kit |
 
@@ -73,3 +73,18 @@ The camera image is never shown, stored or sent. The server refuses anything tha
 
 With the server running (`PORT=5199 node server.ts`), run `node e2e/solo.mjs --lang=en --base=http://127.0.0.1:5199` (or `--lang=ja`; `corepack pnpm --filter @one-baton/noppera e2e` uses port 5173).
 It needs Google Chrome and no camera, and in English it fails if any Japanese character appears on the page or in the title.
+It also checks that the page does not scroll sideways at 390 px and at 1440 px.
+
+**It takes the real ghost** on the server it runs against: it copies the face, sends its own face off and starts the demo.
+So it refuses any `--base` that is not `localhost` or `127.0.0.1`, with a message saying so. Do not point it at the public site.
+Only if you mean it, add `--allow-remote` (for example against your own `wrangler dev` on another machine, or a deployment you can reset).
+
+## Playing with your eyes closed
+
+- **Held for one second, it sends itself.** While a try runs, if the live score stays at or above the limit (60 by camera, 70 by sliders) for one continuous second, the try goes out by itself with the best frames of that second. A dip restarts the second. The "Try it" button stays; the two cannot make two attempts. (`src/client/hold.ts`)
+- **Lending by itself.** After "Pick your face", three beeps count 3, 2, 1, then the face is captured over 1.5 seconds. A face that is too weak says so and the count starts again. "Send it off" still works by hand.
+- **The score as sound.** One tone rises from 220 Hz (score 0) to 880 Hz (score 100); at or above the limit an octave is added, so you can hear the line. A short rising sound for "taken" and a falling one for "not enough". All of it is Web Audio, made in the page (`src/client/sound.ts`): nothing is recorded, no sound file is loaded, no microphone is used. iOS needs one tap first, and the first tap on the page does it. The "Sound: on / off" word at the top is remembered in `localStorage`. Without Web Audio the game is silent and still works.
+
+## The look
+
+Washi paper (an off-white with a faint grain made by an inline SVG noise), one ink (sumi), system serif fonts only (Mincho for Japanese, old-style serifs for Latin), no web font and no request to a third party. Red is kept for refusals alone. The ghost's face is drawn in ink and fills the first screen, and the strokes of the face you make get thicker as the score rises (`src/client/ink.ts`), with a step at the limit.

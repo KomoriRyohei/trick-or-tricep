@@ -39,6 +39,10 @@ corepack pnpm deploy        # builds dist/edge, then wrangler deploy (log in wit
 
 The first deploy creates the two Durable Object classes from the `migrations` entry in `wrangler.jsonc`. Settings are the `vars` there: `NOPPERA_THRESHOLD` (60) and `BATON_HOLD_MS` (600000).
 
+## The ghost's end-to-end script
+
+`node ../noppera/e2e/solo.mjs --lang=en --base=http://127.0.0.1:8787` against `wrangler dev` is fine. **Do not run it against the deployed site:** it takes the real ghost there (it copies the face, sends its own face off, starts the demo). It refuses any `--base` that is not `localhost` or `127.0.0.1`, and says so; `--allow-remote` overrides that, and should be used only against a deployment you are willing to change. For the deployed one, use `smoke.mjs` as above.
+
 ## Budget (Free plan)
 
 Workers 100,000 requests a day, Durable Objects 100,000 requests a day and 13,000 GB-s a day. A polled state read is one of each. The page polls at most every 15 seconds, only while visible, and stops after 10 minutes without a touch: about 280 requests of each kind per active visitor-hour, so about 350 visitor-hours a day. The calculation and its limits are in the design.

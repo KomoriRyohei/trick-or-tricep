@@ -85,6 +85,34 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
 - [ ]* 11. Animate the target mask (replay several frames), and take the best score in a 5-second try
   - For now the mask is still, and it is "Try it" + 3 seconds. If there is time
 
+- [x] 12. Playable with your eyes closed (Requirement 13). Code and tests are written; the tests have not been seen to run (task 15)
+  - [x] 12.1 `client/hold.ts`: `holdStep`, with the one-second hold and the single-send gate in `main.ts`
+    - [x] 12.1.1 Property test (`test/hold.pbt.test.ts`): **Property 15**. **Validates: Requirements 13.1, 13.2, 13.3**
+  - [x] 12.2 `client/sound.ts`: `toneFor`, and the Web Audio wrapper (tone, countdown beeps, taken, not enough, unlock on first tap, on/off in `localStorage`)
+    - [x] 12.2.1 Property test (`test/sound.pbt.test.ts`): **Property 16**. **Validates: Requirements 13.6**
+  - [x] 12.3 Lending by itself: beeps 3, 2, 1, a 1.5 second capture, a weak face counts down again (`main.ts`)
+    - _Requirements: 13.5_ (no unit test: it needs a camera and a clock; checked by hand, task 16)
+  - [x] 12.4 New strings in `ja.ts` and `en.ts` (`auto`, `sound`), and `aria-live` for the countdown and the over / under line
+    - [x] 12.4.1 Wording test (`test/copy.test.ts`): **Property 12**. **Validates: Requirements 13.11, 14.9**
+
+- [x] 13. The look: washi paper and one ink (Requirement 14). Looked at by nobody yet (task 16)
+  - [x] 13.1 `index.html`: paper, ink, system serif, the stage with the face, ink-bordered buttons, 390 px and 1440 px, focus, contrast, reduced motion
+  - [x] 13.2 `client/mask.ts`: the face in ink; `client/ink.ts`: `inkFor`
+    - [x] 13.2.1 Property test (`test/ink.pbt.test.ts`): **Property 17**. **Validates: Requirements 14.7**
+  - [x] 13.3 `/baton` help page (`apps/edge/src/router.ts`) in the same paper, ink and type, content unchanged
+
+- [x] 14. The check script (Requirement 15)
+  - [x] 14.1 `e2e/guard.ts` `isLocalBase`, used by `e2e/solo.mjs` with `--allow-remote`; a no-sideways-scroll step at 390 px and 1440 px
+    - [x] 14.1.1 Property test (`test/e2e-guard.pbt.test.ts`): **Property 18**. **Validates: Requirements 15.1**
+  - [x] 14.2 READMEs: `apps/noppera`, `apps/edge`, the root
+
+- [ ] 15. Break each new rule once on purpose and see its test fail (holds that fire twice, a tone that falls, a step at the wrong score, a remote host let through)
+
+- [ ] 16. Checks in a real browser (owner)
+  - Phone, eyes closed: the tone, the beeps, the auto-send after one second, the auto-lend, the sound switch, iOS Safari unlock
+  - 390 px and 1440 px, English and Japanese: no sideways scroll, no clipped button, the face fills the first screen
+  - `node e2e/solo.mjs --lang=en` and `--lang=ja` against a local server
+
 ## Notes
 
 - Tasks marked with `*` are optional

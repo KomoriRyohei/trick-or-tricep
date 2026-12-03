@@ -64,6 +64,36 @@ describe("copy", () => {
   });
 });
 
+describe("the strings for playing with closed eyes and for the sound switch", () => {
+  const plain = ["held", "strong", "faint", "lendSub", "again"] as const;
+
+  it("exist in both languages, and the English has no Japanese character", () => {
+    for (const lang of ["ja", "en"] as const) {
+      const c = copies[lang];
+      for (const key of plain) expect(c.auto[key].trim(), `${lang} auto.${key}`).not.toBe("");
+      for (const key of ["on", "off", "none"] as const) expect(c.sound[key].trim(), `${lang} sound.${key}`).not.toBe("");
+    }
+    for (const key of plain) expect(en.auto[key], `auto.${key}`).not.toMatch(JAPANESE);
+    for (const key of ["on", "off", "none"] as const) expect(en.sound[key], `sound.${key}`).not.toMatch(JAPANESE);
+    expect(ja.auto.held).toMatch(JAPANESE);
+    expect(ja.sound.on).toMatch(JAPANESE);
+  });
+
+  it("say the limit when they say over or under the line, and tell on from off", () => {
+    for (const lang of ["ja", "en"] as const) {
+      const c = copies[lang];
+      for (const limit of [60, 70]) {
+        expect(c.auto.over(limit)).toContain(String(limit));
+        expect(c.auto.under(limit)).toContain(String(limit));
+      }
+      expect(c.auto.over(60)).not.toBe(c.auto.under(60));
+      expect(c.sound.on).not.toBe(c.sound.off);
+    }
+    expect(en.auto.over(60)).not.toMatch(JAPANESE);
+    expect(en.auto.under(60)).not.toMatch(JAPANESE);
+  });
+});
+
 describe("names", () => {
   it("every code the server can write becomes words in both languages", () => {
     for (const code of ALL_WHO) {

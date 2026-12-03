@@ -1,48 +1,59 @@
 /**
- * The ghost's face: a pale mask drawn from a pose. It is the lender's own movements, not a character.
- * With no pose it is blank: a face with nothing on it.
+ * The ghost's face: drawn in ink on the paper, from a pose. It is the lender's own movements, not a character.
+ * With no pose it is blank: an outline with nothing in it.
  * Drawn like a mirror: what the lender did with their left side shows on the left of the screen.
+ *
+ * The colours and the stroke weight come from the page's stylesheet (classes m-line, m-ink, m-paper, m-nose) and from two
+ * CSS variables on the svg: `--w` (stroke width) and `--tone` (the grey of the stroke). `ink` sets them; without it the
+ * stroke is the page's own ink at a fixed width.
  */
-const NS = "http://www.w3.org/2000/svg";
+import { toneColor, type Ink } from "./ink.ts";
 
-export function createMask(svg: SVGSVGElement): (pose: Record<string, number> | null) => void {
+export type Draw = (pose: Record<string, number> | null, ink?: Ink) => void;
+
+export function createMask(svg: SVGSVGElement): Draw {
   svg.setAttribute("viewBox", "0 0 200 240");
+  svg.setAttribute("role", "img");
   svg.innerHTML = `
-    <defs><radialGradient id="skin" cx="50%" cy="42%" r="60%">
-      <stop offset="0" stop-color="#f1e9d6"/><stop offset=".8" stop-color="#d9ccac"/><stop offset="1" stop-color="#b9ab8a"/>
-    </radialGradient></defs>
-    <ellipse data-k="head" cx="100" cy="120" rx="70" ry="92" fill="url(#skin)"/>
-    <g data-k="features">
-      <path data-k="browL" fill="none" stroke="#1b1b1b" stroke-width="4" stroke-linecap="round"/>
-      <path data-k="browR" fill="none" stroke="#1b1b1b" stroke-width="4" stroke-linecap="round"/>
-      <ellipse data-k="eyeL" fill="#0b0c10"/><ellipse data-k="eyeR" fill="#0b0c10"/>
-      <circle data-k="pupilL" r="3.2" fill="#f1e9d6"/><circle data-k="pupilR" r="3.2" fill="#f1e9d6"/>
-      <path data-k="nose" fill="none" stroke="#1b1b1b" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/>
-      <path data-k="mouth" fill="#0b0c10" stroke="#1b1b1b" stroke-width="2.5" stroke-linejoin="round"/>
+    <g data-k="all">
+      <ellipse data-k="head" class="m-line" cx="100" cy="120" rx="70" ry="92"/>
+      <g data-k="features">
+        <path data-k="browL" class="m-line"/><path data-k="browR" class="m-line"/>
+        <ellipse data-k="eyeL" class="m-ink"/><ellipse data-k="eyeR" class="m-ink"/>
+        <circle data-k="pupilL" class="m-paper" r="3.2"/><circle data-k="pupilR" class="m-paper" r="3.2"/>
+        <path data-k="nose" class="m-nose"/>
+        <path data-k="mouth" class="m-ink m-line"/>
+      </g>
     </g>`;
   const el = (k: string) => svg.querySelector(`[data-k="${k}"]`) as SVGElement;
   const set = (k: string, attrs: Record<string, string | number>) => {
     const node = el(k);
     for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
   };
-  void NS;
 
-  return (pose) => {
+  return (pose, ink) => {
+    if (ink) {
+      svg.style.setProperty("--w", String(ink.width));
+      svg.style.setProperty("--tone", toneColor(ink.tone));
+    } else {
+      svg.style.removeProperty("--w");
+      svg.style.removeProperty("--tone");
+    }
     el("features").style.display = pose ? "" : "none";
     if (!pose) {
       set("head", { rx: 70, ry: 92, cy: 120 });
-      svg.style.transform = "";
+      el("all").removeAttribute("transform");
       el("features").removeAttribute("transform");
       return;
     }
     const v = (name: string) => pose[name] ?? 0;
     const both = (name: string) => (v(name + "Left") + v(name + "Right")) / 2;
 
-    // Head: lean rotates the whole face, turning and nodding slide the features across it.
+    // Head: lean rotates the whole face (inside the drawing, so the page never gets wider), turning and nodding slide the features across it.
     const lean = (v("headLeanRight") - v("headLeanLeft")) * 22;
     const dx = (v("headTurnRight") - v("headTurnLeft")) * 20 + (v("jawRight") - v("jawLeft")) * 3;
     const dy = (v("headDown") - v("headUp")) * 16;
-    svg.style.transform = `rotate(${lean}deg)`;
+    el("all").setAttribute("transform", `rotate(${lean} 100 120)`);
     el("features").setAttribute("transform", `translate(${dx} ${dy})`);
     set("head", { rx: 70 + v("cheekPuff") * 9, ry: 92 + v("jawOpen") * 10, cy: 120 + v("jawOpen") * 8 });
 

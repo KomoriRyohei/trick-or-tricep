@@ -183,7 +183,7 @@ Kiro's file hooks fire when the agent saves a file, not when you save by hand.
 
 ```
 packages/kit/        the kit: decide (pure), stores (memory, DynamoDB, fault injection), the store contract
-apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local server, the screens, e2e
+apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local server, the screens, e2e (the e2e takes the real ghost, so it runs only against localhost unless `--allow-remote` is given)
 apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, demos
 .kiro/               specs, steering, hooks
 docs/                break-it.md (the 47 breaks), kiro/ (screenshots), tapes/ (vhs scripts that record the terminal demos)
@@ -196,7 +196,7 @@ infra/aws/           deploy script for the public demo (Amazon ECS Express Mode)
 
 ## Status
 
-Works today: the kit with its property tests, and both samples end to end, on localhost and on the public address above (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)). The ghost's end-to-end run and the baton's two-callers race pass against the public address.
+Works today: the kit with its property tests, and both samples end to end, on localhost and on the public address above (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)). The ghost's end-to-end run and the baton's two-callers race passed against the public address. Note that the ghost's run (`apps/noppera/e2e/solo.mjs`) takes the real ghost on the server it is pointed at, so it now refuses any base that is not localhost / 127.0.0.1 unless you add `--allow-remote`.
 
 Both samples also run as one container (the ghost at `/`, Deploy Baton at `/baton`), checked locally:
 

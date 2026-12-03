@@ -175,7 +175,55 @@ This document matches the implementation (`apps/noppera`, the localhost demo). W
 
 #### Acceptance Criteria
 
-1. THE Noppera SHALL use night black and paper masks for color, and use red only for the main button to press now, the threshold line, the moment of a take, and the marks of a loss or a rejection.
+1. THE Noppera SHALL follow Requirement 14 for its colors, type and layout (this replaces the earlier night-black and red look).
 2. THE Noppera SHALL keep its wording within `voice.md`, and SHALL not use words that suggest real harm, death, illness, or self-harm.
 3. THE Noppera SHALL draw the mask exactly as the recorded numbers say, and SHALL not distort it or process it to mock the face.
 4. THE Noppera SHALL not create a character or a mascot. The mask is the holder's own face movement.
+
+### Requirement 13: Playable with your eyes closed
+
+**User Story:** As a player on a phone, I want to copy and lend a face without looking at the screen, because with closed eyes I can neither see the score nor press the button.
+
+#### Acceptance Criteria
+
+1. WHILE a try is running, WHEN the live match score stays at or above the limit for one continuous second (60 for the camera, 70 for the sliders), THE Noppera SHALL send the try by itself, as one pose made from the best frames of that second, through the same path as the "Try it" button. The limits are the ones in Requirement 2 and 6; they do not change.
+2. WHEN the live score drops below the limit, THE Noppera SHALL start the second again from the next sample at or above the limit. A frame with no face counts as below the limit.
+3. THE Noppera SHALL send one attempt per try, never two. IF the button and the one-second hold fire together or one after the other, THEN only the first sends, and the other does nothing (no second request, no second use of a try).
+4. THE Noppera SHALL keep the "Try it" button, with its 3, 2, 1 countdown, as it is.
+5. WHEN a new holder has the camera open to lend a face, THE Noppera SHALL play a countdown 3, 2, 1 as three beeps and show the same numbers, then capture the face by itself over 1.5 seconds and send it as the target face. IF the captured face is below the lower limit of strength (1.5), THEN it SHALL say "That's a blank face" and count down again, without sending anything. The "Send it off" button stays and does it by hand.
+6. WHILE a try is running, THE Noppera SHALL play one continuous tone whose pitch rises with the live score: the score 0 to 100 maps monotonically to 220 Hz to 880 Hz. At or above the limit the timbre changes clearly (an added octave above the sine), so that "over the line" can be heard. The tone stops when the try ends.
+7. THE Noppera SHALL play one short, distinct sound when the ghost is taken, and a different short sound when a try falls short, is turned away, or is too late.
+8. THE Noppera SHALL make every sound with the Web Audio API, from oscillators in the page. It SHALL not use the microphone, record, or fetch any sound file, and no sound leaves the browser.
+9. WHEN the participant first taps or presses a key on the page, THE Noppera SHALL unlock the audio (iOS plays nothing before a tap). IF Web Audio is not available, THEN the game SHALL work silently, and the sound control SHALL say so.
+10. THE Noppera SHALL show a sound on/off control that is visible on every screen, is text only (no emoji), and is remembered in `localStorage`. Off means no tone, no beep, no short sound.
+11. THE Noppera SHALL also give the countdown and the state "over the line" / "under the line" as text in an `aria-live` region, so that a screen reader says them.
+12. THE Noppera SHALL not send, store, or play back anything the player makes with their voice or the room. Sound is only played.
+
+### Requirement 14: The look: washi paper and one ink
+
+**User Story:** As a visitor, I want the page to feel like a page from an old book of ghost stories, quiet and a little frightening, not like a generated app.
+
+#### Acceptance Criteria
+
+1. THE Noppera SHALL use a warm off-white ground like washi paper, with a faint paper grain made in CSS or an inline SVG noise. It SHALL not load an image file for it.
+2. THE Noppera SHALL use one ink, sumi black, and no other hue. Red MAY remain only for the marks of a refusal: "too late", "not enough / queued", and a stale or turned-away message. The threshold line, the main button, the moment of a take, and the "ok" state use ink, not color.
+3. THE Noppera SHALL use no gradient as decoration, no rounded card, no shadow, no purple or blue, no emoji, and no icon that is a picture of a ghost or a character. There is no mascot (Requirement 12.4). Thin ink rules and empty space take the place of boxes.
+4. THE Noppera SHALL set headings in a Mincho / old-style serif from system fonts only: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "Songti SC", and for Latin "Iowan Old Style", "Palatino", "Georgia", then `serif`. Body text uses the same family. It SHALL not use a web font, a CDN, or any request to a third party.
+5. THE Noppera SHALL draw the ghost's face as ink on the paper, filling the first screen as far as the viewport allows (on a 390 px wide phone and on a desktop). The text and the buttons sit below it, or beside it on a wide screen, and are small.
+6. THE Noppera SHALL draw buttons as plain ink-bordered rectangles or underlined words.
+7. THE Noppera SHALL show the live score also by the weight of the ink: the strokes of the face being made, and the score figure, grow from a thin grey line at 0 to a thick black stroke at 100, with a visible step at the limit. The number stays. The stroke width is a monotone function of the score.
+8. THE Noppera SHALL fit in English and in Japanese, at 390 px and at 1440 px wide, with no clipped button and no horizontal scroll of the page. The table of past holders MAY scroll inside its own box.
+9. THE Noppera SHALL keep the `?lang=` switch and every existing string key. A new string is added only where one is needed (the countdown, sound on/off, "held: taking it", the over/under line), in both languages, within `voice.md`.
+10. THE Noppera SHALL give the page at `/baton` (Deploy Baton's help) the same paper, ink and type, and keep its content.
+11. THE Noppera SHALL show a visible focus on every control, keep text at a contrast of at least 4.5:1 against the paper, and respect `prefers-reduced-motion` (no flash, no transition).
+12. THE Noppera SHALL keep the element ids and data attributes the end-to-end script uses, and the URL parameters `?me=`, `?nocam`, `?dg=cpu` and `?rest=zero`.
+
+### Requirement 15: The end-to-end script does not touch the real ghost
+
+**User Story:** As the owner, I do not want a test run to take the real ghost on the public site.
+
+#### Acceptance Criteria
+
+1. WHEN `apps/noppera/e2e/solo.mjs` is given a `--base` whose host is not `localhost` or `127.0.0.1`, THE script SHALL refuse before it starts a browser or sends a request, and print a message that says the script takes the real ghost.
+2. WHERE `--allow-remote` is given, THE script SHALL run against that base.
+3. THE READMEs that mention the script (`apps/noppera`, `apps/edge`, the repository root) SHALL say so.

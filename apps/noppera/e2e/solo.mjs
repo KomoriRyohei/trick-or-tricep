@@ -1,6 +1,7 @@
 // Walk through the one-person demo in headless Chrome, in English or Japanese. No dependencies: Chrome is driven over CDP with Node's WebSocket.
 //   node e2e/solo.mjs --lang=en [--base=http://127.0.0.1:5173] [--port=9333]      (the server must be running: `node server.ts`)
 // With --lang=en, every step also checks that the page shows no Japanese character at all (text and <title>).
+// It TAKES THE REAL GHOST on the server it runs against, so it refuses any --base that is not localhost / 127.0.0.1 unless --allow-remote is given.
 // Needs Google Chrome (set CHROME to its path if it is not in the macOS default place). The camera is refused, so no face picture is needed.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,11 +11,19 @@ import { copies } from "../src/copy/index.ts";
 import { handleWho, sampleWho, whoText } from "../src/copy/who.ts";
 import { decodePose } from "../src/face/pose.ts";
 import { SLIDER_KEYS, slidersFrom } from "../src/face/sliders.ts";
+import { isLocalBase } from "./guard.ts";
 
 const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const lang = arg("lang", "en");
 if (!(lang in copies)) throw new Error(`--lang must be en or ja, not ${lang}`);
 const base = arg("base", "http://127.0.0.1:5173");
+// This script TAKES the real ghost on whatever server it runs against (it copies the face, sends its own face off, runs the demo).
+// So it runs against this machine only, unless the caller says so on purpose.
+if (!isLocalBase(base) && !process.argv.includes("--allow-remote")) {
+  console.error(`Refusing to run against ${base}: this script takes the real ghost on that server (it copies the face, sends its own face off and starts the demo).`);
+  console.error("It only runs against localhost or 127.0.0.1. Add --allow-remote if you really mean to do that to the server at that address.");
+  process.exit(2);
+}
 const port = arg("port", "9333");
 const t = copies[lang];
 const who = (code) => whoText(t.names, code);
@@ -61,7 +70,13 @@ async function open(url) {
   const slide = (values) => js(`(()=>{const v=${JSON.stringify(values)};document.querySelectorAll("#sliders input").forEach((el,i)=>{el.value=String(v[i]??0);el.dispatchEvent(new Event("input"))});return document.querySelectorAll("#sliders input").length})()`);
   const list = (selector) => js(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(e=>e.textContent.trim().replace(/\\s+/g," "))`);
   const everything = async () => `${await js("document.title")}\n${await js("document.body.innerText")}`;
-  return { js, text, click, until, slide, list, everything, errors };
+  /** Resize the window like a phone (390) or a desktop (1440), and say whether the page scrolls sideways. */
+  const sideways = async (width) => {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(400);
+    return js(`({width:${width},scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,wide:[...document.querySelectorAll("button,h1,#msg,#sub,.world")].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.tagName)})`);
+  };
+  return { js, text, click, until, slide, list, everything, errors, sideways };
 }
 
 const results = [];
@@ -161,6 +176,13 @@ try {
   await step("the real ghost was not touched by the demo", async () => {
     const real = await getJson(`/api/state?me=${me}`);
     expectThat(real.reign === realBefore.reign && real.isHolder && real.turnedAway === realBefore.turnedAway && real.reigns.length === realBefore.reigns.length, `the real ghost changed: ${JSON.stringify([realBefore.reign, real.reign])}`);
+  });
+  await step("the page does not scroll sideways at 390 px and at 1440 px, and no button or line is clipped", async () => {
+    for (const width of [390, 1440]) {
+      const r = await page.sideways(width);
+      expectThat(r.scroll <= r.client, `at ${width} px the page is ${r.scroll} px wide in a ${r.client} px window`);
+      expectThat(r.wide.length === 0, `at ${width} px these are clipped: ${r.wide.join(", ")}`);
+    }
   });
   await step("no error on the page", async () => expectThat(page.errors.length === 0, JSON.stringify(page.errors)));
 } catch {

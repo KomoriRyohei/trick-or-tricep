@@ -150,6 +150,20 @@ export const en: Copy = {
     lostSub: (who: string, score: number, turnedAway: number) => `${who} copied your face (match ${score}). Turned away: ${turnedAway}. You stay in the table of past holders.`,
     lostSubPlain: "Someone copied your face.",
   },
+  auto: {
+    held: "Held. Taking it.",
+    over: (limit: number) => `Over the line (${limit}).`,
+    under: (limit: number) => `Under the line (${limit}).`,
+    strong: "Strong enough to send.",
+    faint: "Too faint to send.",
+    lendSub: "Three beeps count 3, 2, 1. Then your face is taken by itself.",
+    again: "Counting down again.",
+  },
+  sound: {
+    on: "Sound: on",
+    off: "Sound: off",
+    none: "Sound: not available",
+  },
   debug: {
     target: "target",
     you: "you",

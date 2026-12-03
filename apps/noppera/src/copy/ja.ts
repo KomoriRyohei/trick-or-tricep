@@ -138,6 +138,20 @@ export const ja = {
     lostSub: (who: string, score: number, turnedAway: number) => `${who}があなたの顔を真似しきりました（一致度${score}）。追い返した人 ${turnedAway}。歴代の持ち主の表に残ります`,
     lostSubPlain: "誰かがあなたの顔を真似しきりました",
   },
+  auto: {
+    held: "保てた。奪いにいきます",
+    over: (limit: number) => `線を越えています（${limit}）`,
+    under: (limit: number) => `線の手前です（${limit}）`,
+    strong: "送り出せる強さです",
+    faint: "まだ弱い顔です",
+    lendSub: "ピッと3回、3・2・1の合図のあと、顔は自動で取り込まれます",
+    again: "もう一度、数えます",
+  },
+  sound: {
+    on: "音：あり",
+    off: "音：なし",
+    none: "音：使えません",
+  },
   debug: {
     target: "お題",
     you: "あなた",

@@ -102,6 +102,30 @@ URL parameters for checking: `?me=` (set the participant ID; try two people on o
 
 It shows these states in turn: look -> copy (camera or sliders) -> judgment -> arrange your own face -> holder. The camera opens only on a tap, and stops when the try ends or the page is hidden. The wording lives only in `src/copy/ja.ts` and `en.ts`.
 
+### Playing with closed eyes (`src/client/hold.ts`, `sound.ts`, `ink.ts`; Requirement 13)
+
+Three pure functions carry the decisions, and the screen only calls them. None reads a clock: the time is an argument.
+
+- `holdStep(state, at, score, limit)` returns `{ state, fire }`. The state is `{ since, fired }`. A score below the limit (or NaN) clears `since`. A score at or above it sets `since` to `at` if it was empty. When `at - since >= 1000`, it fires once and the state becomes `fired`, which never fires again. `main.ts` feeds it one sample per camera frame (about 25 a second), and for the sliders one per 100 ms from a timer, because a slider changes only when it is moved. A frame with no face is fed as score 0.
+- One gate per try, `claim()`: the first of the hold and the button to call it gets `true`, and the other gets `false`. The button claims after its countdown. So there is one request per try, whatever the order. `stopInput()` also stops a countdown that is still running, so the button's countdown cannot write over the result.
+- The pose sent by the hold is the median of the five best-scoring frames inside the run that fired. The server scores it as it scores any try (Requirement 2.4); the client's score only decides when to send.
+- Lending by the camera: after the camera is ready, `autoLend` plays the beeps 3, 2, 1 (900 ms apart, shown in `#msg`), collects the poses for 1500 ms, and takes their median. If `strength` is below the minimum it says "That's a blank face" and starts again. Any press of a button, or leaving the page, cancels it (a token that `stopInput` and the buttons bump).
+- `toneFor(score, limit)` returns `{ freq, timbre }`. `freq = 220 · 2^(2·clamp(score, 0, 100)/100)` (an exponential, so equal steps sound equal: 220 Hz at 0, 880 Hz at 100). `timbre` is `"bright"` when `score >= limit`, else `"soft"`. `createSound()` wraps Web Audio: one sine oscillator for the tone, and a second oscillator one octave up whose gain is raised when the timbre is bright; short envelope beeps for the countdown, "taken" (three rising notes) and "not enough" (two falling notes). It creates the `AudioContext` on the first tap and resumes it there. With no `AudioContext`, or with the sound switched off, every call does nothing. The switch is kept in `localStorage` under `noppera.sound`.
+- `inkFor(score, limit)` returns `{ width, tone }`: width from 1 to 5.5 over the score, plus a step of 1.5 at the limit (7 at 100); tone from a light grey (170) to near black (24). The mask uses it for its strokes (CSS variables `--w` and `--tone` on the SVG), and the score figure for its text stroke.
+
+### The look (`index.html`, `src/client/mask.ts`; Requirement 14)
+
+- One stylesheet in `index.html`. Variables: `--paper: #f3eee2`, `--ink: #1b1915`, `--mute: #57514a` (6.9:1 on the paper), `--red: #9c1f1d` (6:1; only for refusals). The grain is a data-URI SVG `feTurbulence` as `background-image` at about 6% opacity. No other file is loaded for the look.
+- Fonts: the Mincho stack first for `lang=ja`, and the old-style Latin faces first for `lang=en` (Japanese characters still fall to the Mincho faces), all system fonts.
+- Layout: a header (title, one line about the world, the sound switch), then the stage with the mask(s), then the message, the gauge and the buttons. At 900 px and more the stage is the left column and the text the right. Below that they stack, and the mask is limited to about 56% of the viewport height so that the message and the first button are on the first screen of a phone.
+- The mask is drawn in ink: an outline for the head, strokes for brows, nose and mouth, filled eyes. The head's lean is a rotation inside the SVG (not of the element), so the page never gets wider.
+- Buttons: the main one is a 2 px ink rectangle in bold; the others are underlined words with a 44 px tall touch area.
+- `/baton` (`apps/edge/src/router.ts` `batonHelp`) gets the same variables and fonts, inline, with its content unchanged.
+
+### The check script (`apps/noppera/e2e/guard.ts`; Requirement 15)
+
+`isLocalBase(base)` parses the URL and is true only for the host `localhost` or `127.0.0.1`. `solo.mjs` calls it before starting a browser, and exits with a message unless `--allow-remote` is given.
+
 ## Data Models
 
 ```ts
@@ -211,9 +235,33 @@ For a challenger who fell short all 3 times, and for a challenger who took the g
 
 ### Property 12: Wording
 
-The Japanese and English strings have the same keys, and the English has no Japanese characters. Every nickname code turns into text in both languages.
+The Japanese and English strings have the same keys, and the English has no Japanese characters. Every nickname code turns into text in both languages. The new strings (`auto`, `sound`) exist in both languages, and the over/under line texts name the limit.
 
-**Validates: Requirements 10.1, 10.2, 10.3**
+**Validates: Requirements 10.1, 10.2, 10.3, 13.11, 14.9**
+
+### Property 15: Held for one second (`test/hold.pbt.test.ts`)
+
+*For any* sequence of timestamped scores (time never going back) and any limit, folding `holdStep` over it fires at most once. It fires exactly when some run of consecutive samples, all at or above the limit, spans 1000 ms or more, and it fires at the first sample where that is true. A sequence with no such run never fires. A dip below the limit restarts the second: two runs of under 1000 ms each, split by a dip, never fire. Once fired, no later sample fires again.
+
+**Validates: Requirements 13.1, 13.2, 13.3**
+
+### Property 16: Score as sound (`test/sound.pbt.test.ts`)
+
+*For any* score (also outside 0 to 100, and NaN) and any limit, `toneFor` returns a frequency inside 220 Hz to 880 Hz. The frequency never falls as the score rises. The timbre is "bright" exactly when the score is at or above the limit, and "soft" otherwise, so the timbre changes exactly at the limit.
+
+**Validates: Requirements 13.6**
+
+### Property 17: Weight of the ink (`test/ink.pbt.test.ts`)
+
+*For any* two scores and any limit, the stroke width never falls as the score rises, and the grey tone never gets lighter. At the limit the width steps up by at least a visible amount over the score just below it. The width at 100 is greater than at 0, and values outside 0 to 100 or NaN are clamped.
+
+**Validates: Requirements 14.7**
+
+### Property 18: The check script refuses a remote base (`test/e2e-guard.pbt.test.ts`)
+
+*For any* base URL whose host is not exactly `localhost` or `127.0.0.1` (a look-alike such as `localhost.example.com`, a user-info trick such as `http://localhost@example.com`, or a query that only mentions localhost), `isLocalBase` is false. For any port and path on those two hosts it is true. A string that is not a URL is false.
+
+**Validates: Requirements 15.1**
 
 ## Error Handling
 
@@ -235,4 +283,5 @@ The Japanese and English strings have the same keys, and the English has no Japa
 - **Break it and check**: the rule and the sliders were broken 10 ways, and we checked that the tests detect all of them (removing the limit of 3 tries, adding points on every failure, keeping the previous face, ignoring the deadline, and so on)
 - **End-to-end check**: `apps/noppera/e2e/solo.mjs`. In headless Chrome, with the camera denied, it runs through the switch to the sliders -> take -> a weak face is turned away -> send it off -> fast-forward -> turn someone away -> be taken from -> take it back, in Japanese and in English. In English, it checks that no screen contains Japanese characters
 - **Acceptance criteria not turned into properties**: the display and the operations on the screen (Requirements 1, 2.1 to 2.3, 4.2, 5.1, 5.2, 6.1, 6.2, 7, 12) are checked by the end-to-end check (e2e) and by eye. The camera path (2.1, 2.8, 11.3, 11.6) is checked only by hand with a fake camera
+- **Eyes closed and the look** (Requirements 13, 14): the decisions are Properties 15 to 17. The sound itself, the beeps, the layout at 390 px and 1440 px, the contrast and the real phone are checked by the owner in a browser (the list is in tasks.md, task 16). `e2e/solo.mjs` also checks that the page does not scroll sideways at 390 px and 1440 px
 - **Not verified**: real faces (the threshold values, left and right of the mask, the sign of the head turn). Safari on iPhone. The fake camera is only a still face photo
