@@ -1,0 +1,541 @@
+<title>呪いのババ抜き</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE a quiet night card table; a stranger left their hand and their face for you
+   IDEA old maid with strangers, where the holder's face is recorded as a pale mask while a finger rests on each card, and you read it later
+   COLOUR near-black night, paper cards and paper mask, one red ink for the curse
+   TYPE Dela Gothic One for moments, Zen Kaku Gothic New for text
+   LAYOUT phone: face, fan, controls, your hand, notices; wide: face beside the fan */
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#12161f;--line:#232a38;--ink:#ece6d8;--mute:#8f97a8;--red:#e0263a;--paper:#eadfc4;--paper2:#d6c7a3;--back:#1a1f2b}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.app{max-width:1080px;margin:0 auto;padding:14px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+header h1{font:400 clamp(26px,5vw,36px)/1.05 "Dela Gothic One",sans-serif;margin:0}
+.world{margin:4px 0 0;color:var(--mute);font-size:14px}
+.world b{color:var(--ink);font-variant-numeric:tabular-nums}
+.world .hot{color:var(--red);font-weight:700}
+.table{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 14px 16px;position:relative;overflow:hidden}
+.table.cursed{border-color:#5a1620;box-shadow:inset 0 0 60px rgba(224,38,58,.12)}
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:30px}
+.who .name{font-weight:700}
+.who .odds{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+.board{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:end}
+.facebox{display:grid;justify-items:center;gap:2px}
+.face{width:150px;height:180px;display:block;overflow:visible}
+.face .mask{animation:ghost 3.2s ease-in-out infinite}
+@keyframes ghost{0%,100%{opacity:.92}50%{opacity:.78}}
+.facecap{font-size:13px;color:var(--mute);text-align:center;min-height:1.4em}
+.facecap b{color:var(--ink)}
+.fan{position:relative;height:200px;margin:0 0 2px;touch-action:manipulation}
+.card{position:absolute;left:50%;bottom:8px;width:76px;height:110px;margin-left:-38px;border:0;padding:0;background:none;cursor:pointer;transform-origin:50% 150%;transform:translateX(var(--x,0px)) translateY(var(--y,0px)) rotate(var(--r,0deg));transition:transform .28s cubic-bezier(.2,.9,.3,1.2),opacity .3s;perspective:600px;color:inherit;font:inherit}
+.card:disabled{cursor:default}
+.card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s ease}
+.card .f,.card .b{position:absolute;inset:0;border-radius:8px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.card .b{background:var(--back);border:1px solid #39425a;display:grid;place-items:center;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.03) 0 6px,transparent 6px 12px)}
+.card .b i{width:34px;height:34px;border-radius:50%;border:2px solid var(--red);color:var(--red);display:grid;place-items:center;font:400 16px "Dela Gothic One",sans-serif;font-style:normal;opacity:.8}
+.card .f{background:linear-gradient(170deg,var(--paper),var(--paper2));color:#1b1b1b;transform:rotateY(180deg);display:grid;place-items:center;font:400 30px/1 "Dela Gothic One",sans-serif}
+.card .f small{position:absolute;left:7px;top:6px;font-size:14px}
+.card .f.red{color:#b3122a}
+.card .f.baba{background:#07080b;color:var(--red);border:1px solid var(--red);font-size:44px}
+.card .f.baba small{color:var(--red);font:700 11px "Zen Kaku Gothic New",sans-serif;left:0;right:0;top:auto;bottom:8px;text-align:center}
+.card.up .in{transform:rotateY(180deg)}
+.card.lift{--y:-18px}
+.card.sel{--y:-34px;z-index:5}
+.card.sel .in{animation:tremble .18s infinite}
+.card.up.sel .in{animation:none}
+.card.finger::before{content:"";position:absolute;left:50%;top:-22px;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:2px solid var(--paper);box-shadow:0 0 12px var(--paper);z-index:3}
+.card.pull{z-index:6}
+.card.pull .in{animation:none}
+.card.dim{opacity:.4}
+@keyframes tremble{0%,100%{transform:translate(0,0)}25%{transform:translate(-1px,1px)}75%{transform:translate(1px,-1px)}}
+.msg{font:400 clamp(20px,4.6vw,26px)/1.25 "Dela Gothic One",sans-serif;margin:4px 0 2px;min-height:1.3em}
+.msg.red{color:var(--red)}
+.sub{color:var(--mute);font-size:14px;margin:0 0 10px;min-height:1.4em}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button.btn{font:inherit;font-size:15px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
+button.btn:hover{border-color:var(--mute)}
+button.btn.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+button.btn.main:hover{filter:brightness(1.1)}
+button.btn:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chips button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:99px;padding:5px 11px;min-height:34px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--paper);color:#1b1b1b;border-color:var(--paper);font-weight:700}
+.chips button:disabled{opacity:.4}
+.label{font-size:13px;color:var(--mute);margin:8px 0 2px}
+.mine{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.mine h2,.log h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+.mine h2 span{color:var(--mute);font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:6px;min-height:66px}
+.mini{width:46px;height:64px;border-radius:6px;background:linear-gradient(170deg,var(--paper),var(--paper2));color:#1b1b1b;display:grid;place-items:center;font:400 18px/1 "Dela Gothic One",sans-serif;position:relative}
+.mini small{position:absolute;left:4px;top:3px;font-size:11px}
+.mini.red{color:#b3122a}
+.mini.baba{background:#07080b;color:var(--red);border:1px solid var(--red);font-size:24px}
+.mini.new{animation:pop .4s}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.1)}100%{transform:none}}
+.log{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.log ol{list-style:none;margin:0;padding:0}
+.log li{font-size:14px;border-top:1px solid var(--line);padding:6px 0}
+.log li:first-child{border-top:0}
+.log li.hot{color:var(--red)}
+.log li time{color:var(--mute);font-size:12px;margin-right:6px}
+.log .empty{color:var(--mute);font-size:14px;margin:0}
+.note{color:var(--mute);font-size:13px;margin:10px 0 0}
+#toasts{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top,0px));transform:translateX(-50%);width:min(420px,calc(100vw - 24px));display:grid;gap:8px;z-index:50;pointer-events:none}
+.toast{background:rgba(30,34,46,.96);border:1px solid #3a4258;border-radius:14px;padding:9px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:drop .35s ease;font-size:14px}
+.toast b{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.toast.hot{border-color:var(--red)}
+.toast.out{opacity:0;transform:translateY(-10px);transition:.3s}
+@keyframes drop{from{transform:translateY(-20px);opacity:0}}
+#flash{position:fixed;inset:0;background:var(--red);opacity:0;pointer-events:none;z-index:40}
+#flash.on{animation:flash .9s ease}
+@keyframes flash{0%{opacity:.55}100%{opacity:0}}
+.pairshow{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);display:flex;gap:6px;z-index:8;pointer-events:none}
+.pairshow .mini{width:62px;height:88px;font-size:24px;animation:pop .35s}
+.agari{text-align:center;padding:24px 0 10px}
+.agari .big{font:400 clamp(40px,10vw,64px)/1 "Dela Gothic One",sans-serif;margin:0}
+.agari p{color:var(--mute);margin:8px 0 16px}
+.reveal{background:#0e121a;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;margin:0 0 10px}
+.reveal b{color:var(--paper)}
+#cam{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0}
+@media(min-width:900px){.app{grid-template-columns:minmax(0,7fr) minmax(0,4fr);align-items:start}header{grid-column:1/-1}.left{display:grid;gap:14px}.log{position:sticky;top:14px}.board{grid-template-columns:170px minmax(0,1fr)}.fan{height:220px}.card{width:84px;height:122px;margin-left:-42px}.face{width:160px;height:192px}}
+@media(max-width:899px){.left{display:grid;gap:14px}.face{width:120px;height:144px}}
+@media(prefers-reduced-motion:reduce){.card,.card .in,.mini,.toast,.pairshow .mini,.face .mask{transition:none;animation:none!important}#flash.on{animation:none}}
+</style>
+
+<div class="app">
+  <header>
+    <h1>呪いのババ抜き</h1>
+    <p class="world" id="world"></p>
+  </header>
+  <div class="left">
+    <section class="table" id="table">
+      <div class="who" id="who"></div>
+      <div class="board">
+        <div class="facebox">
+          <svg class="face" id="face" viewBox="0 0 200 240" aria-label="持ち主の顔"></svg>
+          <div class="facecap" id="facecap"></div>
+        </div>
+        <div class="fan" id="fan" aria-label="手札"></div>
+      </div>
+      <p class="msg" id="msg"></p>
+      <p class="sub" id="sub"></p>
+      <div id="extra"></div>
+      <div class="controls" id="controls"></div>
+    </section>
+    <section class="mine" id="mineBox">
+      <h2>あなたの手札 <span id="mycount"></span></h2>
+      <div class="row" id="mine"></div>
+    </section>
+  </div>
+  <section class="log">
+    <h2>通知</h2>
+    <ol id="log"></ol>
+    <p class="empty" id="logEmpty">誰かがあなたの手札から引くと、ここに届きます。</p>
+    <p class="note">顔は映像ではなく、まばたき・視線・口元などの数字だけを記録して、仮面として再生します。カメラの映像は表示も保存もしません。ほかのプレイヤーとその顔はサンプルで、時間は早送りです。この呪いには何の力もありません。</p>
+  </section>
+</div>
+<video id="cam" playsinline muted></video>
+<div id="toasts" aria-live="polite"></div>
+<div id="flash"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const MODEL_URLS=["https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"];
+const MP="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const RANKS=["A","2","3","4","5","6","7","8","9","10","J","Q","K"],SUITS=["♠","♥","♦","♣"];
+const CITIES=[["東京",139.7,35.7],["大阪",135.5,34.7],["札幌",141.35,43.06],["那覇",127.7,26.2],["福岡",130.4,33.6],["ソウル",127,37.5],["台北",121.5,25],["上海",121.5,31.2],["マニラ",121,14.6],["シンガポール",103.8,1.3],["バンコク",100.5,13.7],["ムンバイ",72.9,19],["ドバイ",55.3,25.2],["イスタンブール",29,41],["カイロ",31.2,30],["ナイロビ",36.8,-1.3],["リスボン",-9.1,38.7],["ロンドン",-0.1,51.5],["パリ",2.35,48.85],["ベルリン",13.4,52.5],["ストックホルム",18,59.3],["レイキャビク",-21.9,64.1],["ニューヨーク",-74,40.7],["トロント",-79.4,43.7],["メキシコシティ",-99.1,19.4],["サンフランシスコ",-122.4,37.8],["ホノルル",-157.9,21.3],["サンパウロ",-46.6,-23.5],["シドニー",151.2,-33.9],["オークランド",174.8,-36.8]];
+const HANDLES=["傘を忘れた人","徹夜明けの人","猫舌の人","二度寝した人","財布を探している人","ネクタイが曲がった人","終電を逃した人","寝癖の人","鍵を閉めたか不安な人","しゃっくりが止まらない人","靴下が左右違う人","洗濯物を取り込み忘れた人","夜ふかしの人","眼鏡を頭にのせた人"];
+const STYLES={honest:"正直者",bluff:"嘘つき",stone:"能面"};
+const PRESETS=[["neutral","無表情"],["smirk","ニヤッ"],["away","目をそらす"],["brow","眉が上がる"]];
+const ME=0,FPS=15,CLIP=30;
+let uid=0;
+const card=(r,s)=>({id:++uid,r,s});
+const baba=()=>({id:++uid,baba:true});
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const label=c=>c.baba?"ババ":c.s+RANKS[c.r];
+const isRed=c=>!c.baba&&(c.s==="♥"||c.s==="♦");
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function hav(a,b){const R=6371,t=Math.PI/180,dl=(b[2]-a[2])*t,dg=(b[1]-a[1])*t,x=Math.sin(dl/2)**2+Math.cos(a[2]*t)*Math.cos(b[2]*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const pname=p=>CITIES[p.city][0]+"の"+p.handle;
+
+/* ---------- faces: a clip is 30 frames of a few numbers, never video ---------- */
+const F0={yaw:0,pitch:0,blink:0,gx:0,gy:0,brow:0,smile:0,press:0,jaw:0};
+function clip(kind,seed){
+  const fr=[],blinks=[];let t=Math.random()*.6;
+  const rate=kind==="stoneBaba"?.35:.9;
+  while(t<2){blinks.push(t);t+=rate+Math.random()*1.4}
+  const sway=Math.random()*6;
+  const at=.35+Math.random()*.4;
+  for(let i=0;i<CLIP;i++){
+    const s=i/FPS,f={...F0};
+    f.yaw=Math.sin(s*1.3+sway)*.05;f.pitch=Math.sin(s*.9+sway)*.03;
+    f.gx=Math.sin(s*2.1+sway)*.08;
+    for(const b of blinks){const d=Math.abs(s-b);if(d<.09)f.blink=Math.max(f.blink,1-d/.09)}
+    const k=s-at;
+    if(kind==="smirk"){f.smile=clamp(k>0?.55*Math.exp(-((k-.25)**2)/.05):0,0,1);f.press=k>.35?clamp((k-.35)*1.5,0,.6):0}
+    if(kind==="away"){const e=k>0&&k<.9?Math.sin(Math.min(1,k/.3)*Math.PI/2):0;f.gx+=.85*e;f.yaw+=.18*e}
+    if(kind==="brow"){f.brow=k>0?clamp(Math.sin(Math.min(k*3,Math.PI))*.8,0,1):0;f.jaw=f.brow*.15}
+    if(kind==="stoneBaba"){f.press=.25}
+    fr.push(f);
+  }
+  return fr;
+}
+function tension(fr,b){
+  b=b||F0;let sm=0,pr=0,gz=0,br=0,bl=0,prev=0;
+  for(const f of fr){sm=Math.max(sm,f.smile-b.smile);pr=Math.max(pr,f.press-b.press);gz=Math.max(gz,Math.abs(f.gx-b.gx));br=Math.max(br,f.brow-b.brow);if(f.blink>.6&&prev<=.6)bl++;prev=f.blink}
+  return sm+pr*.8+Math.max(0,gz-.1)*.9+br*.7+Math.max(0,bl-2)*.15;
+}
+/* the mask */
+const NS="http://www.w3.org/2000/svg";
+function initFace(){
+  $("face").innerHTML=`<defs><radialGradient id="gf" cx="50%" cy="42%" r="60%"><stop offset="0" stop-color="#eadfc4" stop-opacity=".95"/><stop offset=".75" stop-color="#d6c7a3" stop-opacity=".75"/><stop offset="1" stop-color="#d6c7a3" stop-opacity="0"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="3"/></filter></defs>
+  <g class="mask" id="mask"><ellipse cx="100" cy="120" rx="74" ry="96" fill="#eadfc4" opacity=".18" filter="url(#glow)"/><ellipse id="head" cx="100" cy="120" rx="68" ry="90" fill="url(#gf)"/>
+  <g id="feat"><path id="bl" fill="none" stroke="#1b1b1b" stroke-width="3" stroke-linecap="round"/><path id="br" fill="none" stroke="#1b1b1b" stroke-width="3" stroke-linecap="round"/>
+  <ellipse id="el" fill="#07080b"/><ellipse id="er" fill="#07080b"/><circle id="pl" r="3.4" fill="#eadfc4"/><circle id="pr" r="3.4" fill="#eadfc4"/>
+  <path d="M100 120 L96 146 L104 146" fill="none" stroke="#1b1b1b" stroke-opacity=".35" stroke-width="2"/>
+  <path id="mouth" fill="#07080b" stroke="#1b1b1b" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+}
+function drawFace(f){
+  const g=$("feat");if(!g)return;
+  g.setAttribute("transform",`translate(${f.yaw*60} ${f.pitch*40})`);
+  [["l",72,1],["r",128,-1]].forEach(([s,ex,side])=>{
+    const ey=108,h=Math.max(.6,8*(1-f.blink));
+    const e=$("e"+s);e.setAttribute("cx",ex);e.setAttribute("cy",ey);e.setAttribute("rx",15);e.setAttribute("ry",h);
+    const p=$("p"+s);p.setAttribute("cx",ex+clamp(f.gx,-1,1)*8);p.setAttribute("cy",ey-f.gy*3);p.setAttribute("opacity",f.blink>.6?0:1);
+    const inner=ex+side*16,outer=ex-side*16,yi=88-f.brow*12,yo=90-f.brow*4;
+    $("b"+s).setAttribute("d",`M${outer} ${yo} Q${ex} ${yo-4-f.brow*3} ${inner} ${yi}`);
+  });
+  const w=30+f.smile*12-f.press*8,cy=172-f.smile*8,L=100-w/2,R=100+w/2;
+  const up=172+f.smile*3-f.press*2,lo=up+1.5+f.jaw*26+f.smile*5-f.press*1.2;
+  $("mouth").setAttribute("d",`M${L} ${cy} Q100 ${up} ${R} ${cy} Q100 ${lo} ${L} ${cy} Z`);
+}
+let play={frames:null,t0:0,live:null};
+function showClip(fr){play.frames=fr;play.t0=performance.now()}
+function loop(now){
+  let f=F0;
+  if(play.live)f=play.live;
+  else if(play.frames){const k=((now-play.t0)/1000*FPS)%CLIP,i=Math.floor(k),a=play.frames[i],b=play.frames[(i+1)%CLIP],u=k-i;f={};for(const key in F0)f[key]=a[key]+(b[key]-a[key])*u}
+  drawFace(f);requestAnimationFrame(loop);
+}
+
+/* ---------- camera (optional) ---------- */
+let lm=null,stream=null,camState="idle",camErr="";
+async function startCam(){
+  if(lm&&stream)return true;
+  camState="loading";
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640,height:480},audio:false});
+    const v=$("cam");v.srcObject=stream;await v.play();
+    const {FaceLandmarker,FilesetResolver}=await import(MP+"/vision_bundle.mjs");
+    const fs=await FilesetResolver.forVisionTasks(MP+"/wasm");
+    let err;
+    outer:for(const u of MODEL_URLS)for(const dg of ["GPU","CPU"]){try{lm=await FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:u,delegate:dg},outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true,runningMode:"VIDEO",numFaces:1});break outer}catch(e){err=e}}
+    if(!lm)throw err||new Error("model");
+    camState="on";return true;
+  }catch(e){stopCam();camState="off";camErr=(e&&e.name==="NotAllowedError")?"カメラが許可されませんでした":"カメラか顔の読み取りが使えませんでした";console.warn(e);return false}
+}
+function stopCam(){try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null}
+function readFace(){
+  const v=$("cam");if(!lm||!v.videoWidth)return null;
+  const r=lm.detectForVideo(v,performance.now());
+  const bs=r.faceBlendshapes&&r.faceBlendshapes[0];if(!bs)return null;
+  const g={};bs.categories.forEach(c=>g[c.categoryName]=c.score);
+  const m=r.facialTransformationMatrixes&&r.facialTransformationMatrixes[0]&&r.facialTransformationMatrixes[0].data;
+  return{
+    yaw:m?clamp(-m[8],-.6,.6):0,pitch:m?clamp(m[9],-.5,.5):0,
+    blink:((g.eyeBlinkLeft||0)+(g.eyeBlinkRight||0))/2,
+    gx:clamp(((g.eyeLookOutLeft||0)-(g.eyeLookInLeft||0)+(g.eyeLookInRight||0)-(g.eyeLookOutRight||0))/2*1.6,-1,1),
+    gy:clamp(((g.eyeLookUpLeft||0)+(g.eyeLookUpRight||0)-(g.eyeLookDownLeft||0)-(g.eyeLookDownRight||0))/2,-1,1),
+    brow:g.browInnerUp||0,smile:((g.mouthSmileLeft||0)+(g.mouthSmileRight||0))/2,
+    press:((g.mouthPressLeft||0)+(g.mouthPressRight||0))/2,jaw:g.jawOpen||0
+  };
+}
+
+/* ---------- game state ---------- */
+const st={phase:"draw",me:{hand:[],cursed:false},hold:null,sel:null,lift:null,turns:0,cursedN:0,passN:0,hops:ri(140,260),km:ri(180000,320000),babaCity:1,busy:false,log:[],recorded:false,rec:null};
+const person=()=>{let c;do{c=ri(1,CITIES.length-1)}while(c===st.babaCity);return{city:c,handle:rnd(HANDLES)}};
+
+function newHolder(p){
+  const mine=st.me.hand.filter(c=>!c.baba).map(c=>c.r);
+  const used=new Set(),cards=[];
+  const k=ri(3,5);
+  for(let i=0;i<k;i++){
+    let pool=Math.random()<.55?mine.filter(r=>!used.has(r)):[...Array(13).keys()].filter(r=>!used.has(r)&&!mine.includes(r));
+    if(!pool.length)pool=[...Array(13).keys()].filter(r=>!used.has(r));
+    const r=rnd(pool);used.add(r);cards.push(card(r,rnd(SUITS)));
+  }
+  cards.push(baba());shuffle(cards);
+  const roll=Math.random(),style=roll<.55?"honest":roll<.82?"bluff":"stone";
+  const tell=rnd(["smirk","away","brow"]),decoy=rnd(cards.filter(c=>!c.baba));
+  cards.forEach(c=>{
+    if(style==="honest")c.clip=clip(c.baba?tell:(Math.random()<.2?rnd(["away","brow"]):"neutral"));
+    else if(style==="bluff")c.clip=clip(c===decoy?tell:c.baba?"neutral":"neutral");
+    else c.clip=clip(c.baba?"stoneBaba":"neutral");
+  });
+  let lift=null;
+  if(Math.random()<.45){const bi=cards.findIndex(c=>c.baba);lift=Math.random()<.4?bi:rnd([...cards.keys()].filter(i=>i!==bi))}
+  return{...p,hand:cards,lift,style,tell};
+}
+function moveBaba(toCity){st.km+=Math.round(hav(CITIES[st.babaCity],CITIES[toCity]));st.babaCity=toCity;st.hops++}
+
+function newGame(){
+  const rs=shuffle([...Array(13).keys()]).slice(0,5);
+  st.me.hand=rs.map(r=>card(r,rnd(SUITS)));st.me.cursed=false;
+  st.turns=0;st.cursedN=0;st.passN=0;st.sel=null;st.lift=null;st.reveal=null;
+  const p=person();st.babaCity=p.city;st.hold=newHolder(p);
+  st.phase="draw";
+  say("顔を読んで、どれを引く？","札に指を乗せると、その札を指されたときの持ち主の顔が出ます");
+  showClip(null);render();
+}
+
+/* ---------- render ---------- */
+function fanPos(n,i){const mid=(n-1)/2,step=Math.min(48,300/Math.max(n,1)),rot=Math.min(9,48/Math.max(n,1));return{x:(i-mid)*step,y:Math.abs(i-mid)*5,r:(i-mid)*rot}}
+function cardHTML(c,i,n,cls){
+  const p=fanPos(n,i),own=/\b(lift|sel)\b/.test(cls);
+  const face=c.baba?`<div class="f baba">呪<small>世界に1枚</small></div>`:`<div class="f ${isRed(c)?"red":""}"><small>${c.s}</small>${RANKS[c.r]}</div>`;
+  return `<button class="card ${cls}" data-i="${i}" style="--x:${p.x}px;--r:${p.r}deg;${own?"":`--y:${p.y}px;`}" aria-label="${/\bup\b/.test(cls)?label(c):"左から"+(i+1)+"枚目"}"><div class="in"><div class="b"><i>封</i></div>${face}</div></button>`;
+}
+function el(tag,t,c){const e=document.createElement(tag);if(c)e.className=c;if(t!=null)e.textContent=t;return e}
+function render(){
+  const w=$("world");w.innerHTML="";
+  w.append("世界に1枚のババ ・ ",el("b",st.hops+"人目"),"の持ち主は ",st.me.cursed?el("span","あなた","hot"):CITIES[st.babaCity][0]," ・ 旅した距離 ",el("b",st.km.toLocaleString()+"km"));
+  $("table").classList.toggle("cursed",st.me.cursed);
+  const who=$("who"),fan=$("fan"),cap=$("facecap");who.innerHTML="";cap.innerHTML="";
+  const facebox=document.querySelector(".facebox");facebox.style.display=st.phase==="agari"?"none":"";
+  if(st.phase==="draw"||st.phase==="after"){
+    const h=st.hold,n=h.hand.length;
+    who.append(el("span",pname(h)+"の手札","name"),el("span",n+"枚・ババに当たる確率 1/"+n,"odds"));
+    fan.innerHTML=h.hand.map((c,i)=>cardHTML(c,i,n,[i===h.lift?"lift":"",i===st.sel?"sel":"",st.sel!==null&&i!==st.sel?"dim":""].join(" "))).join("");
+    if(st.phase==="after")fan.querySelectorAll(".card").forEach(e=>e.disabled=true);
+    cap.append(st.sel===null?"持ち主の顔":document.createTextNode(`${posName(st.sel,n)}を指されたときの顔`));
+  }else if(["arrange","record","waiting"].includes(st.phase)){
+    const n=st.me.hand.length;
+    who.append(el("span",st.phase==="waiting"?"知らない誰かが、あなたの顔を読んで引きに来ます":"あなたの手札（相手には裏向き）","name"),el("span",n+"枚・ババが引かれる確率 1/"+n,"odds"));
+    fan.innerHTML=st.me.hand.map((c,i)=>cardHTML(c,i,n,["up",i===st.lift?"lift":"",i===st.sel?"sel":"",st.rec===i?"finger":""].join(" "))).join("");
+    if(st.phase!=="arrange")fan.querySelectorAll(".card").forEach(e=>e.disabled=true);
+    cap.append(st.phase==="record"?(play.live?"いまのあなたの顔（仮面で表示）":"カメラを準備中"):st.sel!==null?`${posName(st.sel,n)}を指されたときのあなたの顔`:"あなたの顔");
+  }else fan.innerHTML="";
+  fan.style.display=st.phase==="agari"?"none":"";
+  renderControls();renderMine();
+}
+function renderMine(){
+  $("mineBox").hidden=["arrange","record","waiting","agari"].includes(st.phase);
+  const m=$("mine");m.innerHTML="";
+  st.me.hand.forEach(c=>{const d=el("div",null,"mini"+(c.baba?" baba":isRed(c)?" red":"")+(c.fresh?" new":""));d.innerHTML=c.baba?"呪":`<small>${c.s}</small>${RANKS[c.r]}`;delete c.fresh;m.append(d)});
+  $("mycount").textContent=st.me.hand.length+"枚・0枚になったら上がり";
+}
+function renderControls(){
+  const ctl=$("controls"),ex=$("extra");ctl.innerHTML="";ex.innerHTML="";
+  const btn=(t,f,main,dis)=>{const e=el("button",t,"btn"+(main?" main":""));e.onclick=f;e.disabled=!!dis||st.busy;ctl.append(e);return e};
+  if(st.reveal){const r=el("p",null,"reveal");r.innerHTML=st.reveal;ex.append(r)}
+  if(st.phase==="draw"){
+    btn(st.sel===null?"札に指を乗せる":"この札を引く",()=>draw(st.sel),true,st.sel===null);
+  }else if(st.phase==="after"){
+    btn("次の手札へ",nextHand,true);
+  }else if(st.phase==="arrange"){
+    const n=st.me.hand.length,s=st.sel;
+    ex.append(el("p","札をタップして選ぶと、動かしたり浮かせたりできます。次に、札ごとの顔を仕込みます","label"));
+    btn("← 左へ",()=>move(-1),false,s===null||s===0);
+    btn("右へ →",()=>move(1),false,s===null||s===n-1);
+    btn(st.lift!==null&&st.lift===s?"浮かせるのをやめる":"浮かせる",toggleLift,false,s===null);
+    btn("混ぜる",mix);
+    if(camState==="off"){
+      ex.append(el("p",s===null?"カメラが使えないので、札を選んで顔を決めます":`${posName(s,n)}を指されたときの顔`,"label"));
+      const ch=el("div",null,"chips");
+      PRESETS.forEach(([k,t])=>{const e=el("button",t);e.disabled=s===null;e.setAttribute("aria-pressed",String(s!==null&&st.me.hand[s].preset===k));e.onclick=()=>{const c=st.me.hand[s];c.preset=k;c.clip=clip(k);showClip(c.clip);render()};ch.append(e)});
+      ex.append(ch);
+      btn("罠を仕掛ける",trap,true);
+    }else{
+      btn(st.recorded?"顔を録り直す":"顔を仕込む（カメラ）",record,!st.recorded);
+      if(st.recorded)btn("罠を仕掛ける",trap,true);
+      else btn("カメラを使わない",()=>{camState="off";render()});
+    }
+  }else if(st.phase==="agari"){
+    const a=el("div",null,"agari");
+    a.append(el("p","上がり","big"),el("p",`${st.turns}手で上がり。呪われた回数 ${st.cursedN}回、押し付けた回数 ${st.passN}回。ババはいまも${CITIES[st.babaCity][0]}の誰かの手の中です。`));
+    ex.append(a);
+    btn("もう一局",newGame,true);
+  }
+}
+function say(m,s,red){$("msg").textContent=m;$("msg").classList.toggle("red",!!red);$("sub").textContent=s||""}
+
+/* ---------- notifications ---------- */
+function notify(text,hot){
+  const t=el("div",null,"toast"+(hot?" hot":""));
+  t.append(el("b","呪いのババ抜き ・ いま"),text);
+  $("toasts").prepend(t);
+  setTimeout(()=>{t.classList.add("out");setTimeout(()=>t.remove(),320)},3800);
+  st.log.unshift({text,hot,t:new Date().toTimeString().slice(0,5)});st.log=st.log.slice(0,12);
+  const ol=$("log");ol.innerHTML="";$("logEmpty").hidden=true;
+  st.log.forEach(l=>{const li=el("li",null,l.hot?"hot":"");li.append(el("time",l.t),l.text);ol.append(li)});
+}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function pullUp(e){if(e){e.style.setProperty("--y","-70px");e.classList.remove("sel","dim");e.classList.add("pull")}}
+const posName=(i,n)=>n===1?"最後の1枚":i===0?"いちばん左":i===n-1?"いちばん右":"左から"+(i+1)+"枚目";
+
+/* ---------- drawing from the holder ---------- */
+function pointAt(i){
+  if(st.phase==="draw"){if(st.sel===i)return;st.sel=i;buzz(8);showClip(st.hold.hand[i].clip);say("この顔、どう見える？","もう一度タップすると引きます。ほかの札にも指を乗せて比べられます");render()}
+}
+$("fan").addEventListener("click",e=>{
+  const c=e.target.closest(".card");if(!c||c.disabled||st.busy)return;
+  const i=+c.dataset.i;
+  if(st.phase==="draw"){if(st.sel===i){draw(i);return}pointAt(i)}
+  else if(st.phase==="arrange"){st.sel=st.sel===i?null:i;const cc=st.sel!==null?st.me.hand[st.sel]:null;showClip(cc&&cc.clip||null);render()}
+});
+$("fan").addEventListener("pointerover",e=>{if(e.pointerType!=="mouse")return;const c=e.target.closest(".card");if(!c||c.disabled||st.busy||st.phase!=="draw")return;pointAt(+c.dataset.i)});
+
+async function draw(i){
+  if(i===null||st.busy)return;
+  st.busy=true;const h=st.hold,c=h.hand[i];st.turns++;st.reveal=null;
+  renderControls();
+  pullUp($("fan").querySelector(`.card[data-i="${i}"]`));
+  say("……","");
+  await wait(800);
+  $("fan").querySelector(`.card[data-i="${i}"]`)?.classList.add("up");
+  await wait(600);
+  h.hand.splice(i,1);
+  if(h.lift===i)h.lift=null;else if(h.lift!==null&&h.lift>i)h.lift--;
+  st.sel=null;showClip(null);
+  const kind=STYLES[h.style];
+  if(c.baba){
+    st.reveal=`この人は<b>${kind}</b>でした。${h.style==="honest"?"ババのところで顔に出ていたのに。":h.style==="bluff"?"ババでは無表情、別の札でわざと顔を作っていました。":"どの札でも顔を変えませんでした。"}`;
+    st.me.cursed=true;st.cursedN++;c.fresh=true;st.me.hand.push(c);moveBaba(ME);
+    const f=$("flash");f.classList.remove("on");void f.offsetWidth;f.classList.add("on");buzz([60,40,160]);
+    notify(`あなたが${pname(h)}からババを引きました`,true);
+    st.phase="arrange";st.busy=false;st.lift=null;st.recorded=false;
+    st.me.hand.forEach(x=>{delete x.clip;delete x.preset});st.base=null;
+    render();
+    say("あなたは呪われました","並べ替えたら、札ごとに顔を仕込んで、次の知らない誰かを騙そう",true);
+    return;
+  }
+  st.reveal=`この人は<b>${kind}</b>でした。`;
+  const j=st.me.hand.findIndex(x=>!x.baba&&x.r===c.r);
+  if(j>=0){showPair(c,st.me.hand[j]);st.me.hand.splice(j,1);say("ペア！",`${RANKS[c.r]}を2枚捨てました`);buzz(20)}
+  else{c.fresh=true;st.me.hand.push(c);say("セーフ。でもペアなし",`${label(c)}が手札に加わりました`)}
+  st.busy=false;
+  if(!st.me.hand.length){st.phase="after";render();await wait(800);agari();return}
+  st.phase="after";render();
+}
+function showPair(a,c){
+  const box=el("div",null,"pairshow");
+  [a,c].forEach(x=>{const d=el("div",null,"mini"+(isRed(x)?" red":""));d.innerHTML=`<small>${x.s}</small>${RANKS[x.r]}`;box.append(d)});
+  $("table").append(box);setTimeout(()=>box.remove(),1100);
+}
+async function nextHand(){
+  st.busy=true;st.reveal=null;renderControls();
+  const h=st.hold;let moved=null;
+  await wait(350);
+  if(st.me.hand.length){
+    const p=person(),i=ri(0,st.me.hand.length-1),c=st.me.hand[i];
+    const m=$("mine").children[i];if(m)m.style.cssText="transform:translateY(-14px) scale(.6);opacity:0;transition:.35s";
+    await wait(380);
+    st.me.hand.splice(i,1);renderMine();
+    notify(`${pname(p)}があなたの手札から${label(c)}を引きました（残り${st.me.hand.length}枚）`);
+    if(!st.me.hand.length){await wait(600);agari();return}
+  }
+  const k=ri(0,2);
+  for(let t=0;t<k&&h.hand.length>1;t++){
+    await wait(450);
+    const p=person(),i=ri(0,h.hand.length-1),c=h.hand[i];
+    h.hand.splice(i,1);if(h.lift===i)h.lift=null;else if(h.lift!==null&&h.lift>i)h.lift--;
+    if(c.baba){notify(`${pname(p)}が${pname(h)}からババを引きました`,true);moveBaba(p.city);moved=p;break}
+    notify(`${pname(p)}が${pname(h)}から1枚引きました。ババはまだ${CITIES[h.city][0]}に`);
+  }
+  await wait(350);
+  st.phase="draw";st.busy=false;showClip(null);
+  if(moved){st.hold=newHolder(moved);say("ババが移った",`今度は${pname(moved)}の顔を読みます`)}
+  else say("顔を読んで、どれを引く？",h.hand.length===1?"残りはババだけ。引くしかない":"札に指を乗せると、その札を指されたときの顔が出ます");
+  render();
+}
+
+/* ---------- arranging and recording the trap ---------- */
+function move(d){const s=st.sel,t=s+d,a=st.me.hand;[a[s],a[t]]=[a[t],a[s]];if(st.lift===s)st.lift=t;else if(st.lift===t)st.lift=s;st.sel=t;render()}
+function toggleLift(){st.lift=st.lift===st.sel?null:st.sel;render()}
+function mix(){const l=st.lift!==null?st.me.hand[st.lift]:null;shuffle(st.me.hand);st.lift=l?st.me.hand.indexOf(l):null;st.sel=null;render()}
+async function record(){
+  st.phase="record";st.sel=null;st.busy=true;showClip(null);render();
+  say("カメラを準備しています","映像は表示も保存もしません。顔の動きの数字だけを使います");
+  const ok=await startCam();
+  if(!ok){st.phase="arrange";st.busy=false;render();say(camErr||"カメラが使えませんでした","かわりに、札ごとに顔を選んで仕込めます");return}
+  let raf=true;const live=()=>{if(!raf)return;const f=readFace();if(f)play.live=f;requestAnimationFrame(live)};live();
+  say("いまから、相手の指が札を1枚ずつ指します","ババのときは顔に出さないように。わざと別の札で顔を作るのもあり",true);
+  render();
+  const bs=[];for(let k=0;k<30;k++){const f=readFace();if(f)bs.push(f);await wait(1000/FPS)}
+  if(!bs.length){raf=false;play.live=null;stopCam();camState="off";st.phase="arrange";st.busy=false;render();say("顔が見つかりませんでした","明るい所で正面から映るようにして録り直すか、札ごとに顔を選んでください");return}
+  st.base={};for(const k in F0){const v=bs.map(f=>f[k]).sort((a,b)=>a-b);st.base[k]=v[v.length>>1]}
+  const n=st.me.hand.length;
+  for(let i=0;i<n;i++){
+    st.rec=i;render();
+    say(`相手の指が、${posName(i,n)}に乗っています`,st.me.hand[i].baba?"これはババです":label(st.me.hand[i])+"です",true);
+    await wait(250);
+    const fr=[];
+    for(let k=0;k<CLIP;k++){const f=readFace();fr.push(f?{...f}:{...(fr[k-1]||F0)});await wait(1000/FPS)}
+    st.me.hand[i].clip=fr;
+  }
+  raf=false;play.live=null;st.rec=null;stopCam();
+  st.recorded=true;st.phase="arrange";st.busy=false;
+  render();say("顔を仕込みました","札をタップすると、録れた顔を見返せます。よければ罠を仕掛けます",true);
+}
+function weights(n,reader){
+  const T=st.me.hand.map(c=>tension(c.clip||clip("neutral"),c.preset?F0:st.base));const mn=Math.min(...T);
+  return st.me.hand.map((c,i)=>{
+    let w=1;const end=i===0||i===n-1;
+    if(end)w*=.85;
+    if(i===st.lift)w*=1.6;
+    if(reader==="read")w*=Math.exp(-3*(T[i]-mn));
+    if(reader==="contra")w*=Math.exp(2*(T[i]-mn));
+    return w*(.75+Math.random()*.5);
+  });
+}
+function pickW(ws){let s=ws.reduce((a,b)=>a+b,0)*Math.random();for(let i=0;i<ws.length;i++){s-=ws[i];if(s<=0)return i}return ws.length-1}
+async function trap(){
+  st.me.hand.forEach(c=>{if(!c.clip)c.clip=clip("neutral")});
+  st.phase="waiting";st.sel=null;st.busy=true;showClip(null);render();
+  say("罠を仕掛けました",st.me.hand.length===1?"残りはババだけ。次に来た人が必ず引きます":"知らない誰かが、あなたの顔を読みに来ます（早送り中）",true);
+  st.turns++;
+  await wait(1400);
+  const n=st.me.hand.length,p=person(),roll=Math.random(),reader=roll<.62?"read":roll<.85?"contra":"blind";
+  /* show the visitor pointing at a couple of cards first */
+  for(let k=0;k<Math.min(2,n);k++){const j=ri(0,n-1);st.rec=j;render();showClip(st.me.hand[j].clip);await wait(700)}
+  const i=pickW(weights(n,reader)),c=st.me.hand[i];
+  st.rec=null;render();
+  pullUp($("fan").querySelector(`.card[data-i="${i}"]`));
+  await wait(700);
+  const T=st.me.hand.map(x=>tension(x.clip,x.preset?F0:st.base)),hi=T.indexOf(Math.max(...T)),flat=Math.max(...T)-Math.min(...T)<.15;
+  const why=flat?"顔からは何も読めなかったようです。":reader==="read"?(i===hi?"":`あなたの顔を見て${posName(hi,n)}を避けました。`):reader==="contra"?(i===hi?"あなたの顔に釣られました。":""):"顔は見ずに引きました。";
+  st.me.hand.splice(i,1);showClip(null);
+  if(st.lift===i)st.lift=null;else if(st.lift!==null&&st.lift>i)st.lift--;
+  if(c.baba){
+    st.me.cursed=false;st.passN++;moveBaba(p.city);buzz([30,30,30]);
+    notify(`${pname(p)}が${posName(i,n)}を引きました。ババです。${why}呪いが移りました`,true);
+    if(!st.me.hand.length){st.busy=false;render();await wait(900);agari();return}
+    st.phase="after";st.hold={...p,hand:[],lift:null};
+    say("呪いが解けた",`ババは${pname(p)}へ。追いかけて、その人の顔を読みます`);
+    $("fan").innerHTML="";renderMine();
+    await wait(1700);
+    st.hold=newHolder(p);st.phase="draw";st.busy=false;st.lift=null;
+    say("顔を読んで、どれを引く？","さっきあなたからババを引いた人の手札です");
+    render();return;
+  }
+  notify(`${pname(p)}が${posName(i,n)}を引きました。${label(c)}でした。${why}ババはまだあなたの手に（残り${n-1}枚）`);
+  st.phase="arrange";st.busy=false;
+  render();
+  say("まだ呪われています",n-1===1?"残りはババだけ。次に来た人が必ず引きます":`${label(c)}を持っていかれた。並べ直して、顔も仕込み直せます`,true);
+}
+function agari(){
+  st.phase="agari";st.busy=false;st.reveal=null;
+  say("","");
+  notify(`あなたは${st.turns}手で上がりました`);
+  render();
+}
+initFace();requestAnimationFrame(loop);
+newGame();
+</script>

@@ -1,0 +1,78 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "pbt-on-kit-save",
+      "description": "キットの判断・保存先を保存したら、不変条件の PBT を短く回す（numRuns=200）",
+      "trigger": "FileSave",
+      "matcher": "packages/kit/src/**/*.ts",
+      "action": {
+        "type": "command",
+        "command": "pnpm --filter @one-baton/kit test:pbt -- --reporter=dot"
+      },
+      "timeout": 60
+    },
+    {
+      "name": "invariant-coverage-on-spec-save",
+      "description": "キットの requirements.md を保存したら、INV-1〜7 と各受け入れ基準に対応する PBT があるか確かめさせる",
+      "trigger": "FileSave",
+      "matcher": ".kiro/specs/one-baton-kit/requirements.md",
+      "action": {
+        "type": "agent",
+        "prompt": "requirements.md の不変条件 INV-* と、Requirement 4〜7 の受け入れ基準を読み、packages/kit/test/props/ に対応する性質がないものを列挙してください。足りない性質を1つだけ fast-check で追加し、回して結果を報告してください。不変条件の文言は変えないでください。"
+      }
+    },
+    {
+      "name": "privacy-guard-on-app-save",
+      "description": "画面や API を保存したら、正確な位置情報や個人情報の取得が入っていないか grep で止める",
+      "trigger": "FileSave",
+      "matcher": "{apps,services}/**/*.{ts,tsx}",
+      "action": {
+        "type": "command",
+        "command": "! grep -rnE 'navigator\\.geolocation|getCurrentPosition|watchPosition|x-forwarded-for|sourceIp' apps services --include=*.ts --include=*.tsx"
+      },
+      "timeout": 15
+    },
+    {
+      "name": "face-guard-on-app-save",
+      "description": "画面を保存したら、カメラの映像そのものを残す・送るコードが入っていないか grep で止める（顔は数字だけ）",
+      "trigger": "FileSave",
+      "matcher": "apps/**/*.{ts,tsx}",
+      "action": {
+        "type": "command",
+        "command": "! grep -rnE 'MediaRecorder|captureStream|toDataURL|toBlob|getImageData|drawImage\\(\\s*video' apps --include=*.ts --include=*.tsx"
+      },
+      "timeout": 15
+    },
+    {
+      "name": "voice-check-on-copy-save",
+      "description": "呪いの文言を保存したら、voice.md の「しない」に当たる表現がないか見させる",
+      "trigger": "FileSave",
+      "matcher": "apps/curse/src/copy/**",
+      "action": {
+        "type": "agent",
+        "prompt": "保存された文言ファイルを voice.md と照らし、「しない」に当たる表現（実在の危害・死・病気・自傷、急かす表現、特定の集団への言及）を行番号つきで挙げ、言い換えを提案してください。ja と en で同じキーがそろっているかも確かめてください。直接の書き換えはしないでください。"
+      }
+    },
+    {
+      "name": "deep-pbt-after-task",
+      "description": "タスクが終わったら PBT を深く回す（numRuns=2000、故障注入あり）",
+      "trigger": "PostTaskExecution",
+      "action": {
+        "type": "command",
+        "command": "PBT_RUNS=2000 pnpm --filter @one-baton/kit test:pbt -- --reporter=dot"
+      },
+      "timeout": 300
+    },
+    {
+      "name": "readme-api-table-after-task",
+      "description": "タスクが終わったら、公開 API の JSDoc から README の API 表を作り直す",
+      "trigger": "PostTaskExecution",
+      "action": {
+        "type": "command",
+        "command": "pnpm tsx scripts/api-table.ts --in packages/kit/src/index.ts --out README.md"
+      },
+      "timeout": 60
+    }
+  ]
+}

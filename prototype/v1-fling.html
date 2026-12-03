@@ -1,0 +1,211 @@
+<title>呪いのババ抜き</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a quiet, slightly creepy night toy
+   IDEA a paper talisman (呪符) that sticks to you until you fling it off; its journey is drawn like a flight map at night
+   PICTURE the world at night as city dots with the curse's red trail, plus the talisman itself in your hand
+   COLOUR near-black night #0b0d12, paper #eadfc4, one red ink #e0263a, cool grey text
+   TYPE Dela Gothic One + Zen Kaku Gothic New
+   LAYOUT laptop: talisman column left, map right; phone: title, map band, talisman, log */
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#12161f;--line:#232a38;--ink:#ece6d8;--mute:#8f97a8;--red:#e0263a;--paper:#eadfc4;--paper2:#d9cba9}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.wrap{min-height:100%;display:grid;grid-template-rows:auto 1fr auto;padding-block:16px 20px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));gap:14px;max-width:1320px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 18px}
+h1{font:400 clamp(28px,4vw,40px)/1.05 "Dela Gothic One",sans-serif;letter-spacing:-.01em;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--mute);font-size:14px}
+.stats b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:stretch}
+.hand{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;grid-template-rows:auto 1fr auto;gap:10px;min-height:460px;position:relative;overflow:hidden}
+.msg{font:400 clamp(22px,2.6vw,30px)/1.2 "Dela Gothic One",sans-serif;margin:0}
+.sub{color:var(--mute);margin:4px 0 0;font-size:15px}
+.sub b{color:var(--ink)}
+.stage{position:relative;touch-action:none;display:grid;place-items:center;min-height:300px}
+.fuda{position:absolute;width:150px;height:250px;background:linear-gradient(170deg,var(--paper),var(--paper2));border-radius:3px;box-shadow:0 14px 30px rgba(0,0,0,.55);cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .3s}
+.fuda.drag{transition:none;cursor:grabbing}
+.fuda.gone{opacity:0}
+.fuda[hidden]{display:none}
+.fuda svg{width:100%;height:100%;display:block}
+.fuda.arrive{animation:arrive .7s cubic-bezier(.2,1.3,.4,1)}
+@keyframes arrive{0%{transform:translateY(-140%) rotate(-25deg) scale(.6);opacity:0}100%{transform:none;opacity:1}}
+.hand.jolt{animation:jolt .5s}
+@keyframes jolt{0%,100%{transform:none}20%{transform:translate(-8px,3px)}40%{transform:translate(7px,-4px)}60%{transform:translate(-5px,2px)}80%{transform:translate(3px,-1px)}}
+.hint{color:var(--mute);font-size:14px;text-align:center;margin:0}
+.hint.warn{color:var(--red)}
+.meter{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--red);transition:width .15s}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.mapbox{background:#0e121a;border:1px solid var(--line);border-radius:14px;position:relative;min-height:340px;overflow:hidden}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+.mapbox .cap{position:absolute;left:14px;bottom:10px;right:14px;color:var(--mute);font-size:13px}
+.mapbox text{font:12px "Zen Kaku Gothic New",sans-serif;fill:var(--mute);paint-order:stroke;stroke:#0e121a;stroke-width:4px}
+.log{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.log h2{font-size:15px;margin:0 0 6px}
+.log ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:2px 20px}
+.log li{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-top:1px solid var(--line);padding-block:5px}
+.log li span:last-child{color:var(--mute);white-space:nowrap}
+.log li.me{color:var(--red)}
+.note{color:var(--mute);font-size:13px;margin:6px 0 0}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}.mapbox{order:-1;min-height:220px;height:34svh}.hand{min-height:400px}.stage{min-height:270px}}
+@media(prefers-reduced-motion:reduce){.fuda,.fuda.arrive,.hand.jolt{animation:none;transition:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>呪いのババ抜き</h1>
+    <div class="stats">
+      <span>この呪いは <b id="sAge">13日と4時間</b> 生きている</span>
+      <span>持ち主 <b id="sSeq">1,203</b> 人目</span>
+      <span>旅した距離 <b id="sKm">418,230 km</b></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hand" id="hand" aria-live="polite">
+      <div>
+        <p class="msg" id="msg">呪いが近づいています</p>
+        <p class="sub" id="sub">世界に一つしかない呪いが、順番に回ってきます。</p>
+      </div>
+      <div class="stage" id="stage">
+        <div class="fuda" id="fuda" hidden aria-label="呪符。強く投げると振り払える">
+          <svg viewBox="0 0 150 250" aria-hidden="true">
+            <rect x="8" y="8" width="134" height="234" fill="none" stroke="#b8a77f" stroke-width="1.5"/>
+            <text x="75" y="118" text-anchor="middle" font-family="Dela Gothic One, sans-serif" font-size="92" fill="#1b1612">呪</text>
+            <circle cx="75" cy="178" r="26" fill="none" stroke="#e0263a" stroke-width="4"/>
+            <text x="75" y="187" text-anchor="middle" font-family="Dela Gothic One, sans-serif" font-size="24" fill="#e0263a">封</text>
+            <path d="M30 218 q20 -8 45 0 t45 0" stroke="#1b1612" stroke-width="3" fill="none"/>
+            <text x="75" y="40" text-anchor="middle" font-family="Zen Kaku Gothic New, sans-serif" font-size="12" fill="#5a4e3c" id="fudaNo">第1204の持ち主へ</text>
+          </svg>
+        </div>
+      </div>
+      <div>
+        <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+        <p class="hint" id="hint">待っていてください</p>
+        <div class="row" style="margin-top:8px">
+          <button id="weak" type="button" hidden>うまく払えない時は、ここを3回押す</button>
+          <button id="reset" type="button">最初から</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="mapbox" aria-label="呪いの旅の地図">
+      <svg id="map" role="img" aria-label="世界の都市と、呪いが通った道"></svg>
+      <p class="cap" id="cap">赤い線が呪いの通った道です</p>
+    </section>
+  </main>
+
+  <section class="log">
+    <h2>旅の記録</h2>
+    <ol id="log"></ol>
+    <p class="note">これは試作です。あなた以外の持ち主はサンプルで、本番では本当に次にページを開いた誰かに渡ります。スマホを振る操作は、このページの中では動かないことがあるので、呪符を指やマウスで強く投げてください。</p>
+  </section>
+</div>
+
+<script>
+{
+const CITIES=[["東京",139.7,35.7],["大阪",135.5,34.7],["ソウル",127,37.5],["台北",121.5,25],["上海",121.5,31.2],["マニラ",121,14.6],["シンガポール",103.8,1.3],["バンコク",100.5,13.7],["ムンバイ",72.9,19],["デリー",77.2,28.6],["ドバイ",55.3,25.2],["イスタンブール",29,41],["カイロ",31.2,30],["ナイロビ",36.8,-1.3],["ケープタウン",18.4,-33.9],["ラゴス",3.4,6.5],["リスボン",-9.1,38.7],["ロンドン",-0.1,51.5],["パリ",2.35,48.85],["ベルリン",13.4,52.5],["ストックホルム",18,59.3],["モスクワ",37.6,55.8],["レイキャビク",-21.9,64.1],["ニューヨーク",-74,40.7],["トロント",-79.4,43.7],["シカゴ",-87.6,41.9],["メキシコシティ",-99.1,19.4],["サンフランシスコ",-122.4,37.8],["シアトル",-122.3,47.6],["アンカレッジ",-149.9,61.2],["ホノルル",-157.9,21.3],["リマ",-77,-12],["サンパウロ",-46.6,-23.5],["ブエノスアイレス",-58.4,-34.6],["シドニー",151.2,-33.9],["オークランド",174.8,-36.8],["ジャカルタ",106.8,-6.2]];
+const ME=0;
+const HANDLES=["傘を忘れた人","徹夜明けの人","猫舌の人","二度寝した人","財布を探している人","ネクタイが曲がった人","終電を逃した人","寝癖の人","鍵を閉めたか不安な人","しゃっくりが止まらない人","靴下が左右違う人","洗濯物を取り込み忘れた人"];
+const $=id=>document.getElementById(id);
+const svg=$("map"),fuda=$("fuda"),hand=$("hand"),stage=$("stage");
+const fmt=n=>n.toLocaleString("ja-JP");
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+let st,timers=[],secTimer=null,run=0;
+
+function fresh(){return{seq:1203,km:418230,ageH:316,trail:[],log:[],prev:null,prevAt:0,phase:"approach",taps:0}}
+
+function proj(c,W,H){return[(c[1]+180)/360*W,(72-c[2])/124*H]}
+function hav(a,b){const r=Math.PI/180,dLa=(b[2]-a[2])*r,dLo=(b[1]-a[1])*r;const h=Math.sin(dLa/2)**2+Math.cos(a[2]*r)*Math.cos(b[2]*r)*Math.sin(dLo/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h)))}
+function arcD(a,b,W,H){const p=proj(a,W,H),q=proj(b,W,H);const mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;const d=Math.hypot(q[0]-p[0],q[1]-p[1]);return`M${p[0]},${p[1]} Q${mx},${my-d*.35} ${q[0]},${q[1]}`}
+
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  let g="";
+  for(let lon=-150;lon<=150;lon+=30){const x=(lon+180)/360*W;g+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#1a2130" stroke-width="1"/>`}
+  for(let lat=60;lat>=-40;lat-=20){const y=(72-lat)/124*H;g+=`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#1a2130" stroke-width="1"/>`}
+  st.trail.forEach((t,i)=>{const o=(0.25+0.75*(i+1)/st.trail.length).toFixed(2);g+=`<path d="${arcD(CITIES[t[0]],CITIES[t[1]],W,H)}" fill="none" stroke="#e0263a" stroke-width="2" stroke-opacity="${o}" stroke-linecap="round"/>`});
+  CITIES.forEach((c,i)=>{const[x,y]=proj(c,W,H);const me=i===ME;g+=`<circle cx="${x}" cy="${y}" r="${me?5:2.6}" fill="${me?"#eadfc4":"#566074"}"/>`;if(me||W>560&&i%3===0)g+=`<text x="${x+7}" y="${y+4}" ${me?'style="fill:#eadfc4"':""}>${me?"あなた（東京）":c[0]}</text>`});
+  g+=`<g id="live"></g>`;
+  svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+function stats(){$("sSeq").textContent=fmt(st.seq);$("sKm").textContent=fmt(st.km)+" km";$("sAge").textContent=Math.floor(st.ageH/24)+"日と"+(st.ageH%24)+"時間";$("fudaNo").textContent="第"+fmt(st.seq+1)+"の持ち主へ"}
+function logIt(ci,who,me){st.log.unshift({c:CITIES[ci][0],who,me});st.log=st.log.slice(0,8);$("log").innerHTML=st.log.map(l=>`<li class="${l.me?"me":""}"><span></span><span></span></li>`).join("");[...$("log").children].forEach((li,i)=>{li.children[0].textContent=st.log[i].c+"の"+st.log[i].who;li.children[1].textContent=st.log[i].me?"いまここ":"通過"})}
+function say(m,s,h,warn){$("msg").textContent=m;if(s!=null)$("sub").innerHTML=s;if(h!=null){$("hint").textContent=h;$("hint").classList.toggle("warn",!!warn)}}
+function wait(ms,r){return new Promise(res=>{const t=setTimeout(()=>{if(r===run)res()},ms);timers.push(t)})}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+function fly(a,b,ms,r){return new Promise(res=>{
+  const W=svg.clientWidth,H=svg.clientHeight,live=svg.querySelector("#live");
+  const ns="http://www.w3.org/2000/svg";const p=document.createElementNS(ns,"path");p.setAttribute("d",arcD(CITIES[a],CITIES[b],W,H));p.setAttribute("fill","none");p.setAttribute("stroke","#e0263a");p.setAttribute("stroke-width","2.5");p.setAttribute("stroke-linecap","round");
+  const dot=document.createElementNS(ns,"circle");dot.setAttribute("r","6");dot.setAttribute("fill","#e0263a");
+  if(live){live.append(p,dot)}
+  const L=p.getTotalLength?p.getTotalLength():0;p.style.strokeDasharray=L;p.style.strokeDashoffset=L;
+  const t0=performance.now();
+  const step=now=>{if(r!==run)return;const k=Math.min(1,(now-t0)/ms),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;p.style.strokeDashoffset=L*(1-e);if(L){const pt=p.getPointAtLength(L*e);dot.setAttribute("cx",pt.x);dot.setAttribute("cy",pt.y)}if(k<1)requestAnimationFrame(step);else{st.trail.push([a,b]);st.trail=st.trail.slice(-10);st.km+=hav(CITIES[a],CITIES[b]);st.seq++;st.ageH+=1;stats();draw();res()}};
+  requestAnimationFrame(step);
+})}
+
+function pickOther(not){let i;do{i=Math.floor(Math.random()*CITIES.length)}while(i===ME||not.includes(i));return i}
+
+async function approach(r){
+  st.phase="approach";fuda.hidden=true;$("weak").hidden=true;
+  let a=pickOther([]);const chain=[pickOther([a]),pickOther([a])];
+  say("呪いが近づいています","世界に一つしかない呪いが、順番に回ってきます。","あと3人");
+  logIt(a,rnd(HANDLES));
+  for(let i=0;i<chain.length;i++){await wait(500,r);await fly(a,chain[i],1100,r);logIt(chain[i],rnd(HANDLES));a=chain[i];say("呪いが近づいています",null,"あと"+(2-i)+"人")}
+  await wait(700,r);await fly(a,ME,1300,r);cursed(a,r);
+}
+
+function cursed(from,r){
+  st.phase="cursed";st.prev={c:CITIES[from][0],who:rnd(HANDLES)};st.prevAt=Date.now();st.taps=0;
+  logIt(ME,"あなた",true);
+  fuda.hidden=false;fuda.classList.remove("gone");fuda.style.transform="";fuda.classList.remove("arrive");void fuda.offsetWidth;fuda.classList.add("arrive");
+  hand.classList.remove("jolt");void hand.offsetWidth;hand.classList.add("jolt");
+  try{navigator.vibrate&&navigator.vibrate([80,60,160])}catch(e){}
+  st.title="あなたは呪われました";const upd=()=>say(st.title,`前の持ち主は<b>${esc(st.prev.c)}の${esc(st.prev.who)}</b>、${Math.max(1,Math.round((Date.now()-st.prevAt)/1000))}秒前`,null);
+  upd();clearInterval(secTimer);secTimer=setInterval(()=>{if(st.phase==="cursed")upd()},1000);
+  say("あなたは呪われました",null,"呪符を強く投げて振り払う");$("weak").hidden=false;
+}
+
+async function shaken(dx,dy,r){
+  if(st.phase!=="cursed")return;st.phase="flying";clearInterval(secTimer);$("weak").hidden=true;
+  const len=Math.hypot(dx,dy)||1;fuda.style.transform=`translate(${dx/len*900}px,${dy/len*900}px) rotate(${dx>0?40:-40}deg)`;fuda.classList.add("gone");
+  $("meter").style.width="100%";setTimeout(()=>{$("meter").style.width="0"},600);
+  const next=pickOther([]),who=rnd(HANDLES);
+  say("振り払った！","呪いは飛んでいきました。","");
+  await fly(ME,next,1400,r);fuda.hidden=true;logIt(next,who);
+  say("振り払った！",`呪いは今、<b>${esc(CITIES[next][0])}の${esc(who)}</b>のところ`,"呪いは世界を回り続けます");
+  let a=next;const hops=4+Math.floor(Math.random()*3);
+  for(let i=1;i<=hops;i++){await wait(1500,r);const b=pickOther([a]);const w=rnd(HANDLES);await fly(a,b,1100,r);logIt(b,w);a=b;say("呪いは旅をしています",`いまは<b>${esc(CITIES[b][0])}の${esc(w)}</b>のところ。あなたから${i+1}人先です`,"")}
+  await wait(1600,r);say("……","なにか近づいてくる気配がします","");await wait(900,r);
+  await fly(a,ME,1300,r);
+  cursed(a,r);st.title="呪いが戻ってきました";say(st.title,null,"また振り払う");
+}
+
+let drag=null;
+fuda.addEventListener("pointerdown",e=>{if(st.phase!=="cursed")return;fuda.setPointerCapture(e.pointerId);fuda.classList.add("drag");drag={x:e.clientX,y:e.clientY,pts:[[e.clientX,e.clientY,performance.now()]]}});
+fuda.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;fuda.style.transform=`translate(${dx}px,${dy}px) rotate(${dx/12}deg)`;drag.pts.push([e.clientX,e.clientY,performance.now()]);if(drag.pts.length>8)drag.pts.shift();const v=speed();$("meter").style.width=Math.min(100,v/1.6*100)+"%"});
+function speed(){const p=drag.pts;if(p.length<2)return 0;const a=p[0],b=p[p.length-1];const dt=Math.max(1,b[2]-a[2]);return Math.hypot(b[0]-a[0],b[1]-a[1])/dt}
+function release(e){if(!drag)return;fuda.classList.remove("drag");const v=speed(),dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag=null;
+  if(v>1.2&&Math.hypot(dx,dy)>90){shaken(dx,dy,run)}else{fuda.style.transform="";$("meter").style.width="0";say("あなたは呪われました",null,v>.5?"もう少し…まだ離れない":"呪いが手に張りついている。もっと強く",true)}}
+fuda.addEventListener("pointerup",release);fuda.addEventListener("pointercancel",release);
+
+let lastShake=0;
+window.addEventListener("devicemotion",e=>{const a=e.accelerationIncludingGravity||e.acceleration;if(!a||st.phase!=="cursed")return;const m=Math.hypot(a.x||0,a.y||0,a.z||0);$("meter").style.width=Math.min(100,Math.max(0,(m-10)/20*100))+"%";if(m>28&&Date.now()-lastShake>800){lastShake=Date.now();shaken((a.x||1)*-1,(a.y||0),run)}});
+document.addEventListener("pointerdown",()=>{try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==="function")DeviceMotionEvent.requestPermission().catch(()=>{})}catch(e){}},{once:true});
+
+$("weak").addEventListener("click",()=>{if(st.phase!=="cursed")return;st.taps++;if(st.taps<3){say("あなたは呪われました",null,"あと"+(3-st.taps)+"回",true);hand.classList.remove("jolt");void hand.offsetWidth;hand.classList.add("jolt")}else shaken(1,-0.3,run)});
+
+function start(){run++;timers.forEach(clearTimeout);timers=[];clearInterval(secTimer);st=fresh();$("log").innerHTML="";draw();stats();approach(run)}
+$("reset").addEventListener("click",start);
+start();
+}
+</script>
