@@ -18,23 +18,26 @@ The CLI needs only Node 24. It does not import the kit, so it also runs where th
 export BATON_URL=http://127.0.0.1:5180    # the default
 export BATON_AS=alice                     # or pass --as alice
 
-node bin/baton.ts take deploy:web         # exit 0 if you hold it, 1 if you are only queued
+node bin/baton.ts take deploy:web         # exit 0 if you hold it (and prints your fence), 1 if you are only queued
 node bin/baton.ts status deploy:web
+node bin/baton.ts check deploy:web --fence 4   # exit 0 only if you hold it now and 4 is the current fence
 node bin/baton.ts pass deploy:web @bob    # the holder names the next holder
 node bin/baton.ts pass deploy:web         # or just lets go (see "Letting go" below)
 ```
 
 | Command | Output | Exit |
 |---|---|---|
-| `take` and you hold it | `received` or `already holding` | 0 |
+| `take` and you hold it | `received (fence N)` or `already holding (fence N)` | 0 |
 | `take` and someone else holds it | `queued (N)` | 1 |
-| `take` answered `received`, but the token has since moved on | `lost: held by <name>` | 1 |
+| `take` repeated after the token has moved on (an old `received` that is no longer true) | `lost: held by <name>` | 1 |
+| `check --fence N`, you hold it now and N is current | `current (fence N)` | 0 |
+| `check --fence N`, anything else | `stale: held by <name>, fence <current>` | 1 |
 | `pass` done | `passed to <name>` | 0 |
 | `pass` with no name, someone is in the queue | `passed to <name>` (the head of the queue) | 0 |
 | `pass` with no name, nobody is waiting | `released` | 0 |
 | `take` by the caller who released the token, while it is still released | `lost: you released it` | 1 |
 | `pass` refused (`not-holder`, `self-pass`, `no-such-token`, ...) | `refused: <reason>` | 1 |
-| `status` | holder, state, time held, time left, queue | 0 (1 if no such token) |
+| `status` | holder, state, fence, time held, time left, queue | 0 (1 if no such token) |
 | wrong arguments, no name, server unreachable | the reason | 2 |
 
 The first `take` of an unknown token creates it, and the taker holds it. A holder who was handed the token by name confirms it with `take`. After 30 minutes the head of the queue can take a held token (a newcomer is queued first and takes it on the next `take`). After 10 minutes anyone can take a delivery that was not confirmed.
@@ -50,7 +53,9 @@ A caller who released the token cannot take it back while it is still released: 
 
 ### Keys
 
-Every `take` and `pass` carries an idempotency key, so sending the same request twice never takes or queues twice. `--key` or `BATON_KEY` sets it. In GitHub Actions it defaults to a key derived from `GITHUB_RUN_ID`, so re-running a job does not take or queue twice. Otherwise each run of the command makes a random one, and a failed connection is retried with that same key.
+Every `take` and `pass` carries an idempotency key, so sending the same request twice never takes or queues twice. `--key` or `BATON_KEY` sets it. In GitHub Actions it defaults to a key derived from `GITHUB_RUN_ID` and, when it is set, `GITHUB_RUN_ATTEMPT`. Otherwise each run of the command makes a random one, and a failed connection is retried with that same key.
+
+A repeated `take` is judged against the token as it is now. If its first answer was `received` and the token has since moved on, you get `lost`, never a fence: a number that now belongs to another holder is not handed out twice.
 
 ## In GitHub Actions
 
@@ -71,12 +76,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - name: Take the baton (fails the job unless this job holds it)
+        id: baton
         uses: ./.baton/apps/deploy-baton/action
         with:
           token: deploy:web
           as: ${{ env.BATON_AS }}
           url: ${{ env.BATON_URL }}
-      - run: ./deploy.sh
+      - name: Deploy, with the fence
+        env:
+          FENCE: ${{ steps.baton.outputs.fence }}
+        run: |
+          node .baton/apps/deploy-baton/bin/baton.ts check deploy:web --fence "$FENCE"   # still the holder, right before acting
+          ./deploy.sh --fence "$FENCE"                                                   # the target keeps a guard (see Fencing)
       - name: Let go of it, even if the deploy failed
         if: always()
         run: node .baton/apps/deploy-baton/bin/baton.ts pass deploy:web
@@ -84,9 +95,9 @@ jobs:
 
 The last step names nobody, so the workflow does not hard-code the next holder. If someone is waiting they get the token, and otherwise it is released for the next `take`. To hand it to a particular person instead, write `pass deploy:web @alice`.
 
-If the job does not hold the token, the `take` step exits non-zero, the job fails, and `./deploy.sh` never runs. The action does not set a key. The CLI derives it from `GITHUB_RUN_ID`.
+If the job does not hold the token, the `take` step exits non-zero, the job fails, and `./deploy.sh` never runs. The action exposes the fence as its output `fence` (the CLI writes `fence=<n>` to `GITHUB_OUTPUT`). The action does not set a key. The CLI derives it from `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`.
 
-One thing to know: a re-run of a job uses the same `GITHUB_RUN_ID`, so it sends the same key and gets the first answer back. If that answer was `queued (1)`, the re-run says `queued (1)` again even if the token has since been passed to this job. Start a new run instead, or give the step `--key` with a new value.
+**Re-running a job.** A re-run keeps the same `GITHUB_RUN_ID` and gets a new `GITHUB_RUN_ATTEMPT`, so it sends a new key and is decided afresh. A job that was queued, and has since been passed the token, gets through on the re-run. One attempt keeps one key, so it never takes or queues twice, and a re-run does not either: the kit queues a name once and answers `already holding` to the holder.
 
 ## Demo for a split-terminal video
 
@@ -98,7 +109,30 @@ node demo/race.ts --as alice --at $AT --token deploy:demo-1       # terminal 1
 node demo/race.ts --as bob   --at $AT --token deploy:demo-1       # terminal 2
 ```
 
-Exactly one prints `alice: received` (or `bob: received`) and the other prints `bob: queued (1)`. Use a new `--token` for each take, or restart the server, because the first take of a token creates it.
+Exactly one prints `alice: received (fence 0)` (or `bob: received (fence 0)`) and the other prints `bob: queued (1)`. Use a new `--token` for each take, or restart the server, because the first take of a token creates it.
+
+## Fencing: refusing a holder who lost the baton
+
+Every right to deploy comes with a number, its **fence**. It is the kit's hop version: it goes up by one each time the right changes hands, and at no other time. The first holder has fence 0. `take` prints it, `status` shows it, and the GitHub action exposes it as the output `fence`.
+
+A holder who lost the baton (the hold limit passed and someone else took it, or it was passed on) still holds an older number. The deploy target keeps a guard that accepts a number only if it is not lower than the highest it has accepted (`src/fence.ts`, `acceptFence`). `demo/deploy.ts` is a small example of a target. Try it, with the server running:
+
+```sh
+node bin/baton.ts take  deploy:fence --as alice              # received (fence 0)
+node bin/baton.ts pass  deploy:fence @bob --as alice
+node bin/baton.ts take  deploy:fence --as bob                # received (fence 1)
+node demo/deploy.ts --target web --fence 1                   # deployed web with fence 1   (bob)
+node demo/deploy.ts --target web --fence 0                   # refused: stale fence 0 (highest accepted 1)   (alice, late)
+node bin/baton.ts check deploy:fence --as alice --fence 0    # stale: held by bob, fence 1   (exit 1)
+```
+
+The guard keeps its highest number in `dist/deploy-baton/<target>.fence` (not committed). Delete that file to start again.
+
+What this does and does not give you:
+
+- The guard rejects an old number only **after a newer number has reached the target**. If the old holder acts before the new holder's first action arrives, the target has nothing higher to compare with. So the deploy should also run `baton check` right before it acts (the workflow above does). A small window between the check and the act remains.
+- The target's "read the highest, compare, write the highest" must be atomic. `demo/deploy.ts` is single-process and does not do that.
+- With the memory store, the numbers start again at 0 when the server restarts. A guard that has seen higher numbers then rejects every new one until its file is deleted. It fails safe. A durable store keeps the numbers.
 
 ## Limits
 

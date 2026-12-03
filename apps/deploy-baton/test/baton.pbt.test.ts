@@ -63,7 +63,21 @@ class Model {
     this.queue = this.queue.filter((x) => x !== to);
   }
 
+  /** What the kit recorded under the key of the last take: what a resend is judged from. */
+  lastRecorded: "received" | "already-holding" | "queued" | undefined;
+
+  /** The caller is the holder now, in the state "held": the only case that is given a fence. */
+  holds(who: string): boolean {
+    return this.exists && this.holder === who && this.state === "held";
+  }
+
+  /** A recorded `received` or `already-holding`, judged against the token as it is now. */
+  judge(result: "received" | "already-holding", who: string): TakeAnswer {
+    return this.holds(who) ? { result, fence: this.version } : { result: "lost", holder: this.holder, state: this.state };
+  }
+
   take(now: number, rawWho: string): TakeAnswer {
+    this.lastRecorded = undefined;
     const who = norm(rawWho);
     if (!who) return { error: "bad-input" };
     if (!this.exists) {
@@ -71,15 +85,19 @@ class Model {
       this.holder = who;
       this.state = "held";
       this.since = now;
-      return { result: "received" };
+      this.lastRecorded = "received";
+      return { result: "received", fence: 0 };
     }
     if (who === this.holder) {
       if (this.state === "delivered") {
         this.state = "held";
         this.since = now;
-        return { result: "received" };
+        this.lastRecorded = "received";
+        return this.judge("received", who);
       }
-      return { result: "already-holding" };
+      // `already-holding` for a held token, and for a released one too: the kit has no other word. The releaser is then `lost`.
+      this.lastRecorded = "already-holding";
+      return this.judge("already-holding", who);
     }
     const leaseUp = this.state === "delivered" && now >= this.deadline;
     const holdUp = this.state === "held" && now - this.since >= MAX && this.queue[0] === who;
@@ -87,8 +105,10 @@ class Model {
     const releasedUp = this.state === "released";
     if (leaseUp || holdUp || releasedUp) {
       this.handover(who, now, "held");
-      return { result: "received" };
+      this.lastRecorded = "received";
+      return { result: "received", fence: this.version };
     }
+    this.lastRecorded = "queued";
     const i = this.queue.indexOf(who);
     if (i >= 0) return { result: "queued", position: i + 1 };
     this.queue.push(who);
@@ -129,6 +149,7 @@ class Model {
       holder: this.holder,
       state: this.state,
       version: this.version,
+      fence: this.version,
       heldForMs: now - this.since,
       leftMs: Math.max(0, left),
       queue: [...this.queue],
@@ -186,6 +207,18 @@ const ops = (mix: Mix): fc.Arbitrary<Op[]> => {
 interface Sent {
   run: () => Promise<TakeAnswer | PassAnswer>;
   answer: TakeAnswer | PassAnswer;
+  /** For a take: who, and what the kit recorded under its key. */
+  who?: string;
+  recorded?: "received" | "already-holding" | "queued";
+}
+
+/**
+ * Property 2, with the one exception of Requirement 5.2: a resend gets the first answer, except that a recorded `received`
+ * or `already-holding` is judged against the token as it is now (it carries the current fence, or it is `lost`).
+ */
+function expectedResend(sent: Sent, m: Model): TakeAnswer | PassAnswer {
+  if (sent.recorded === "received" || sent.recorded === "already-holding") return m.judge(sent.recorded, sent.who!);
+  return sent.answer;
 }
 
 async function play(sequence: Op[]) {
@@ -209,8 +242,12 @@ async function play(sequence: Op[]) {
       const got = await run();
       const want = op.t === "take" ? m.take(clock.now, op.who) : op.t === "pass" ? m.pass(clock.now, op.from, op.to) : m.release(clock.now, op.from);
       expect(got).toEqual(want);
-      if (accepted(got)) sent.push({ run, answer: got });
-      else {
+      if (accepted(got)) {
+        if (op.t === "take") {
+          // `recorded` is set by the model's take: what the kit recorded under this key.
+          sent.push({ run, answer: got, who: norm(op.who)!, ...(m.lastRecorded ? { recorded: m.lastRecorded } : {}) });
+        } else sent.push({ run, answer: got });
+      } else {
         // Property 5: a refused request changes nothing, and leaves no record that could block a later valid use of the key.
         expect(await snapshot(store)).toEqual(before);
         expect(await store.getIdempotency(TOKEN, key)).toBeNull();
@@ -225,7 +262,7 @@ async function play(sequence: Op[]) {
       const pool = sent;
       if (pool.length > 0) {
         const again = pool[op.i % pool.length]!;
-        expect(await again.run()).toEqual(again.answer);
+        expect(await again.run()).toEqual(expectedResend(again, m));
         expect(await snapshot(store)).toEqual(before);
       }
     }
@@ -303,8 +340,8 @@ describe("deploy baton: the core", () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...PEOPLE), async (who) => {
         const { baton } = world();
-        expect(await baton.take("deploy:a", who, "same")).toEqual({ result: "received" });
-        expect(await baton.take("deploy:b", who, "same")).toEqual({ result: "received" });
+        expect(await baton.take("deploy:a", who, "same")).toEqual({ result: "received", fence: 0 });
+        expect(await baton.take("deploy:b", who, "same")).toEqual({ result: "received", fence: 0 });
       }),
       { numRuns },
     );
@@ -336,9 +373,9 @@ describe("deploy baton: the core", () => {
           const got = await baton.take(TOKEN, caller, "the-take");
           const after = await baton.status(TOKEN);
           if (caller === "owner") {
-            expect(got).toEqual({ result: "already-holding" });
+            expect(got).toEqual({ result: "already-holding", fence: 0 });
           } else if (e >= MAX && caller === waiters[0]) {
-            expect(got).toEqual({ result: "received" });
+            expect(got).toEqual({ result: "received", fence: 1 });
             expect(after).toMatchObject({ holder: caller, state: "held", version: 1, queue: waiters.slice(1) });
             return;
           } else {
@@ -360,7 +397,7 @@ describe("deploy baton: the core", () => {
         await baton.take(TOKEN, "owner", "create");
         clock.now += MAX + extra;
         expect(await baton.take(TOKEN, "newcomer", "first")).toEqual({ result: "queued", position: 1 });
-        expect(await baton.take(TOKEN, "newcomer", "second")).toEqual({ result: "received" });
+        expect(await baton.take(TOKEN, "newcomer", "second")).toEqual({ result: "received", fence: 1 });
         expect(await baton.status(TOKEN)).toMatchObject({ holder: "newcomer", state: "held", version: 1, queue: [] });
       }),
       { numRuns },
@@ -391,15 +428,15 @@ describe("deploy baton: the core", () => {
           const got = await baton.take(TOKEN, caller, "the-take");
           if (caller === named) {
             // Confirming is not a handover, and the hold limit now counts from this moment.
-            expect(got).toEqual({ result: "received" });
-            expect(await baton.status(TOKEN)).toMatchObject({ holder: named, state: "held", version: 1, queue: rest, heldForMs: 0, leftMs: MAX });
+            expect(got).toEqual({ result: "received", fence: 1 });
+            expect(await baton.status(TOKEN)).toMatchObject({ holder: named, state: "held", version: 1, fence: 1, queue: rest, heldForMs: 0, leftMs: MAX });
             const probe = rest[0] ?? "newcomer";
             clock.now += MAX - 1;
             expect(await baton.take(TOKEN, probe, "early")).toMatchObject({ result: "queued", position: 1 });
             clock.now += 1;
-            expect(await baton.take(TOKEN, probe, "on-time")).toEqual({ result: "received" });
+            expect(await baton.take(TOKEN, probe, "on-time")).toEqual({ result: "received", fence: 2 });
           } else if (e >= LEASE) {
-            expect(got).toEqual({ result: "received" });
+            expect(got).toEqual({ result: "received", fence: 2 });
             expect(await baton.status(TOKEN)).toMatchObject({ holder: caller, state: "held", version: 2, queue: rest.filter((w) => w !== caller) });
           } else {
             const at = rest.indexOf(caller);
@@ -423,7 +460,7 @@ describe("deploy baton: the core", () => {
         expect(await baton.status(TOKEN)).toMatchObject({ holder: waiters[0], state: "delivered", version: 1, queue: waiters.slice(1), leftMs: LEASE });
         // The head confirms it like any named holder, and the hold limit counts from then.
         clock.now += LEASE - 1;
-        expect(await baton.take(TOKEN, waiters[0]!, "confirm")).toEqual({ result: "received" });
+        expect(await baton.take(TOKEN, waiters[0]!, "confirm")).toEqual({ result: "received", fence: 1 });
         expect(await baton.status(TOKEN)).toMatchObject({ holder: waiters[0], state: "held", version: 1, leftMs: MAX });
       }),
       { numRuns },
@@ -451,7 +488,8 @@ describe("deploy baton: the core", () => {
 
         const before = await snapshot(store);
         // The releaser has let go: their own take changes nothing, and a second release changes nothing.
-        expect(await baton.take(TOKEN, holder, "again")).toEqual({ result: "already-holding" });
+        // (the kit answers `already-holding`; the core tells the releaser the truth: they have let go)
+        expect(await baton.take(TOKEN, holder, "again")).toEqual({ result: "lost", holder, state: "released" });
         expect(await baton.pass(TOKEN, holder, undefined, "release-2")).toEqual({ result: "released" });
         expect(await snapshot(store)).toEqual(before);
         // A caller who is not the holder cannot release.

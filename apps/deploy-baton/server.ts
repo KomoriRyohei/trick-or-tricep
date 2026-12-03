@@ -14,7 +14,7 @@ const SHAPES = {
 
 /** What a request leaves in the log. No address, no User-Agent, no key. */
 export interface LogEntry {
-  command: "take" | "pass" | "status";
+  command: "take" | "pass" | "status" | "check";
   token?: string;
   as?: string;
   answer: string;
@@ -32,7 +32,8 @@ export interface ServerOptions {
 type Answer = { result: string } | { error: string };
 
 function httpStatus(a: Answer): number {
-  if ("result" in a) return 200;
+  // `lost` and `stale` are 409, so that a client that only tests for a 2xx is never told it holds what it does not hold.
+  if ("result" in a) return a.result === "lost" || a.result === "stale" ? 409 : 200;
   switch (a.error) {
     case "no-such-token":
       return 404;
@@ -93,6 +94,17 @@ export async function startServer(options: ServerOptions = {}): Promise<{ url: s
       const token = url.searchParams.get("token") ?? "";
       const answer = await baton.status(token);
       log({ command: "status", token, answer: "result" in answer ? answer.result : answer.error });
+      return send(res, answer);
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/check") {
+      const token = url.searchParams.get("token") ?? "";
+      const as = url.searchParams.get("as") ?? "";
+      const raw = url.searchParams.get("fence") ?? "";
+      // Only digits count as a number here. Anything else reaches the core as NaN, which it refuses as bad-input.
+      const fence = /^\d{1,15}$/.test(raw) ? Number(raw) : Number.NaN;
+      const answer = await baton.check(token, as, fence);
+      log({ command: "check", token, as, answer: "result" in answer ? answer.result : answer.error });
       return send(res, answer);
     }
 

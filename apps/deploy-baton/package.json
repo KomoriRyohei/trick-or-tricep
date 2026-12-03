@@ -15,7 +15,9 @@
     "demo": "node demo/race.ts"
   },
   "dependencies": {
-    "@one-baton/kit": "workspace:*"
+    "@modelcontextprotocol/sdk": "^1",
+    "@one-baton/kit": "workspace:*",
+    "zod": "^4"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

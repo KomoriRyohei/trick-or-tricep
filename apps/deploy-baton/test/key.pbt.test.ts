@@ -66,6 +66,72 @@ describe("Property 6: the key derivation", () => {
     );
   });
 
+  // A re-run keeps GITHUB_RUN_ID and gets a new GITHUB_RUN_ATTEMPT (Requirement 8.14).
+  describe("the attempt of a re-run", () => {
+    const attempt = text.filter((s) => s !== "");
+    const keyOf = (i: Input, a: string | undefined) =>
+      deriveKey({
+        command: i.command,
+        token: i.token,
+        who: i.who,
+        env: { GITHUB_RUN_ID: i.runId, ...(a === undefined ? {} : { GITHUB_RUN_ATTEMPT: a }) },
+        random: () => "r",
+      });
+
+    it("the same run and the same attempt give the same key, and it is valid for the core", () => {
+      fc.assert(
+        fc.property(input, attempt, (i, a) => {
+          const k = keyOf(i, a);
+          expect(keyOf({ ...i }, a)).toBe(k);
+          expect(validKey(k)).toBe(true);
+        }),
+        { numRuns },
+      );
+    });
+
+    it("a different attempt of the same run gives a different key (a re-run decides afresh)", () => {
+      fc.assert(
+        fc.property(input, fc.option(attempt, { nil: undefined }), fc.option(attempt, { nil: undefined }), (i, a1, a2) => {
+          fc.pre(a1 !== a2);
+          expect(keyOf(i, a1)).not.toBe(keyOf(i, a2));
+        }),
+        { numRuns: numRuns * 5 },
+      );
+    });
+
+    it("an empty attempt counts as not set", () => {
+      fc.assert(
+        fc.property(input, (i) => {
+          // A block body on purpose: a property that returns the value of `expect(...)` is read by fast-check as its result.
+          expect(keyOf(i, "")).toBe(keyOf(i, undefined));
+        }),
+        { numRuns },
+      );
+    });
+
+    it("the attempt moves across a separator without making two requests look alike", () => {
+      fc.assert(
+        fc.property(fc.string({ maxLength: 8 }), fc.string({ maxLength: 8 }), (a, b) => {
+          const base = { command: "take" as const, runId: "7" };
+          const x = keyOf({ ...base, token: `${a}:${b}`, who: "w" }, "1");
+          const y = keyOf({ ...base, token: a, who: "w" }, `${b}:1`);
+          expect(x).not.toBe(y);
+        }),
+        { numRuns },
+      );
+    });
+
+    it("a given key (--key or BATON_KEY) is used whatever the attempt is", () => {
+      fc.assert(
+        fc.property(input, attempt, fc.stringMatching(/^[a-z0-9]{1,20}$/), (i, a, given) => {
+          const env = { GITHUB_RUN_ID: i.runId, GITHUB_RUN_ATTEMPT: a, BATON_KEY: given };
+          expect(deriveKey({ command: i.command, token: i.token, who: i.who, env, random: () => "r" })).toBe(given);
+        }),
+        { numRuns },
+      );
+    });
+  });
+
   // A release (no named next holder) and a named pass, or two named passes to different callers, are different requests.
   it("for the same run id, token and caller, a different named next holder (or none) gives a different key", () => {
     const target = fc.option(text, { nil: undefined });

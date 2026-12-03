@@ -32,13 +32,13 @@ describe("server", () => {
   it("answers with the status codes of Requirement 7.5", async () => {
     const s = await boot();
     expect(await s.call("GET", "/api/status?token=deploy:web")).toEqual({ status: 404, json: { error: "no-such-token" } });
-    expect(await s.call("POST", "/api/take", { token: "deploy:web", as: "alice", key: "k1" })).toEqual({ status: 200, json: { result: "received" } });
-    expect(await s.call("POST", "/api/take", { token: "deploy:web", as: "alice", key: "k2" })).toEqual({ status: 200, json: { result: "already-holding" } });
+    expect(await s.call("POST", "/api/take", { token: "deploy:web", as: "alice", key: "k1" })).toEqual({ status: 200, json: { result: "received", fence: 0 } });
+    expect(await s.call("POST", "/api/take", { token: "deploy:web", as: "alice", key: "k2" })).toEqual({ status: 200, json: { result: "already-holding", fence: 0 } });
     expect(await s.call("POST", "/api/take", { token: "deploy:web", as: "@Bob", key: "k3" })).toEqual({ status: 200, json: { result: "queued", position: 1 } });
 
     const status = await s.call("GET", "/api/status?token=deploy:web");
     expect(status.status).toBe(200);
-    expect(status.json).toMatchObject({ result: "status", holder: "alice", state: "held", version: 0, queue: ["bob"], heldForMs: 0, leftMs: 30 * 60_000 });
+    expect(status.json).toMatchObject({ result: "status", holder: "alice", state: "held", version: 0, fence: 0, queue: ["bob"], heldForMs: 0, leftMs: 30 * 60_000 });
 
     expect(await s.call("POST", "/api/pass", { token: "deploy:web", as: "bob", to: "carol", key: "p1" })).toEqual({ status: 409, json: { error: "not-holder" } });
     expect(await s.call("POST", "/api/pass", { token: "deploy:web", as: "alice", to: "alice", key: "p2" })).toEqual({ status: 409, json: { error: "self-pass" } });
@@ -55,13 +55,51 @@ describe("server", () => {
     await s.call("POST", "/api/take", { token: t, as: "bob", key: "k2" });
     expect(await s.call("POST", "/api/pass", { token: t, as: "bob", key: "r0" })).toEqual({ status: 409, json: { error: "not-holder" } });
     expect(await s.call("POST", "/api/pass", { token: t, as: "alice", key: "r1" })).toEqual({ status: 200, json: { result: "handed", to: "bob", version: 1 } });
-    expect(await s.call("POST", "/api/take", { token: t, as: "bob", key: "k3" })).toEqual({ status: 200, json: { result: "received" } });
+    expect(await s.call("POST", "/api/take", { token: t, as: "bob", key: "k3" })).toEqual({ status: 200, json: { result: "received", fence: 1 } });
     expect(await s.call("POST", "/api/pass", { token: t, as: "bob", key: "r2" })).toEqual({ status: 200, json: { result: "released" } });
     const status = await s.call("GET", `/api/status?token=${t}`);
     expect(status).toMatchObject({ status: 200, json: { result: "status", holder: "bob", state: "released", leftMs: 0, queue: [] } });
-    expect(await s.call("POST", "/api/take", { token: t, as: "carol", key: "k4" })).toEqual({ status: 200, json: { result: "received" } });
+    expect(await s.call("POST", "/api/take", { token: t, as: "carol", key: "k4" })).toEqual({ status: 200, json: { result: "received", fence: 2 } });
     // A resend of the release gives the first answer.
     expect(await s.call("POST", "/api/pass", { token: t, as: "bob", key: "r2" })).toEqual({ status: 200, json: { result: "released" } });
+  });
+
+  it("a take that is no longer true is 409 lost, with no fence", async () => {
+    const s = await boot();
+    const t = "deploy:web";
+    await s.call("POST", "/api/take", { token: t, as: "alice", key: "k1" });
+    await s.call("POST", "/api/pass", { token: t, as: "alice", to: "bob", key: "p1" });
+    // alice sends her first take again: the token is bob's now (delivered, not confirmed yet).
+    expect(await s.call("POST", "/api/take", { token: t, as: "alice", key: "k1" })).toEqual({
+      status: 409,
+      json: { result: "lost", holder: "bob", state: "delivered" },
+    });
+    expect(await s.call("POST", "/api/take", { token: t, as: "bob", key: "k2" })).toEqual({ status: 200, json: { result: "received", fence: 1 } });
+    expect(await s.call("POST", "/api/take", { token: t, as: "alice", key: "k1" })).toEqual({
+      status: 409,
+      json: { result: "lost", holder: "bob", state: "held" },
+    });
+  });
+
+  it("GET /api/check: 200 current, 409 stale, 404 no-such-token, 400 bad-input", async () => {
+    const s = await boot();
+    const q = (token: string, as: string, fence: string) =>
+      s.call("GET", `/api/check?token=${encodeURIComponent(token)}&as=${encodeURIComponent(as)}&fence=${encodeURIComponent(fence)}`);
+    expect(await q("deploy:web", "alice", "0")).toEqual({ status: 404, json: { error: "no-such-token" } });
+    await s.call("POST", "/api/take", { token: "deploy:web", as: "alice", key: "k1" });
+    expect(await q("deploy:web", "alice", "0")).toEqual({ status: 200, json: { result: "current", fence: 0 } });
+    expect(await q("deploy:web", "alice", "1")).toEqual({ status: 409, json: { result: "stale", holder: "alice", state: "held", fence: 0 } });
+    expect(await q("deploy:web", "bob", "0")).toEqual({ status: 409, json: { result: "stale", holder: "alice", state: "held", fence: 0 } });
+    for (const bad of ["", "x", "-1", "1.5", "99999999999999999999"]) expect(await q("deploy:web", "alice", bad)).toEqual({ status: 400, json: { error: "bad-input" } });
+    expect(await q("deploy:web", "a b", "0")).toEqual({ status: 400, json: { error: "bad-input" } });
+    expect(await q("a b", "alice", "0")).toEqual({ status: 400, json: { error: "bad-input" } });
+    expect((await s.call("GET", "/api/check?token=deploy:web")).status).toBe(400);
+
+    // After the right changes hands, the old holder's number is stale, even though it is the number she was given.
+    await s.call("POST", "/api/pass", { token: "deploy:web", as: "alice", to: "bob", key: "p1" });
+    await s.call("POST", "/api/take", { token: "deploy:web", as: "bob", key: "k2" });
+    expect((await q("deploy:web", "alice", "0")).status).toBe(409);
+    expect(await q("deploy:web", "bob", "1")).toEqual({ status: 200, json: { result: "current", fence: 1 } });
   });
 
   it("rejects a bad body with 400 bad-request and changes nothing", async () => {
@@ -108,7 +146,9 @@ describe("server", () => {
     await s.call("POST", "/api/pass", { token: "deploy:web", as: "alice", to: "bob", key: "k3" });
     await s.call("GET", "/api/status?token=deploy:web");
     await s.call("POST", "/api/take", "not json");
-    expect(s.logs.length).toBeGreaterThanOrEqual(5);
+    await s.call("GET", "/api/check?token=deploy:web&as=alice&fence=0");
+    expect(s.logs.length).toBeGreaterThanOrEqual(6);
+    expect(s.logs.at(-1)).toEqual({ command: "check", token: "deploy:web", as: "alice", answer: "stale" });
     const allowed = new Set(["command", "token", "as", "answer"]);
     for (const entry of s.logs) {
       for (const k of Object.keys(entry)) expect(allowed.has(k)).toBe(true);

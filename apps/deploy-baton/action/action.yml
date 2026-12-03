@@ -10,10 +10,15 @@ inputs:
   url:
     description: Address of the baton server
     required: true
+outputs:
+  fence:
+    description: The fencing number of the right to deploy. It only goes up, so a deploy target can refuse an older one.
+    value: ${{ steps.take.outputs.fence }}
 runs:
   using: composite
   steps:
     - name: Take the baton
+      id: take
       shell: bash
       env:
         BATON_TOKEN: ${{ inputs.token }}

@@ -34,7 +34,14 @@ describe("action/action.yml", () => {
     expect(text).not.toMatch(/\|\||continue-on-error|set \+e/);
   });
 
-  it("sets no key (the CLI derives it from GITHUB_RUN_ID) and calls no other action or service", () => {
+  it("exposes the fence of the take as its output `fence`, which the CLI writes to GITHUB_OUTPUT", () => {
+    expect(text).toMatch(/^outputs:\s*$/m);
+    expect(text).toMatch(/^ {2}fence:\s*$/m);
+    expect(text).toMatch(/^\s+id: take\s*$/m);
+    expect(text).toMatch(/^\s+value: \$\{\{ steps\.take\.outputs\.fence \}\}\s*$/m);
+  });
+
+  it("sets no key (the CLI derives it from GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT) and calls no other action or service", () => {
     expect(text).not.toMatch(/BATON_KEY|--key/);
     expect(text).not.toMatch(/^\s*-?\s*uses:/m);
     expect(text).not.toMatch(/https?:\/\//);

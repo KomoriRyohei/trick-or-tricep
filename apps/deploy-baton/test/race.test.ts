@@ -18,7 +18,7 @@ describe("demo/race.ts", () => {
       race(["--as", "bob", "--at", String(at), "--token", "deploy:demo"], env),
     ]);
     const lines = [a.line, b.line].sort();
-    const winner = lines.find((l) => l.endsWith(": received"));
+    const winner = lines.find((l) => l.endsWith(": received (fence 0)"));
     const loser = lines.find((l) => l.endsWith(": queued (1)"));
     expect(winner).toBeDefined();
     expect(loser).toBeDefined();
@@ -32,7 +32,7 @@ describe("demo/race.ts", () => {
     const at = Date.now() + 300;
     const r = await race(["--as", "alice", "--at", String(at)], { BATON_URL: s.url });
     expect(Date.now()).toBeGreaterThanOrEqual(at);
-    expect(r).toEqual({ code: 0, line: "alice: received" });
+    expect(r).toEqual({ code: 0, line: "alice: received (fence 0)" });
   });
 
   it("rejects wrong arguments with exit 2 and does not touch the server", async () => {
