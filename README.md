@@ -1,6 +1,6 @@
 # One Baton Kit
 
-**Try it:** _(public URL goes here)_ · the ghost at `/`, Deploy Baton at `/baton` (`BATON_URL=<URL>/baton node apps/deploy-baton/bin/baton.ts take prod/web --as you`)
+**Try it:** <https://one-baton-kit.one-baton-edge.workers.dev> · the ghost at `/`, Deploy Baton at [`/baton`](https://one-baton-kit.one-baton-edge.workers.dev/baton) (`BATON_URL=https://one-baton-kit.one-baton-edge.workers.dev/baton node apps/deploy-baton/bin/baton.ts take deploy:web --as you`). Runs on Cloudflare Workers and Durable Objects, one object per baton.
 
 **Two CI jobs deploy at once. A lock is left behind and nobody can release it. A "limited to one" item is handed out twice.** All three are the same bug: one unique thing, passed along without a guarantee.
 
@@ -196,7 +196,7 @@ infra/aws/           deploy script for the public demo (Amazon ECS Express Mode)
 
 ## Status
 
-Works today, on localhost: the kit with its property tests, and both samples end to end.
+Works today: the kit with its property tests, and both samples end to end, on localhost and on the public address above (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)). The ghost's end-to-end run and the baton's two-callers race pass against the public address.
 
 Both samples also run as one container (the ghost at `/`, Deploy Baton at `/baton`), checked locally:
 
@@ -207,7 +207,7 @@ BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take p
 
 Not done yet:
 
-- Hosting on Cloudflare. `apps/edge` runs both samples on Workers and Durable Objects ([`apps/edge/README.md`](apps/edge/README.md), [why](docs/why-durable-objects.md)). It is written and its tests run in Node, but it has not been run on `wrangler dev` or deployed yet.
+- The alarm hand-over on the deployed Worker (the hold there is 10 minutes; it was checked on `wrangler dev` with a short hold), and how the free plan's daily limits hold up under real visitors.
 - Hosting in a container. The container has not been deployed yet; the script for it is in [`infra/aws`](infra/aws) (one instance, because both samples keep state in memory). The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
 - Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.

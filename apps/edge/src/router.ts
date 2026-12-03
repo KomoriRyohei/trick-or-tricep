@@ -29,6 +29,25 @@ const untouchable = new Proxy({}, { get: () => () => { throw new Error("this sto
 
 const text = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
+const html = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
+/** The page at /baton. Plain text in a page: the commands are the real CLI, pointed at this address. */
+export function batonHelp(batonUrl: string): string {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy Baton</title>
+<style>body{margin:0;background:#000;color:#fff;font:16px/1.5 ui-monospace,Menlo,monospace}main{max-width:44rem;margin:0 auto;padding:1.5rem 1rem}h1{font-size:1.4rem}pre{white-space:pre-wrap;word-break:break-word;border:1px solid #555;padding:.8rem}a{color:#fff}p{font-family:system-ui,sans-serif}</style>
+<main><h1>Deploy Baton</h1>
+<p>One right to deploy per target. Exactly one caller holds it: a person at a CLI, a CI job, or an AI agent through MCP. This address is its API; there is no page to click. Try it from a clone of the repository:</p>
+<pre>cd apps/deploy-baton
+export BATON_URL=${batonUrl}
+node bin/baton.ts take deploy:web --as you      # received (fence 0)
+node bin/baton.ts take deploy:web --as friend   # queued (1)
+node bin/baton.ts status deploy:web
+node bin/baton.ts pass deploy:web --as you      # to the head of the queue</pre>
+<p>Or look without a clone: <a href="${batonUrl}/api/status?token=deploy:web">${batonUrl}/api/status?token=deploy:web</a></p>
+<p>A hold ends by itself after 10 minutes, and the right moves to the next in line. Names are labels, not accounts. The other sample, the Faceless Ghost, is at <a href="/">/</a>.</p></main></html>`;
+}
+
 /**
  * The Worker's routing, the same as apps/host: `/healthz`, `/baton` and `/baton/...` (Deploy Baton, prefix removed), the
  * ghost's `/api/...`, and everything else from Static Assets. A request that needs state goes to the one Durable Object of
@@ -40,6 +59,9 @@ export async function route(request: Request, env: RouterEnv): Promise<Response>
   const path = url.pathname;
   try {
     if (request.method === "GET" && path === "/healthz") return text(200, "ok");
+
+    // Someone opened /baton in a browser: Deploy Baton has no page, so say what it is and how to try it.
+    if (request.method === "GET" && (path === BATON_PREFIX || path === BATON_PREFIX + "/")) return html(200, batonHelp(url.origin + BATON_PREFIX));
 
     if (path === BATON_PREFIX || path.startsWith(BATON_PREFIX + "/")) {
       const rest = path.slice(BATON_PREFIX.length) || "/";

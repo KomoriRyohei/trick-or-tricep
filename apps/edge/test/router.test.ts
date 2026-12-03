@@ -82,8 +82,14 @@ describe("routing", () => {
     expect([a.status, await a.json()]).toEqual([400, { error: "bad-request" }]);
     const b = await send(env, "/baton/api/status?token=" + encodeURIComponent("no spaces allowed"));
     expect([b.status, await b.json()]).toEqual([400, { error: "bad-input" }]);
-    const c = await send(env, "/baton/");
+    const c = await send(env, "/baton/nothing-here");
     expect([c.status, await c.json()]).toEqual([404, { error: "not-found" }]);
+    // /baton itself, opened in a browser, is a help page with this address in it. It needs no state either.
+    for (const path of ["/baton", "/baton/"]) {
+      const page = await send(env, path);
+      expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
+      expect(await page.text()).toContain("export BATON_URL=");
+    }
     const d = await post(env, "/baton/api/take", "x".repeat(5000));
     expect([d.status, await d.json()]).toEqual([400, { error: "bad-request" }]);
     const e = await post(env, "/api/take", { token: "deploy:apart", as: "carol", key: "k1" });

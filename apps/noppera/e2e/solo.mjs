@@ -125,8 +125,13 @@ try {
   });
   await step("fast-forward: the demo banner shows", async () => {
     await page.click(t.button.fastForward);
-    await sleep(500);
-    expectThat(await page.js(`!document.getElementById("banner").hidden`), "the demo banner is not shown");
+    // Up to 8 seconds: on a real network the answer takes longer than on localhost.
+    let shown = false;
+    for (let i = 0; i < 32 && !shown; i++) {
+      await sleep(250);
+      shown = await page.js(`!document.getElementById("banner").hidden`);
+    }
+    expectThat(shown, "the demo banner is not shown");
   });
   await step("three sample visitors are turned away, then the ghost is taken", async () => {
     await page.until(t.holder.lostMsg, 40000);
