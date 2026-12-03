@@ -1,0 +1,26 @@
+{
+  "name": "@one-baton/deploy-baton",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "One right to deploy per target. Take it, deploy, pass it to a named teammate.",
+  "bin": {
+    "baton": "./bin/baton.ts"
+  },
+  "scripts": {
+    "dev": "node server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "demo": "node demo/race.ts"
+  },
+  "dependencies": {
+    "@one-baton/kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

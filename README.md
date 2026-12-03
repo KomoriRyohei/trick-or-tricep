@@ -7,9 +7,14 @@ The kit keeps two promises, under concurrent requests, resent requests and crash
 - **There is always exactly one holder.**
 - **Each handover happens exactly once.**
 
-It comes with one sample built on it: **The Faceless Ghost**, a face-copying game where one ghost in the world is passed between strangers.
+It comes with two samples built on it, as different from each other as we could make them:
 
-> 日本語の要約：世界に1つしかないものを、増やさず・なくさずに人から人へ渡すためのキットです。同時アクセス・再送・クラッシュがあっても「持ち主は常に1人」「受け渡しはちょうど1回」を守り、それをプロパティベースのテストで確かめています。見本として、世界に1体の「のっぺらぼう」を変顔の真似で奪い合うゲームが入っています。顔は57個の数字だけで扱い、映像は表示も保存も送信もしません。いま動くのは localhost のデモです。
+- **The Faceless Ghost**: a face-copying game where one ghost in the world is passed between strangers (`policy: "pick"`, a phone, the public).
+- **Deploy Baton**: one right to deploy to production per target, passed by name inside a team (`policy: "directed"`, a CLI and CI).
+
+The kit's code is the same for both. Not one line of it changed for the second sample.
+
+> 日本語の要約：世界に1つしかないものを、増やさず・なくさずに人から人へ渡すためのキットです。同時アクセス・再送・クラッシュがあっても「持ち主は常に1人」「受け渡しはちょうど1回」を守り、それをプロパティベースのテストで確かめています。見本は2つ：世界に1体の「のっぺらぼう」を変顔の真似で奪い合うゲームと、チームに1本の「本番デプロイ権」を CLI と CI で受け渡す Deploy Baton です。顔は57個の数字だけで扱い、映像は表示も保存も送信もしません。いま動くのは localhost のデモです。
 
 ## The sample: The Faceless Ghost
 
@@ -44,6 +49,33 @@ corepack pnpm --filter @one-baton/noppera dev     # http://localhost:5173/
 4. Press **Go take it back**.
 
 The demo runs in its own token (`demo-…`). The real ghost never receives a fake try or a fake holder.
+
+## The second sample: Deploy Baton
+
+A team has exactly one right to deploy to production per target. Only the holder, a person or a CI job, may deploy. When done, the holder passes it to a named teammate. Two deploys at once, or a lock nobody can release, cannot happen.
+
+```sh
+corepack pnpm --filter @one-baton/deploy-baton dev      # the server, http://127.0.0.1:5180
+
+cd apps/deploy-baton
+node bin/baton.ts take deploy:web --as ana              # received            (exit 0)
+node bin/baton.ts take deploy:web --as ben              # queued (1)          (exit 1: do not deploy)
+node bin/baton.ts pass deploy:web @ben --as ana         # handed to ben
+node bin/baton.ts status deploy:web
+```
+
+In GitHub Actions, one step keeps a job from deploying unless it holds the baton:
+
+```yaml
+- uses: ./apps/deploy-baton/action
+  with: { token: "deploy:web", as: "ci:web", url: "${{ vars.BATON_URL }}" }
+```
+
+- A holder who disappears does not block the team: after 30 minutes the head of the queue can take the baton, and a hand-over nobody confirms can be taken after 10 minutes.
+- Re-running a CI job does not take or queue twice. The idempotency key is derived from the run id.
+- Two callers at the same instant: exactly one gets it. Try it in two terminals with the commands in [`apps/deploy-baton/README.md`](apps/deploy-baton/README.md), or run `./scripts/demo-deploy-race.sh`.
+
+This sample was specified and written inside Kiro. See [Kiro](#kiro) below.
 
 ## The kit
 
@@ -124,7 +156,7 @@ corepack pnpm -r test                    # everything, 200 runs per property
 PBT_RUNS=2000 corepack pnpm -r test      # deeper
 ```
 
-The tests were also checked the other way round: the implementation was broken on purpose in 28 ways (drop the version condition, ignore a deadline, count a point on every miss, keep the old face after a handover …) and every one of them made a property test fail.
+The tests were also checked the other way round: the implementation was broken on purpose in 35 ways (drop the version condition, ignore a deadline, count a point on every miss, keep the old face after a handover …) and every one of them made a property test fail.
 
 ## Face data
 
@@ -145,9 +177,10 @@ The project is spec-driven, and everything Kiro needs is in `.kiro/` at the repo
 | | |
 |---|---|
 | `.kiro/specs/one-baton-kit/` | `requirements.md` (14 requirements in EARS form, INV-1…8), `design.md` (14 correctness properties, each with the requirements it validates), `tasks.md` |
-| `.kiro/specs/noppera/` | The same three files for the sample (12 requirements, 12 correctness properties) |
+| `.kiro/specs/noppera/` | The same three files for the first sample (12 requirements, 14 correctness properties) |
+| `.kiro/specs/deploy-baton/` | The same three files for the second sample (12 requirements, 6 correctness properties). Written by Kiro's agent |
 | `.kiro/steering/` | `product`, `tech`, `structure`, `privacy`, `invariants` (always included); `voice` (included for files under `apps/noppera/src/copy/`); `run-checks` (manual: type `/run-checks`) |
-| `.kiro/hooks/dev.json` | Six hooks in Kiro's v1 hook format |
+| `.kiro/hooks/dev.json` | Seven hooks in Kiro's v1 hook format |
 
 **Spec to implementation.** Each acceptance criterion is numbered. Each correctness property in `design.md` lists the criteria it validates, and each task in `tasks.md` names the properties and requirements it covers. A property is one fast-check test with the same wording in its name. So a line of the spec can be followed to the test that checks it:
 
@@ -161,6 +194,7 @@ The project is spec-driven, and everything Kiro needs is in `.kiro/` at the repo
 |---|---|---|
 | `kit-invariants-on-save` | The agent saves kit code or tests | Runs the kit's property tests |
 | `noppera-tests-on-save` | The agent saves the sample or its tests | Runs the sample's tests |
+| `deploy-baton-tests-on-save` | The agent saves the second sample or its tests | Runs that sample's tests |
 | `privacy-guard-on-save` | The agent saves app code | Fails if an image could be kept or sent |
 | `voice-check-on-copy-save` | The agent saves the wording | Asks the agent to check it against the voice rules, and that English and Japanese have the same keys |
 | `spec-coverage-on-requirements-save` | The agent saves a spec file | Asks the agent to find properties without a test |
@@ -168,20 +202,32 @@ The project is spec-driven, and everything Kiro needs is in `.kiro/` at the repo
 
 ### Open it in Kiro and check
 
-1. Open this folder in Kiro. The **Specs** panel shows `one-baton-kit` and `noppera`; the **Agent Hooks** panel shows the six hooks; the steering files load with every chat.
+1. Open this folder in Kiro. The **Specs** panel shows `one-baton-kit`, `noppera` and `deploy-baton`; the **Agent Hooks** panel shows the seven hooks; the steering files load with every chat.
 2. Type `/run-checks` in the chat. The agent runs the tests, the deeper run, the privacy guard and the type checks, then walks through the correctness properties and reports any without a test.
 3. Ask the agent to break a promise, for example: *"In `packages/kit/src/store/memory.ts`, remove the condition on `rev` in `commit`."* When it saves, `kit-invariants-on-save` runs and the race property fails with a shrunk counterexample: two people holding the same token. Undo the change.
 4. Open `.kiro/specs/noppera/tasks.md`. Finished tasks are checked; the open ones (HTTPS, DynamoDB, thresholds from real faces) can be run from there.
 
 Kiro's file hooks fire when the agent saves a file, not when you save by hand in the editor.
 
-Checked in the Kiro IDE (1.4.121) on December 3, 2026: Kiro lists both specs with their requirements, design and task list, the six hooks and the steering files. The five always-on steering files were included in the chat. An agent edit of `apps/noppera/src/game/rule.ts` ran `noppera-tests-on-save` and `privacy-guard-on-save` and nothing else; an agent edit that removed the `rev` condition from the memory store ran `kit-invariants-on-save`, which failed.
+### How Kiro was used
+
+The kit and the first sample were written against the specs in `.kiro/specs` by an AI coding assistant working in a terminal, and then opened and checked in Kiro. The second sample, **Deploy Baton, was built in Kiro from start to finish** (Kiro IDE 1.4.121, December 3, 2026):
+
+1. **Spec.** Kiro's agent was given a one-page brief and wrote `requirements.md`, `design.md` and `tasks.md` in `.kiro/specs/deploy-baton`, with the steering files included. While reading the kit it found four behaviours that shaped the design (for example: creating a token records no idempotency key, so a resent first take needs its own check) and left one decision open for the owner as a task.
+2. **Hooks while writing the spec.** Saving the spec fired `spec-coverage-on-requirements-save`; the agent listed which correctness properties had no test yet and scheduled them as tasks.
+3. **Implementation, task by task.** The agent wrote the core and its property tests, then the server, the CLI, the GitHub Actions action and the demo. It ran no shell command: every save fired `deploy-baton-tests-on-save`, and the agent fixed the code from what the hook reported. Twice the tests showed that the spec disagreed with how the kit behaves, and the agent corrected the spec.
+4. **Checked from outside.** The type check and a break-it-on-purpose run were done from a terminal: the code was broken seven ways, six were caught, and the seventh (a derived key that ignored the caller's name) was sent back to Kiro, which added the missing property.
+
+No file under `packages/kit` changed.
+
+Checked in the Kiro IDE (1.4.121) on December 3, 2026: Kiro lists the specs with their requirements, design and task list, the hooks and the steering files. The five always-on steering files were included in the chat. An agent edit of `apps/noppera/src/game/rule.ts` ran `noppera-tests-on-save` and `privacy-guard-on-save` and nothing else; an agent edit that removed the `rev` condition from the memory store ran `kit-invariants-on-save`, which failed.
 
 ## Repository
 
 ```
 packages/kit/        the kit: decide (pure), stores (memory, DynamoDB, fault injection), the store contract
-apps/noppera/        the sample: face numbers, score, sliders, the rule, a local server, the screens, e2e
+apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local server, the screens, e2e
+apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, a GitHub Actions action, a race demo
 infra/site/          Terraform for static hosting (S3 + CloudFront). Not applied yet
 scripts/             build-site.sh, deploy-site.sh, guard-privacy.sh
 .kiro/               specs, steering, hooks
@@ -193,13 +239,12 @@ More about the sample: [`apps/noppera/README.md`](apps/noppera/README.md).
 
 ## Status
 
-Works today, on localhost: the kit with its property tests, and the sample end to end (camera or sliders, English or Japanese).
+Works today, on localhost: the kit with its property tests, the first sample end to end (camera or sliders, English or Japanese), and the second sample (server, CLI, action, race demo).
 
 Not done yet:
 
-- Hosting. The sample keeps state in memory, and the DynamoDB store is written but has not run against DynamoDB.
+- Hosting. Both samples keep state in memory, and the DynamoDB store is written but has not run against DynamoDB. The GitHub Actions action has not run on a GitHub runner.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera. They will be set again from real tries.
-- A second sample (a deploy baton, `policy: "directed"`): [`second-sample.md`](second-sample.md).
 
 ## License
 

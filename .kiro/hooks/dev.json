@@ -24,6 +24,17 @@
       "timeout": 120
     },
     {
+      "name": "deploy-baton-tests-on-save",
+      "description": "After the agent saves the deploy-baton sample or its tests, run its tests: one winner when two take at once, no double take on a CI re-run.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/deploy-baton/.*\\.(ts|mjs)$",
+      "action": {
+        "type": "command",
+        "command": "./scripts/hook-test.sh @one-baton/deploy-baton"
+      },
+      "timeout": 120
+    },
+    {
       "name": "privacy-guard-on-save",
       "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
       "trigger": "PostFileSave",

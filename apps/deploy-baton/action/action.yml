@@ -1,0 +1,22 @@
+name: Take the deploy baton
+description: Take the right to deploy. Fails the job unless this job holds it.
+inputs:
+  token:
+    description: Token id of the target, for example deploy:web
+    required: true
+  as:
+    description: Name of this caller, for example ci:web
+    required: true
+  url:
+    description: Address of the baton server
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Take the baton
+      shell: bash
+      env:
+        BATON_TOKEN: ${{ inputs.token }}
+        BATON_AS: ${{ inputs.as }}
+        BATON_URL: ${{ inputs.url }}
+      run: node "${{ github.action_path }}/../bin/baton.ts" take "$BATON_TOKEN"
