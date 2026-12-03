@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { DeleteCommand, GetCommand, QueryCommand, TransactWriteCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import type { AppItem, Hop, Outcome, TokenState, Waiter } from "../core/types.ts";
 import type { BatonStore, Loaded } from "./types.ts";
@@ -25,7 +24,16 @@ export interface DynamoStoreOptions {
  */
 const pad = (n: number, width: number) => String(n).padStart(width, "0");
 const tokenPk = (id: string) => `TOKEN#${id}`;
-const isCancelled = (error: unknown) => (error as { name?: string })?.name === "TransactionCanceledException";
+/**
+ * True when the transaction was cancelled because a condition did not hold or another transaction touched the same items:
+ * the cases where reading again and deciding again is the right thing. Throttling, validation and size errors are thrown.
+ */
+const isConflict = (error: unknown): boolean => {
+  const e = error as { name?: string; CancellationReasons?: { Code?: string }[] };
+  if (e?.name !== "TransactionCanceledException") return false;
+  const codes = (e.CancellationReasons ?? []).map((r) => r.Code ?? "None").filter((c) => c !== "None");
+  return codes.length > 0 && codes.every((c) => c === "ConditionalCheckFailed" || c === "TransactionConflict");
+};
 
 /**
  * DynamoDB store. One `commit` is one `TransactWriteItems`: every condition holds and every item is written, or nothing is.
@@ -77,7 +85,7 @@ export function dynamoStore(options: DynamoStoreOptions): BatonStore {
         );
         return "ok";
       } catch (error) {
-        if (isCancelled(error)) return "exists";
+        if (isConflict(error)) return "exists";
         throw error;
       }
     },
@@ -88,7 +96,7 @@ export function dynamoStore(options: DynamoStoreOptions): BatonStore {
       const items: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]["TransactItems"]> = [];
 
       if (plan.next) items.push({ Put: { TableName: table, Item: { PK, SK: "STATE", rev: plan.next.rev, state: JSON.stringify(plan.next) }, ...revIs } });
-      else items.push({ ConditionCheck: { TableName: table, Key: { PK, SK: "STATE" }, ...revIs } });
+      else if (plan.expectRev !== null) items.push({ ConditionCheck: { TableName: table, Key: { PK, SK: "STATE" }, ...revIs } });
 
       if (plan.appendHop) {
         const hop = JSON.stringify(plan.appendHop);
@@ -105,12 +113,23 @@ export function dynamoStore(options: DynamoStoreOptions): BatonStore {
         items.push({ Put: { TableName: table, Item: { PK, SK: `WAIT#${pad(plan.enqueue.seq, 12)}`, waiter: JSON.stringify(plan.enqueue) }, ConditionExpression: notExists } });
         items.push({ Put: { TableName: table, Item: { PK, SK: `MEMBER#${plan.enqueue.participant}`, seq: plan.enqueue.seq }, ConditionExpression: notExists } });
       }
+      // App records are updated in place and deleted by a tombstone, so a record's rev only ever goes up.
+      const appIs = (expectRev: number | null) =>
+        expectRev === null
+          ? { ConditionExpression: "attribute_not_exists(PK) OR deleted = :gone", values: { ":gone": true } }
+          : { ConditionExpression: "rev = :rev AND attribute_not_exists(deleted)", values: { ":rev": expectRev } };
       for (const w of plan.appWrites) {
         const Key = { PK: `APP#${w.key}`, SK: "APP" };
-        const condition =
-          w.expectRev === null ? { ConditionExpression: notExists } : { ConditionExpression: "rev = :rev", ExpressionAttributeValues: { ":rev": w.expectRev } };
-        if ("delete" in w) items.push({ Delete: { TableName: table, Key, ...condition } });
-        else items.push({ Put: { TableName: table, Item: { ...Key, rev: (w.expectRev ?? 0) + 1, value: JSON.stringify(w.value ?? null) }, ...condition } });
+        const { ConditionExpression, values } = appIs(w.expectRev);
+        if ("delete" in w) {
+          items.push({ Update: { TableName: table, Key, ConditionExpression, UpdateExpression: "SET rev = rev + :one, deleted = :gone REMOVE #v", ExpressionAttributeNames: { "#v": "value" }, ExpressionAttributeValues: { ...values, ":one": 1, ":gone": true } } });
+        } else {
+          items.push({ Update: { TableName: table, Key, ConditionExpression, UpdateExpression: "SET rev = if_not_exists(rev, :zero) + :one, #v = :value REMOVE deleted", ExpressionAttributeNames: { "#v": "value" }, ExpressionAttributeValues: { ...values, ":zero": 0, ":one": 1, ":value": JSON.stringify(w.value ?? null) } } });
+        }
+      }
+      for (const c of plan.appChecks) {
+        const { ConditionExpression, values } = appIs(c.expectRev);
+        items.push({ ConditionCheck: { TableName: table, Key: { PK: `APP#${c.key}`, SK: "APP" }, ConditionExpression, ExpressionAttributeValues: values } });
       }
       items.push({
         Put: {
@@ -126,14 +145,13 @@ export function dynamoStore(options: DynamoStoreOptions): BatonStore {
         },
       });
 
-      // The request token covers the SDK's own resends of this exact attempt. It includes `expectRev`
-      // because a retry after a conflict is a different transaction and must not reuse the token.
-      const ClientRequestToken = createHash("sha256").update(`${tokenId}\n${plan.idempotency.key}\n${plan.expectRev}`).digest("hex").slice(0, 36);
+      // No ClientRequestToken: a retry after a conflict is a different transaction, and double commits are
+      // already impossible because of the `rev` condition and the idempotency item.
       try {
-        await client.send(new TransactWriteCommand({ TransactItems: items, ClientRequestToken }));
+        await client.send(new TransactWriteCommand({ TransactItems: items }));
         return "ok";
       } catch (error) {
-        if (isCancelled(error)) return "conflict";
+        if (isConflict(error)) return "conflict";
         throw error;
       }
     },
@@ -154,7 +172,7 @@ export function dynamoStore(options: DynamoStoreOptions): BatonStore {
       const out: Record<string, AppItem | null> = {};
       for (const key of keys) {
         const hit = await client.send(new GetCommand({ TableName: table, Key: { PK: `APP#${key}`, SK: "APP" }, ConsistentRead: true }));
-        out[key] = hit.Item ? { rev: hit.Item.rev as number, value: JSON.parse(hit.Item.value as string) } : null;
+        out[key] = hit.Item && !hit.Item.deleted ? { rev: hit.Item.rev as number, value: JSON.parse(hit.Item.value as string) } : null;
       }
       return out;
     },

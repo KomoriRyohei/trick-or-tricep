@@ -223,10 +223,11 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
                 : await kit.pass(T, { from: s.p, idempotencyKey: `k${n}` });
             const after = await snapshot(store);
             checkInvariants(after);
-            // A waiter is never handed the token before its not-before time.
-            if (hasHop(outcome) && s.t === "pass") {
-              const waiter = before.queue.find((w) => w.participant === after.state.holder)!;
-              expect(waiter.notBefore === null || waiter.notBefore <= clock).toBe(true);
+            // Requirement 3.5: nobody receives the token before their not-before time, whichever way it reaches them.
+            if (hasHop(outcome)) {
+              const waiter = before.queue.find((w) => w.participant === after.state.holder);
+              const notBefore = waiter ? waiter.notBefore : s.t === "claim" && s.wait !== null ? clock + s.wait : null;
+              expect(notBefore === null || notBefore <= clock).toBe(true);
             }
             // Expiry never leaves the token without a holder, and the holder changes only together with a hop.
             expect(after.state.holder !== before.state.holder).toBe(hasHop(outcome));
@@ -234,6 +235,163 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
         }),
         { numRuns },
       );
+    });
+
+    it("INV-1: a delivered token can be taken by someone else exactly when its lease has run out (2.5, 12.2)", async () => {
+      await fc.assert(
+        fc.asyncProperty(fc.integer({ min: 1, max: 60 }), fc.integer({ min: 0, max: 120 }), async (lease, elapsed) => {
+          const store = await makeStore();
+          let clock = 1000;
+          const kit = createBatonKit({ store, config: { policy: "directed", deliveryLease: lease }, now: () => clock });
+          await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+          await kit.pass(T, { from: "a", to: "b", idempotencyKey: "k1" });
+          clock += elapsed;
+          const outcome = await kit.claim(T, { participant: "c", idempotencyKey: "k2" });
+          const snap = await snapshot(store);
+          checkInvariants(snap);
+          if (elapsed >= lease) {
+            expect(label(outcome)).toBe("received");
+            expect(snap.state.holder).toBe("c");
+          } else {
+            expect(outcome).toEqual({ result: "queued", position: 1 });
+            expect(snap.state.holder).toBe("b");
+          }
+        }),
+        { numRuns },
+      );
+    });
+
+    it("INV-1 INV-5: a token held past its limit goes to the head of the queue, and only to the head (2.6, 12.1)", async () => {
+      await fc.assert(
+        fc.asyncProperty(fc.integer({ min: 5, max: 60 }), fc.integer({ min: 0, max: 120 }), fc.constantFrom("b", "c", "d"), async (maxHold, elapsed, who) => {
+          const store = await makeStore();
+          let clock = 1000;
+          const kit = createBatonKit({ store, config: { policy: "queue", maxHold }, now: () => clock });
+          await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+          await kit.claim(T, { participant: "b", idempotencyKey: "k1" });
+          await kit.claim(T, { participant: "c", idempotencyKey: "k2" });
+          clock += elapsed;
+          const outcome = await kit.claim(T, { participant: who, idempotencyKey: "k3" });
+          const snap = await snapshot(store);
+          checkInvariants(snap);
+          if (who === "b" && elapsed >= maxHold) {
+            expect(label(outcome)).toBe("received");
+            expect(snap.state.holder).toBe("b");
+            expect(snap.queue.map((w) => w.participant)).toEqual(["c"]);
+          } else {
+            expect(label(outcome)).toBe("queued");
+            expect(snap.state.holder).toBe("a");
+          }
+        }),
+        { numRuns },
+      );
+    });
+
+    it("INV-1: ids that are not real participant ids are refused and change nothing", async () => {
+      const junk = fc.oneof(fc.constant(null), fc.constant(undefined), fc.constant(""), fc.integer(), fc.object(), fc.constant("z"));
+      await fc.assert(
+        fc.asyncProperty(junk, junk, fc.boolean(), async (who, to, released) => {
+          const store = await makeStore();
+          const kit = createBatonKit({ store, config: directed, now: () => 1000 });
+          await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+          if (released) await kit.pass(T, { from: "a", idempotencyKey: "k0" });
+          const real = (v: unknown) => typeof v === "string" && v !== "";
+          for (const [n, send] of [
+            () => kit.claim(T, { participant: who as string, idempotencyKey: "k1" }),
+            () => kit.pass(T, { from: "a", to: to as string, idempotencyKey: "k2" }),
+            () => kit.pass(T, { from: who as string, idempotencyKey: "k3" }),
+          ].entries()) {
+            const before = await snapshot(store);
+            const outcome = await send();
+            const after = await snapshot(store);
+            checkInvariants(after);
+            const bad = n === 1 ? to !== undefined && !real(to) : !real(who);
+            if (bad) {
+              expect(outcome).toEqual({ error: "INVALID_INPUT" });
+              expect(after).toEqual(before);
+            }
+          }
+          await expect(kit.createToken({ tokenId: "other", firstHolder: who as string, payload: null }).then(() => real(who))).resolves.toBe(true).catch(() => expect(real(who)).toBe(false));
+        }),
+        { numRuns },
+      );
+    });
+
+    it("INV-2: the same request sent several times at once is answered once and adds at most one hop (5.1)", async () => {
+      await fc.assert(
+        fc.asyncProperty(fc.scheduler(), fc.array(opArb, { maxLength: 6 }), opArb, fc.integer({ min: 2, max: 4 }), async (s, prefix, op, copies) => {
+          const store = await makeStore();
+          let clock = 1000;
+          const kit = createBatonKit({ store, config: directed, now: () => clock });
+          await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+          for (const [n, earlier] of prefix.entries()) {
+            clock++;
+            await exec(kit, earlier, `p${n}`);
+          }
+          const before = await snapshot(store);
+          const racing = createBatonKit({ store: interleaved(store, s), config: directed, now: () => 5000 });
+          const outcomes = await s.waitFor(Promise.all(Array.from({ length: copies }, () => exec(racing, op, "same"))));
+          for (const outcome of outcomes) expect(outcome).toEqual(outcomes[0]);
+          const after = await snapshot(store);
+          checkInvariants(after);
+          expect(after.hops.length - before.hops.length).toBe(hasHop(outcomes[0]!) ? 1 : 0);
+        }),
+        { numRuns },
+      );
+    });
+
+    it("13.5: a pick whose rule read an app record does not commit if that record changed before the commit", async () => {
+      const gated: PickRule<{ cards: string[] }> = {
+        pick(payload, index, ctx) {
+          if ((ctx.app.gate?.value as string | undefined) !== "open") throw new Error("the gate is closed");
+          return { handover: false, drawn: payload.cards[index], payload };
+        },
+      };
+      await fc.assert(
+        fc.asyncProperty(fc.scheduler(), async (s) => {
+          const base = await makeStore();
+          const order: string[] = [];
+          const logged: BatonStore = {
+            ...base,
+            commit: async (tokenId, plan) => {
+              const result = await base.commit(tokenId, plan);
+              if (result === "ok") order.push(tokenId);
+              return result;
+            },
+          };
+          const config: KitConfig<{ cards: string[] }> = { policy: "pick", rule: gated };
+          const setup = createBatonKit({ store: base, config, now: () => 1000 });
+          await setup.createToken({ tokenId: T, firstHolder: "a", payload: { cards: FRESH_HAND } });
+          await setup.createToken({ tokenId: "gatekeeper", firstHolder: "g", payload: { cards: [] } });
+          await setup.arrange("gatekeeper", { from: "g", payload: { cards: [] }, idempotencyKey: "open", appWrites: [{ key: "gate", expectRev: null, value: "open" }] });
+          const racing = createBatonKit({ store: interleaved(logged, s), config, now: () => 2000 });
+          const seen = (await setup.peek(T))!.rev;
+          const [picked, closed] = await s.waitFor(
+            Promise.all([
+              racing.pick(T, { participant: "b", index: 1, expectVersion: seen, idempotencyKey: "pick", appReads: ["gate"] }),
+              racing.arrange("gatekeeper", { from: "g", payload: { cards: [] }, idempotencyKey: "close", appWrites: [{ key: "gate", expectRev: 1, value: "closed" }] }),
+            ]),
+          );
+          expect(closed).toEqual({ result: "arranged" });
+          // If the gate was closed first, the pick must have been refused: it may not commit on what it read earlier.
+          if (order.indexOf("gatekeeper") < order.indexOf(T) || !order.includes(T)) expect(picked).toEqual({ error: "RULE_REJECTED" });
+          else expect(label(picked)).toBe("picked");
+        }),
+        { numRuns },
+      );
+    });
+
+    it("13.5: an app record that was deleted and written again never accepts a writer holding the old rev", async () => {
+      const store = await makeStore();
+      const kit = createBatonKit({ store, config: directed, now: () => 1000 });
+      await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+      const write = (key: string, appWrites: AppWrite[]) => kit.arrange(T, { from: "a", payload: null, idempotencyKey: key, appWrites });
+      expect(await write("w1", [{ key: "face", expectRev: null, value: 1 }])).toEqual({ result: "arranged" });
+      expect(await write("w2", [{ key: "face", expectRev: 1, delete: true }])).toEqual({ result: "arranged" });
+      expect((await store.getApp(["face"])).face).toBeNull();
+      expect(await write("w3", [{ key: "face", expectRev: null, value: 2 }])).toEqual({ result: "arranged" });
+      expect(await write("stale", [{ key: "face", expectRev: 1, value: 99 }])).toEqual({ error: "CONTENDED" });
+      expect((await store.getApp(["face"])).face?.value).toBe(2);
     });
 
     it("INV-1 INV-6: operations racing each other end as if they had run one at a time in some order", async () => {
@@ -395,6 +553,7 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
         dequeue: null,
         enqueue: null,
         appWrites: [],
+        appChecks: [],
         idempotency: { key: "fresh", requestHash: "h", outcome: { result: "handed", hop } as Outcome },
       };
       const stranger: Waiter = { participant: "z", place: null, enqueuedAt: 0, notBefore: null, seq: 999 };
@@ -405,6 +564,7 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
         { ...good, dequeue: stranger },
         { ...good, enqueue: queue[0]! },
         { ...good, appWrites: [{ key: "never-written", expectRev: 3, value: 1 }] },
+        { ...good, appChecks: [{ key: "never-written", expectRev: 3 }] },
       ];
       for (const plan of bad) {
         expect(await store.commit(T, plan)).toBe("conflict");
@@ -557,6 +717,21 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
       );
     });
 
+    it("INV-2: a handover whose response was lost is still announced when the request is sent again (6.2, 8.1)", async () => {
+      const inner = await makeStore();
+      let crash = true;
+      const store = faultyStore(inner, () => (crash ? "crashAfterCommit" : null));
+      const seen: number[] = [];
+      const kit = createBatonKit({ store, config: directed, now: () => 1000, onArrive: (event) => void seen.push(event.version) });
+      await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+      await expect(kit.pass(T, { from: "a", to: "b", idempotencyKey: "k1" })).rejects.toBeInstanceOf(InjectedCrash);
+      expect(seen).toEqual([]);
+      crash = false;
+      expect(label(await kit.pass(T, { from: "a", to: "b", idempotencyKey: "k1" }))).toBe("handed");
+      expect(seen).toEqual([1]);
+      expect((await inner.hops(T)).length).toBe(2);
+    });
+
     it("INV-2: an arrival is announced only after its hop is committed, once per hop even when the handler fails first (8.1–8.4)", async () => {
       await fc.assert(
         fc.asyncProperty(fc.array(opArb, { maxLength: 25 }), fc.array(fc.boolean(), { maxLength: 25 }), async (ops, failures) => {
@@ -579,6 +754,8 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
           for (const [n, op] of ops.entries()) {
             clock++;
             await exec(kit, op, `k${n}`);
+            // 8.1: with a handler that works, every committed hop has been announced by the time the operation returns.
+            if (failures.length === 0) expect(seen).toEqual((await store.hops(T)).slice(1).map((h) => h.version));
           }
           failures.length = 0;
           await kit.flushNotices(T);

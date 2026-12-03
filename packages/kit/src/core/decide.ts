@@ -18,13 +18,14 @@ export function decide<P>(
   cfg: KitConfig<P>,
   app: Readonly<Record<string, AppItem | null>> = {},
 ): Decision<P> {
-  const write = (next: Partial<TokenState<P>>, extra: Partial<Pick<Write<P>, "appendHop" | "dequeue" | "enqueue" | "appWrites">> = {}): Write<P> => ({
+  const write = (next: Partial<TokenState<P>>, extra: Partial<Pick<Write<P>, "appendHop" | "dequeue" | "enqueue" | "appWrites" | "appChecks">> = {}): Write<P> => ({
     expectRev: state.rev,
     next: { ...state, ...next, rev: state.rev + 1 },
     appendHop: null,
     dequeue: null,
     enqueue: null,
     appWrites: [],
+    appChecks: [],
     ...extra,
   });
 
@@ -34,11 +35,13 @@ export function decide<P>(
    */
   const noWrite = (outcome: Outcome): Decision<P> => ({
     outcome,
-    write: { expectRev: state.rev, next: null, appendHop: null, dequeue: null, enqueue: null, appWrites: [] },
+    write: { expectRev: null, next: null, appendHop: null, dequeue: null, enqueue: null, appWrites: [], appChecks: [] },
   });
 
   /** The one place where the holder changes. Always exactly one hop, always one new holder. */
   const handover = (to: ParticipantId, toPlace: Place | null, status: Status, appWrites: AppWrite[] = []) => {
+    // INV-1: the next holder is always a real participant. The kit validates input; this is the last line of defence.
+    if (typeof to !== "string" || to === "") throw new TypeError("the next holder must be a participant id");
     const hop: Hop = {
       version: state.version + 1,
       from: state.holder,
@@ -73,7 +76,8 @@ export function decide<P>(
         // The assigned holder has now seen it. No hop: the holder did not change.
         return {
           outcome: { result: "received", hop: null },
-          write: write({ status: "held", deliveryDeadline: null, holderPlace: cmd.place ?? state.holderPlace }),
+          // `since` restarts here: the hold limit counts from when the holder actually has it.
+          write: write({ status: "held", since: now, deliveryDeadline: null, holderPlace: cmd.place ?? state.holderPlace }),
         };
       }
       const position = queue.findIndex((w) => w.participant === p);
@@ -81,8 +85,11 @@ export function decide<P>(
         const { hop, plan } = handover(p, cmd.place ?? queue[position]?.place ?? null, "held");
         return { outcome: { result: "received", hop } as Outcome, write: plan };
       };
-      if (state.status === "released") return takeIt();
-      if (state.status === "delivered" && state.deliveryDeadline !== null && now >= state.deliveryDeadline) return takeIt();
+      // Requirement 3.5 holds on every path: nobody receives the token before their own not-before time.
+      const notBefore = position >= 0 ? queue[position]!.notBefore : (cmd.notBefore ?? null);
+      const mayTake = notBefore === null || notBefore <= now;
+      if (mayTake && state.status === "released") return takeIt();
+      if (mayTake && state.status === "delivered" && state.deliveryDeadline !== null && now >= state.deliveryDeadline) return takeIt();
       if (state.status === "held" && cfg.maxHold != null && now - state.since >= cfg.maxHold) {
         // Expiry is judged here, on a claim, never by a timer: the holder is never null in between.
         if (queue.find(eligible)?.participant === p) return takeIt();
@@ -96,9 +103,10 @@ export function decide<P>(
       if (cfg.policy === "pick") return fail("WRONG_POLICY");
       if (cmd.from !== state.holder) return fail("NOT_HOLDER");
       if (cmd.to !== undefined) {
-        if (cfg.policy !== "directed") return fail("WRONG_POLICY");
         if (cmd.to === cmd.from) return fail("SELF_PASS");
+        if (cfg.policy !== "directed") return fail("WRONG_POLICY");
         const known = queue.find((w) => w.participant === cmd.to);
+        if (known && !eligible(known)) return fail("NOT_BEFORE");
         const { hop, plan } = handover(cmd.to, known?.place ?? null, "delivered");
         return { outcome: { result: "handed", hop }, write: plan };
       }
@@ -124,20 +132,27 @@ export function decide<P>(
         return fail("RULE_REJECTED");
       }
       const appWrites = picked.appWrites ?? [];
+      const written = new Set(appWrites.map((w) => w.key));
+      if (written.size !== appWrites.length) return fail("RULE_REJECTED");
+      // What the rule read but did not write is checked at commit too: the decision rests on it.
+      const appChecks = Object.keys(app).filter((key) => !written.has(key)).map((key) => ({ key, expectRev: app[key]?.rev ?? null }));
       if (picked.handover) {
         const { hop, plan } = handover(cmd.participant, cmd.place, "held", appWrites);
         plan.next!.payload = picked.payload;
+        plan.appChecks = appChecks;
         return { outcome: { result: "picked", handover: true, drawn: picked.drawn, hop }, write: plan };
       }
       return {
         outcome: { result: "picked", handover: false, drawn: picked.drawn, hop: null },
-        write: write({ payload: picked.payload }, { appWrites }),
+        write: write({ payload: picked.payload }, { appWrites, appChecks }),
       };
     }
 
     case "arrange": {
       if (cmd.from !== state.holder) return fail("NOT_HOLDER");
-      return { outcome: { result: "arranged" }, write: write({ payload: cmd.payload as P }) };
+      const appWrites = cmd.appWrites ?? [];
+      if (new Set(appWrites.map((w) => w.key)).size !== appWrites.length) return fail("INVALID_INPUT");
+      return { outcome: { result: "arranged" }, write: write({ payload: cmd.payload as P }, { appWrites }) };
     }
   }
 }

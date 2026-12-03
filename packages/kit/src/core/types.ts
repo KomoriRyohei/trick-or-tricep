@@ -59,7 +59,7 @@ export type Command =
   | { kind: "claim"; participant: ParticipantId; place: Place | null; idempotencyKey: string; notBefore?: number | null }
   | { kind: "pass"; from: ParticipantId; to?: ParticipantId; idempotencyKey: string }
   | { kind: "pick"; participant: ParticipantId; place: Place | null; index: number; expectVersion: number; idempotencyKey: string; appReads?: string[] }
-  | { kind: "arrange"; from: ParticipantId; payload: unknown; idempotencyKey: string };
+  | { kind: "arrange"; from: ParticipantId; payload: unknown; idempotencyKey: string; appWrites?: AppWrite[] };
 
 export type ErrorCode =
   | "NOT_HOLDER"
@@ -68,6 +68,8 @@ export type ErrorCode =
   | "IDEMPOTENCY_MISMATCH"
   | "WRONG_POLICY"
   | "RULE_REJECTED"
+  | "NOT_BEFORE"
+  | "INVALID_INPUT"
   | "NO_TOKEN";
 
 export type Outcome =
@@ -120,8 +122,11 @@ export interface KitConfig<P = unknown> {
 
 /** Everything one operation writes. A store commits all of it or none of it. */
 export interface WritePlan<P = unknown> {
-  /** Condition: the token's `rev` is still this. */
-  expectRev: number;
+  /**
+   * Condition: the token's `rev` is still this. Null only when `next` is null: an answer that changes nothing
+   * was right at the moment it was read, so it is recorded without racing against other writers.
+   */
+  expectRev: number | null;
   /** The new state, or null when nothing about the token changes and only the idempotency record is written. */
   next: TokenState<P> | null;
   /** Condition: no hop with this version exists yet. */
@@ -132,6 +137,8 @@ export interface WritePlan<P = unknown> {
   enqueue: Waiter | null;
   /** Conditional writes to app records, in the same transaction. */
   appWrites: AppWrite[];
+  /** Condition only: app records the rule read but did not write must still be as they were read. */
+  appChecks: { key: string; expectRev: number | null }[];
   /** Condition: this key has not been recorded yet. */
   idempotency: { key: string; requestHash: string; outcome: Outcome };
 }

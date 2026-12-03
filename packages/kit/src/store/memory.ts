@@ -14,7 +14,13 @@ const copy = <T>(v: T): T => structuredClone(v);
 /** In-memory store for tests and local runs. `commit` checks every condition first, then applies everything. */
 export function memoryStore(): BatonStore {
   const tokens = new Map<string, Row>();
-  const app = new Map<string, AppItem>();
+  // A deleted app record stays as a tombstone so that its rev never goes back to 1.
+  const app = new Map<string, AppItem & { deleted?: true }>();
+  const live = (key: string) => {
+    const item = app.get(key);
+    return item && !item.deleted ? item : undefined;
+  };
+  const holds = (key: string, expectRev: number | null) => (expectRev === null ? live(key) === undefined : live(key)?.rev === expectRev);
 
   return {
     async load(tokenId): Promise<Loaded | null> {
@@ -31,15 +37,12 @@ export function memoryStore(): BatonStore {
     async commit(tokenId, plan: WritePlan) {
       const row = tokens.get(tokenId);
       if (!row) return "conflict";
-      if (row.state.rev !== plan.expectRev) return "conflict";
+      if (plan.expectRev !== null && row.state.rev !== plan.expectRev) return "conflict";
       if (row.idem.has(plan.idempotency.key)) return "conflict";
       if (plan.appendHop && row.hops.some((h) => h.version === plan.appendHop!.version)) return "conflict";
       if (plan.dequeue && !row.queue.some((w) => w.participant === plan.dequeue!.participant)) return "conflict";
       if (plan.enqueue && row.queue.some((w) => w.participant === plan.enqueue!.participant)) return "conflict";
-      for (const w of plan.appWrites) {
-        const current = app.get(w.key);
-        if (w.expectRev === null ? current !== undefined : current?.rev !== w.expectRev) return "conflict";
-      }
+      for (const w of [...plan.appWrites, ...plan.appChecks]) if (!holds(w.key, w.expectRev)) return "conflict";
       // Every condition holds. From here on nothing can fail, so the write is all or nothing.
       if (plan.next) row.state = copy(plan.next);
       if (plan.appendHop) {
@@ -49,8 +52,9 @@ export function memoryStore(): BatonStore {
       if (plan.dequeue) row.queue = row.queue.filter((w) => w.participant !== plan.dequeue!.participant);
       if (plan.enqueue) row.queue.push(copy(plan.enqueue));
       for (const w of plan.appWrites) {
-        if ("delete" in w) app.delete(w.key);
-        else app.set(w.key, { rev: (w.expectRev ?? 0) + 1, value: copy(w.value) });
+        const rev = (app.get(w.key)?.rev ?? 0) + 1;
+        if ("delete" in w) app.set(w.key, { rev, value: null, deleted: true });
+        else app.set(w.key, { rev, value: copy(w.value) });
       }
       row.idem.set(plan.idempotency.key, copy({ requestHash: plan.idempotency.requestHash, outcome: plan.idempotency.outcome }));
       return "ok";
@@ -68,7 +72,7 @@ export function memoryStore(): BatonStore {
     },
 
     async getApp(keys) {
-      return Object.fromEntries(keys.map((k) => [k, app.has(k) ? copy(app.get(k)!) : null]));
+      return Object.fromEntries(keys.map((k) => [k, live(k) ? { rev: live(k)!.rev, value: copy(live(k)!.value) } : null]));
     },
 
     async pendingNotices(tokenId) {
