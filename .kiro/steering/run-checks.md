@@ -1,14 +1,14 @@
 ---
 inclusion: manual
 ---
-# 確かめる（/run-checks）
+# Verify (/run-checks)
 
-このリポジトリが約束を守っているかを、次の順で確かめて、結果を短く報告してください。失敗したら、そこで止めて原因を調べてください。テストを飛ばしたり弱めたりしないでください。
+Check whether this repository keeps its promises, in the order below, and report the results briefly. If a step fails, stop there and investigate the cause. Do not skip or weaken tests.
 
-1. `corepack pnpm -r test`：キットの不変条件（INV-1〜8）と、のっぺらぼうの決まりのテスト
-2. `PBT_RUNS=2000 corepack pnpm -r test`：同じテストを、性質ごとに2,000回
-3. `./scripts/guard-privacy.sh`：アプリのコードが映像を残したり送ったりしないこと
-4. `corepack pnpm --filter @one-baton/kit exec tsc --noEmit` と `corepack pnpm --filter @one-baton/noppera exec tsc --noEmit`
-5. `.kiro/specs/*/design.md` の Correctness Properties を1つずつ読み、対応する性質のテストが実在することを確かめる（キットは `packages/kit/src/contract/index.ts`、のっぺらぼうは `apps/noppera/test/*.pbt.test.ts` と `apps/noppera/test/copy.test.ts`）
+1. `corepack pnpm -r test`: the kit's invariants (INV-1 to INV-8) and the tests of the ghost's rules
+2. `PBT_RUNS=2000 corepack pnpm -r test`: the same tests, 2,000 runs per property
+3. `./scripts/guard-privacy.sh`: app code does not keep or send video
+4. `corepack pnpm --filter @one-baton/kit exec tsc --noEmit` and `corepack pnpm --filter @one-baton/noppera exec tsc --noEmit`
+5. Read each Correctness Property in `.kiro/specs/*/design.md` one by one, and check that a test for the matching property actually exists (for the kit, `packages/kit/src/contract/index.ts`; for the ghost, `apps/noppera/test/*.pbt.test.ts` and `apps/noppera/test/copy.test.ts`)
 
-報告は、通った数・落ちた数・反例（あれば最小のもの）・spec と違っていた所、の順に。
+Report in this order: the number passed, the number failed, the counterexample (the smallest one, if any), and where the code differed from the spec.

@@ -175,6 +175,8 @@ The project is spec-driven, and everything Kiro needs is in `.kiro/` at the repo
 
 Kiro's file hooks fire when the agent saves a file, not when you save by hand in the editor.
 
+Checked in the Kiro IDE (1.4.121) on December 3, 2026: Kiro lists both specs with their requirements, design and task list, the six hooks and the steering files. The five always-on steering files were included in the chat. An agent edit of `apps/noppera/src/game/rule.ts` ran `noppera-tests-on-save` and `privacy-guard-on-save` and nothing else; an agent edit that removed the `rev` condition from the memory store ran `kit-invariants-on-save`, which failed.
+
 ## Repository
 
 ```
@@ -197,7 +199,6 @@ Not done yet:
 
 - Hosting. The sample keeps state in memory, and the DynamoDB store is written but has not run against DynamoDB.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera. They will be set again from real tries.
-- The hooks' commands were run from a terminal. The hooks have not yet been run from inside the Kiro IDE.
 - A second sample (a deploy baton, `policy: "directed"`): [`second-sample.md`](second-sample.md).
 
 ## License

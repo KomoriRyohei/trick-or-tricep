@@ -2,180 +2,180 @@
 
 ## Introduction
 
-のっぺらぼう（Noppera）は One Baton Kit の見本1。世界に1体だけの「のっぺらぼう」は、最後にその顔を真似しきった人の顔をかぶっている。知らない人の変顔を真似て基準の点を出せば奪える。奪ったら自分の変顔をかぶせて送り出し、次の誰かに奪われるまで「追い返した人数」を数える。
+The Faceless Ghost (Noppera) is sample 1 of One Baton Kit. There is only one ghost in the world (a noppera-bo, a faceless ghost from Japanese folklore), and it wears the face of whoever copied it last. If you copy a stranger's funny face well enough to reach the threshold score, you take the ghost. After taking it, you put your own funny face on it and send it off, and the app counts how many people you turned away until someone else takes it.
 
-のっぺらぼうはキットのバトン1つ（`policy: "pick"`）。持ち主の顔はバトンの `payload` に、挑戦の回数・追い返した人数・歴代の持ち主・通知はアプリの記録に置き、キットの `appWrites` で挑戦と同じトランザクションに入れる。
+The ghost is a single token of the kit (`policy: "pick"`). The holder's face lives in the token's `payload`. The try counts, the number of people turned away, the past holders, and the notices live in app records, and the kit's `appWrites` puts them into the same transaction as the try.
 
-この文書は実装（`apps/noppera`、localhost のデモ）と一致させてある。まだ作っていないもの（本番への配信、都市の表示、本物の顔での基準の決め直し）は tasks.md で未完了にしている。基準値（60、スライダーは70、強さ1.5、3回、10分）は、どれも偽カメラでしか試していない仮の値。
+This document matches the implementation (`apps/noppera`, the localhost demo). Whatever is not built yet (delivery to production, showing the city, re-deciding the threshold with real faces) is left unchecked in tasks.md. The threshold values (60, 70 for sliders, strength 1.5, 3 tries, 10 minutes) are all provisional, and have been tried only with a fake camera.
 
 ## Glossary
 
-- **Noppera**：このアプリ（ブラウザの画面と、点を計算するサーバー）
-- **のっぺらぼう**：世界に1体だけのバトン。顔の無い卵形の仮面に、持ち主の顔のパーツだけが浮かぶ
-- **持ち主**：いまのっぺらぼうを持っている人。ちょうど1人
-- **顔の数字（pose）**：1つの顔を表す57個の数字（表情51＋首の向き6、各 0〜255）。本人の真顔との差。映像ではない
-- **真顔**：カメラを開いた直後の約1秒の平均。その人のふだんの顔
-- **お題**：のっぺらぼうがいまかぶっている顔の数字
-- **一致度**：真似た顔がお題にどれだけ近いか。0〜100（`matchScore`）
-- **強さ**：顔が真顔からどれだけ離れているか（`strength`）。下限は 1.5
-- **基準**：奪うのに要る一致度。カメラは 60（環境変数 `NOPPERA_THRESHOLD`）、スライダーは +10
-- **挑戦**：「これで勝負」を押して、サーバーが採点した1回
-- **追い返した**：挑戦者が同じ持ち主に3回挑んで3回とも届かなかったこと。持ち主の点になる
-- **代（reign）**：1人の持ち主が奪ってから奪われるまで
-- **顔を決めている**：奪った直後、新しい持ち主がお題を置くまでの状態
-- **仮のお題**：新しい持ち主が10分たっても顔を決めないときに使う、奪ったときの真似顔
-- **手で作った顔**：カメラの代わりに、7本のスライダーで作った顔
+- **Noppera**: this app (the browser screen and the server that computes scores)
+- **The ghost**: the one token in the world. An egg-shaped faceless mask on which only the parts of the holder's face float
+- **Holder**: the person who holds the ghost right now. Exactly one person
+- **Pose (face numbers)**: the 57 numbers that describe one face (51 expression values + 6 head-turn values, each 0 to 255), as the difference from the person's resting face. Not video
+- **Resting face**: the average of about the first second after the camera opens. The person's usual face
+- **Target face**: the pose the ghost is wearing right now
+- **Match score**: how close the imitated face is to the target face. 0 to 100 (`matchScore`)
+- **Strength**: how far a face is from the resting face (`strength`). The lower limit is 1.5
+- **Threshold**: the match score needed to take the ghost. 60 for the camera (environment variable `NOPPERA_THRESHOLD`), and +10 for the sliders
+- **Try**: one scored attempt, made by pressing "Try it" and scored by the server
+- **Turned away**: a challenger tried the same holder 3 times and fell short all 3 times. It becomes a point for the holder
+- **Reign**: from the moment one holder takes the ghost until it is taken from them
+- **Arranging**: the state right after a take, until the new holder sets the target face
+- **Stand-in face**: the face the taker was imitating when they took it, used when the new holder does not pick a face within 10 minutes
+- **Hand-made face**: a face made with 7 sliders instead of the camera
 
 ## Requirements
 
-### Requirement 1: 開いたとき
+### Requirement 1: When it opens
 
-**User Story:** 訪れた人として、開いてすぐ、いま何をすればいいかと、誰の顔に挑むのかを知りたい。
-
-#### Acceptance Criteria
-
-1. WHEN 参加者がページを開いたとき THE Noppera SHALL のっぺらぼうを、お題の顔をかぶった仮面（静止）で表示する。
-2. THE Noppera SHALL 一行目に今やること（「この顔を真似て、のっぺらぼうを奪え」）、その下に基準と残りの回数、上に何代目か・持ち主の呼び名・追い返した人数を出す。
-3. THE Noppera SHALL 下に通知と歴代の持ち主の表を出す。
-4. WHILE のっぺらぼうが「顔を決めている」状態で期限の前のとき THE Noppera SHALL 仮面をまっさらで出し、「いま新しい持ち主が顔を決めています」と出して挑戦を受け付けない。期限を過ぎていれば仮のお題（Requirement 5.5）を出す。
-5. WHILE 自分が持ち主のとき THE Noppera SHALL 呼び名の代わりに「あなた」を出し、挑戦の操作の代わりに自分の顔と追い返した人数を出す。
-6. WHILE 画面が見る・待つ・持ち主の状態のとき THE Noppera SHALL 数秒ごとに状態を読み直し、顔や持ち主が変わったら表示を更新する。
-
-### Requirement 2: 真似る（挑戦）
-
-**User Story:** 挑戦者として、お題と自分の顔を並べて見ながら真似て、どれだけ近いかを数字で知りたい。
+**User Story:** As a visitor, I want to know, as soon as it opens, what to do now and whose face I am up against.
 
 #### Acceptance Criteria
 
-1. WHEN 参加者が「真似する（カメラ）」をタップしたとき THE Noppera SHALL カメラを開き、「力を抜いて」と出して約1秒で真顔を取る。
-2. WHEN 真顔を取ったとき THE Noppera SHALL 左にお題の仮面、右に自分の仮面、下に一致度をリアルタイムで出す。
-3. WHEN 参加者が「これで勝負」をタップしたとき THE Noppera SHALL 3・2・1 と数え、直前の8コマの顔の数字の中央値を1つだけサーバーに送り、カメラを止める。
-4. THE Noppera SHALL 点をサーバーで、保存されているお題に対して計算する。端末が出した点は送らず、点を添えた要求は拒む。
-5. WHEN サーバーの点が基準以上のとき THE Noppera SHALL 奪う（Requirement 4）。
-6. WHEN 基準に届かなかったとき THE Noppera SHALL 点と、いちばんずれた部位を1つ（合っていた部位があればそれも）言い、残りの回数を出す（例「眉はいい、口がずれてる。あと2回挑めます」）。
-7. THE Noppera SHALL 1人が同じ持ち主に挑めるのを3回までにする。IF 4回目の挑戦が届いたとき THEN THE Noppera SHALL 何も書かずに拒む（「この持ち主にはもう挑めません。次の持ち主を待ちましょう」）。
-8. IF 勝負のときに顔の数字が3コマ分も取れていないとき THEN THE Noppera SHALL その回を数えずにやり直させる。
-9. IF 持ち主本人が挑戦を送ったとき THEN THE Noppera SHALL 何も書かずに拒む。
+1. WHEN a participant opens the page, THE Noppera SHALL show the ghost as a mask (still) wearing the target face.
+2. THE Noppera SHALL show what to do now on the first line ("Copy this face. Take the ghost."), the threshold and the tries left below it, and above it which reign this is, the holder's nickname, and the number of people turned away.
+3. THE Noppera SHALL show the notices and the table of past holders below.
+4. WHILE the ghost is "arranging" and the deadline has not passed, THE Noppera SHALL show the mask blank, show "The new holder is picking a face", and not accept tries. If the deadline has passed, it shows the stand-in face (Requirement 5.5).
+5. WHILE the viewer is the holder, THE Noppera SHALL show "You" instead of a nickname, and show their own face and the number of people turned away instead of the try controls.
+6. WHILE the screen is in the look, wait, or holder state, THE Noppera SHALL re-read the state every few seconds and update the display when the face or the holder changes.
 
-### Requirement 3: 持ち主の点
+### Requirement 2: Copy (try)
 
-**User Story:** 持ち主として、自分の顔が何人を追い返したかを点として数えたい。
+**User Story:** As a challenger, I want to copy the face while looking at the target face and my own side by side, and to know in numbers how close I am.
 
 #### Acceptance Criteria
 
-1. WHEN 挑戦者が同じ持ち主への3回目でも届かなかったとき THE Noppera SHALL その持ち主の「追い返した人数」を1増やす。
-2. THE Noppera SHALL 挑戦の回数と追い返した人数の更新を、挑戦と同じトランザクションで確定させる（キットの `appWrites`）。クラッシュや再送で、回数も点も二重に数えない。
-3. THE Noppera SHALL 3回目に届いた挑戦者は追い返した人数に数えない。2回以下でやめた挑戦者も数えない。
-4. WHEN 届かなかった挑戦が確定したとき THE Noppera SHALL 持ち主もお題も変えない。
+1. WHEN a participant taps "Copy it (camera)", THE Noppera SHALL open the camera, show "Relax and look straight ahead", and capture the resting face in about 1 second.
+2. WHEN the resting face is captured, THE Noppera SHALL show the target mask on the left, the participant's own mask on the right, and the match score below, in real time.
+3. WHEN a participant taps "Try it", THE Noppera SHALL count down 3, 2, 1, send the median of the pose values of the last 8 frames to the server as a single pose, and stop the camera.
+4. THE Noppera SHALL compute the score on the server, against the stored target face. It does not send a score from the device, and it rejects a request that carries one.
+5. WHEN the server's score is at or above the threshold, THE Noppera SHALL let the participant take the ghost (Requirement 4).
+6. WHEN the score falls short of the threshold, THE Noppera SHALL name the one part that is most off (and also a part that was close, if there was one), and show the tries left (example: "Your brows are close, but your mouth is off. 2 tries left.").
+7. THE Noppera SHALL limit one person to 3 tries against the same holder. IF a 4th try arrives, THEN THE Noppera SHALL write nothing and reject it ("You can't try this holder again. Wait for the next holder.").
+8. IF fewer than 3 frames of pose values were captured at the time of the try, THEN THE Noppera SHALL not count that attempt and have the participant try again.
+9. IF the holder themselves sends a try, THEN THE Noppera SHALL write nothing and reject it.
 
-### Requirement 4: 奪う
+### Requirement 3: The holder's points
 
-**User Story:** 挑戦者として、真似しきったら、のっぺらぼうを確かに自分だけのものにしたい。
-
-#### Acceptance Criteria
-
-1. WHEN 挑戦の点が基準以上のとき THE Noppera SHALL 持ち主を挑戦者に替え、ホップを1つ記録する（キットの `pick` の `handover`）。
-2. WHEN 奪ったとき THE Noppera SHALL 画面を赤くフラッシュし、端末が対応していれば振動させる。
-3. WHEN 奪ったとき THE Noppera SHALL 前の持ち主の代を閉じ（終わりの時刻と奪った人の一致度）、新しい代を始め、前の持ち主に通知を1つ書く。
-4. WHEN 奪ったとき THE Noppera SHALL 前の持ち主の顔の数字を `payload` からその書き込みで消す。
-5. WHEN 奪ったとき THE Noppera SHALL のっぺらぼうを「顔を決めている」状態にし、期限を10分後にする。
-6. IF 同時に2人以上が基準以上を出したとき THEN THE Noppera SHALL 先に確定した1人だけを持ち主にし、ほかには「一瞬差で別の人が奪いました」と出す。
-7. THE Noppera SHALL 奪った人に「自分の顔を決める」を出す。
-
-### Requirement 5: 自分の顔を決める
-
-**User Story:** 新しい持ち主として、真似されにくい自分の変顔を、のっぺらぼうにかぶせて送り出したい。
+**User Story:** As a holder, I want to count how many people my face turned away, as points.
 
 #### Acceptance Criteria
 
-1. WHEN 新しい持ち主が「自分の顔を決める」をタップしたとき THE Noppera SHALL カメラを開き、自分の仮面と顔の強さをリアルタイムで出す。
-2. WHEN 「これで送り出す」をタップしたとき THE Noppera SHALL 3・2・1 と数え、直前の8コマの中央値をお題として送る。
-3. IF お題の強さが下限（1.5）未満のとき THEN THE Noppera SHALL 「それは真顔です」と出してやり直させる。サーバーも同じ下限で拒む。
-4. WHEN 強さが足りたとき THE Noppera SHALL お題を保存し（持ち主だけが書ける。キットの `arrange`）、「顔を決めている」状態を解いて挑戦を受け付ける。
-5. IF 期限（10分）までに顔が決まらなかったとき THEN THE Noppera SHALL 次に読まれた・挑まれたときに（遅延評価）、奪ったときの本人の真似顔を仮のお題にして挑戦を受け付ける。前の持ち主の顔は使わない。
-6. THE Noppera SHALL 持ち主が、期限の後でも、いつでも顔を決め直せるようにする。決め直すと仮のお題は消える。
+1. WHEN a challenger falls short on the 3rd try against the same holder, THE Noppera SHALL add 1 to that holder's number of people turned away.
+2. THE Noppera SHALL commit the update of the try count and of the number of people turned away in the same transaction as the try (the kit's `appWrites`). Neither the count nor the points are counted twice because of a crash or a resend.
+3. THE Noppera SHALL not count a challenger who succeeded on the 3rd try in the number of people turned away. It does not count a challenger who stopped after 2 tries or fewer either.
+4. WHEN a try that fell short is committed, THE Noppera SHALL change neither the holder nor the target face.
 
-### Requirement 6: カメラなしのとき（スライダー）
+### Requirement 4: Take it
 
-**User Story:** カメラを使えない・使いたくない人として、手で顔を作って同じように遊びたい。
+**User Story:** As a challenger, I want, once I have copied it well enough, the ghost to be surely mine alone.
 
 #### Acceptance Criteria
 
-1. IF カメラが拒否された・使えない・顔が見つからないとき THEN THE Noppera SHALL 理由を一言出し、自動でスライダーに切り替える。
-2. THE Noppera SHALL カメラが使えるときも「カメラを使わない」を選べるようにし、`?nocam` で最初からスライダーにできるようにする。
-3. WHEN スライダーで真似るとき THE Noppera SHALL 7本のスライダー（眉、目、視線、口角、結ぶ／すぼめる、口の開き、首の向き）で右の仮面を動かし、一致度をリアルタイムで出す。
-4. THE Noppera SHALL スライダーの挑戦を、お題のうちスライダーで表せる部分とだけ比べ、基準をカメラより10高くする。回数は同じく3回まで。
-5. IF お題にスライダーで表せる部分がほとんど無いとき THEN THE Noppera SHALL 「この顔は手では真似できません」と出し、回数を減らさない。
-6. WHEN スライダーで自分の顔を決めるとき THE Noppera SHALL 同じスライダーで作らせ、強さの下限を同じにし、お題に「手で作った顔」と出す。
+1. WHEN the score of a try is at or above the threshold, THE Noppera SHALL change the holder to the challenger and record one hop (the `handover` of the kit's `pick`).
+2. WHEN the ghost is taken, THE Noppera SHALL flash the screen red and vibrate the device if it supports it.
+3. WHEN the ghost is taken, THE Noppera SHALL close the previous holder's reign (the end time and the taker's match score), start a new reign, and write one notice for the previous holder.
+4. WHEN the ghost is taken, THE Noppera SHALL erase the previous holder's face numbers from `payload` in that same write.
+5. WHEN the ghost is taken, THE Noppera SHALL put the ghost in the "arranging" state and set the deadline 10 minutes later.
+6. IF two or more people reach the threshold at the same time, THEN THE Noppera SHALL make only the one that committed first the holder, and show the others "Someone got there first".
+7. THE Noppera SHALL show the taker "Pick your face".
 
-### Requirement 7: 審査員が一人で試す
+### Requirement 5: Arrange your own face
 
-**User Story:** 審査員として、相手がいなくても、奪う・追い返す・奪われるの全部を3分以内に体験したい。
-
-#### Acceptance Criteria
-
-1. THE Noppera SHALL 開く → 真似る → 奪う → 顔を決める → 送り出す → 追い返す → 奪われる → 奪い返す、を一人で3分以内に終えられるようにする。
-2. THE Noppera SHALL 最初のお題を、スライダーでぴったり作れる顔にする（「手で作った顔」と表示する）。
-3. WHEN 送り出したあと THE Noppera SHALL 「早送りで見る（デモ）」を出す。押すと、自分の顔をかぶった `demo-*` の別トークンを作り、時計を早送りして、見本の挑戦者3人が3回ずつ届かずに追い返され、4人目が奪って自分の顔をかぶせる。画面に「デモのため早送り中」と出す。
-4. THE Noppera SHALL 本物のトークン `noppera` に偽の挑戦や偽の持ち主を入れない。
-5. WHEN 奪われたあと THE Noppera SHALL 「もう一度奪いに行く」を出し、お題を奪った人の顔にする。
-
-### Requirement 8: 通知
-
-**User Story:** 持ち主として、誰を追い返したか、誰に奪われたかを知りたい。
+**User Story:** As a new holder, I want to put a funny face of my own that is hard to copy on the ghost, and send it off.
 
 #### Acceptance Criteria
 
-1. WHEN 挑戦者を追い返したとき THE Noppera SHALL 持ち主に通知する（「ナイロビの猫舌の人：一致度37、追い返した（これで1人）」）。一致度はその挑戦者の3回の最高。
-2. WHEN のっぺらぼうを奪われたとき THE Noppera SHALL 前の持ち主に通知する（「ソウルの二度寝した人に顔を奪われました（一致度91）。追い返した人 3」）。
-3. THE Noppera SHALL 通知を画面の中に出す（新しい順、最大20件）。プッシュ通知は使わない。
-4. THE Noppera SHALL 通知に顔の数字を入れない。
+1. WHEN a new holder taps "Pick your face", THE Noppera SHALL open the camera and show their own mask and the strength of their face in real time.
+2. WHEN "Send it off" is tapped, THE Noppera SHALL count down 3, 2, 1, and send the median of the last 8 frames as the target face.
+3. IF the strength of the target face is below the lower limit (1.5), THEN THE Noppera SHALL show "That's a blank face" and have the participant try again. The server also rejects it at the same lower limit.
+4. WHEN the strength is sufficient, THE Noppera SHALL store the target face (only the holder can write it; the kit's `arrange`), clear the "arranging" state, and accept tries.
+5. IF no face is set by the deadline (10 minutes), THEN THE Noppera SHALL, the next time it is read or tried (lazy evaluation), use the taker's own imitated face as the stand-in face and accept tries. It does not use the previous holder's face.
+6. THE Noppera SHALL let the holder re-arrange their face at any time, even after the deadline. Re-arranging erases the stand-in face.
 
-### Requirement 9: 歴代の持ち主
+### Requirement 6: Without a camera (sliders)
 
-**User Story:** 訪れた人として、のっぺらぼうが誰の手を渡ってきたかを見たい。
-
-#### Acceptance Criteria
-
-1. THE Noppera SHALL 代ごとに1行、「何代目・呼び名・追い返した人数・奪った人の一致度」を新しい順に表示する。
-2. THE Noppera SHALL 歴代の持ち主の記録に顔の数字を入れない。
-3. THE Noppera SHALL 歴代の持ち主の記録を消さない。
-
-### Requirement 10: 英語表示
-
-**User Story:** 日本語を読まない人として、すべてを英語で読みたい。
+**User Story:** As someone who cannot or does not want to use the camera, I want to make a face by hand and play the same way.
 
 #### Acceptance Criteria
 
-1. WHERE `?lang=en` が付いているとき、または `?lang` が無くブラウザの言語が日本語以外のとき THE Noppera SHALL 画面のすべての文言・タイトル・呼び名・都市を英語にする。`?lang=ja` は日本語にする。
-2. THE Noppera SHALL 呼び名を言語に依らないコードで保存し、表示するときに文字にする。
-3. THE Noppera SHALL 日本語と英語の文言を同じキーでそろえ、英語の文言に日本語の文字を含めない。
+1. IF the camera is denied, unavailable, or finds no face, THEN THE Noppera SHALL show the reason in a few words and switch to the sliders automatically.
+2. THE Noppera SHALL let the participant choose "No camera" even when the camera is available, and SHALL allow starting with the sliders from the beginning with `?nocam`.
+3. WHEN copying with the sliders, THE Noppera SHALL move the mask on the right with 7 sliders (brows, eyes, gaze, mouth corners, pucker / purse, mouth open, head turn), and show the match score in real time.
+4. THE Noppera SHALL compare a slider try only with the part of the target face that the sliders can express, and set the threshold 10 higher than for the camera. The number of tries is the same, up to 3.
+5. IF the target face has almost no part that the sliders can express, THEN THE Noppera SHALL show "Sliders can't make this face" and not reduce the tries.
+6. WHEN arranging one's own face with the sliders, THE Noppera SHALL have the participant make it with the same sliders, use the same lower limit on strength, and show "made by hand" on the target face.
 
-### Requirement 11: プライバシー
+### Requirement 7: A judge tries alone
 
-**User Story:** 参加者として、顔の映像がどこにも残らず、名乗らずに遊べることを確かめたい。
-
-#### Acceptance Criteria
-
-1. THE Noppera SHALL ブラウザの位置情報 API を使わない。
-2. THE Noppera SHALL 呼び名を決まった候補から ID で選び、自由入力の名前を持たない。
-3. THE Noppera SHALL カメラを、参加者が「真似する」か「自分の顔を決める」をタップしたときだけ開く。ページを開いたとき、奪った瞬間、奪われたときには開かない。
-4. THE Noppera SHALL 顔の解析をブラウザの中だけで行い、端末から出すのは顔の数字（57バイト）だけにする。
-5. THE Noppera SHALL 映像、画像、顔の形（ランドマークの座標）を表示も保存も送信もしない。`<video>` は画面に出さず、アプリのコードで canvas に描かない。
-6. WHEN 勝負または顔の記録が終わったとき、またはページが隠れた・離れたとき THE Noppera SHALL すぐにカメラのトラックをすべて止める。
-7. THE Noppera SHALL カメラを開く前に「映像は表示も保存もしません。顔の動きの数字だけを使います」と出し、自分の顔は仮面でだけ見せる。
-8. THE Noppera SHALL 解析のモデルと wasm を自分の配信元から配る。
-9. WHEN 挑戦を採点したとき THE Noppera SHALL 挑戦の顔の数字を捨てる（奪った挑戦だけ、仮のお題として `payload` に残り、本人が顔を決めたら消える）。
-10. IF 届いた顔の数字がちょうど57バイトの決まった形でないとき、または要求に決められていないキーがあるとき THEN THE Noppera SHALL その要求を拒む。
-11. THE Noppera SHALL 確定した挑戦ごとに1行、時刻・デモかどうか・カメラかスライダーか・点・基準・成否・残り回数・「真似た／真似なかった」だけを記録に残す。顔の数字と ID は残さない。同じ要求の再送は行を増やさない。
-
-### Requirement 12: 見た目と文言
-
-**User Story:** 遊ぶ人として、少し気味が悪くて笑える、脅されない場であってほしい。
+**User Story:** As a judge, I want to experience all of taking, turning away, and being taken from within 3 minutes, even with no other player.
 
 #### Acceptance Criteria
 
-1. THE Noppera SHALL 色を夜の黒と紙の仮面にし、赤は、いま押す主ボタン・基準の線・奪った瞬間・負けや拒否の印にだけ使う。
-2. THE Noppera SHALL 文言を `voice.md` の範囲に収め、実在の危害・死・病気・自傷を連想させる言葉を使わない。
-3. THE Noppera SHALL 仮面を、録れた数字のとおりに描き、崩す・からかう加工をしない。
-4. THE Noppera SHALL キャラクターやマスコットを作らない。仮面は持ち主本人の顔の動き。
+1. THE Noppera SHALL let one person finish this in 3 minutes: open, copy, take, arrange a face, send it off, turn someone away, be taken from, and take it back.
+2. THE Noppera SHALL make the first target face one that the sliders can build exactly (and show it as "made by hand").
+3. WHEN the participant has sent the ghost off, THE Noppera SHALL show "Fast-forward (demo)". Pressing it creates a separate `demo-*` token wearing the participant's face, fast-forwards the clock, and has three sample challengers each fall short 3 times and be turned away, and a fourth take it and put their own face on it. The screen shows "Fast-forward demo. The real ghost is not affected."
+4. THE Noppera SHALL never put fake tries or fake holders on the real token `noppera`.
+5. WHEN the ghost has been taken from the participant, THE Noppera SHALL show "Go take it back", and make the target face the taker's face.
+
+### Requirement 8: Notices
+
+**User Story:** As a holder, I want to know whom I turned away and who took the ghost from me.
+
+#### Acceptance Criteria
+
+1. WHEN a challenger is turned away, THE Noppera SHALL notify the holder ("Someone who can't take hot drinks in Nairobi: match 37, turned away (1 so far)"). The match score is the best of that challenger's 3 tries.
+2. WHEN the ghost is taken, THE Noppera SHALL notify the previous holder ("Someone who went back to sleep in Seoul took the ghost from you (match 91). Turned away: 3").
+3. THE Noppera SHALL show the notices inside the screen (newest first, at most 20). It does not use push notifications.
+4. THE Noppera SHALL not put face numbers in a notice.
+
+### Requirement 9: Past holders
+
+**User Story:** As a visitor, I want to see whose hands the ghost has passed through.
+
+#### Acceptance Criteria
+
+1. THE Noppera SHALL show one row per reign, "which reign, nickname, number turned away, and the match score of the one who took it", newest first.
+2. THE Noppera SHALL not put face numbers in the record of past holders.
+3. THE Noppera SHALL not delete the record of past holders.
+
+### Requirement 10: English display
+
+**User Story:** As someone who does not read Japanese, I want to read everything in English.
+
+#### Acceptance Criteria
+
+1. WHERE `?lang=en` is present, or `?lang` is absent and the browser language is not Japanese, THE Noppera SHALL show every string, the title, the nicknames, and the cities on the screen in English. `?lang=ja` shows Japanese.
+2. THE Noppera SHALL store a nickname as a language-independent code, and turn it into text when displaying it.
+3. THE Noppera SHALL keep the Japanese and English strings aligned under the same keys, and SHALL not put any Japanese characters in the English strings.
+
+### Requirement 11: Privacy
+
+**User Story:** As a participant, I want to be sure that no video of my face is kept anywhere, and that I can play without giving my name.
+
+#### Acceptance Criteria
+
+1. THE Noppera SHALL not use the browser geolocation API.
+2. THE Noppera SHALL choose a nickname by ID from a fixed set of candidates, and SHALL not have a free-text name.
+3. THE Noppera SHALL open the camera only when the participant taps "Copy it" or "Pick your face". It does not open when the page opens, at the moment of a take, or when the ghost is taken from them.
+4. THE Noppera SHALL do face analysis only inside the browser, and only the face numbers (57 bytes) leave the device.
+5. THE Noppera SHALL never show, store, or send video, images, or face shape (landmark coordinates). The `<video>` is not shown on screen, and app code does not draw to a canvas.
+6. WHEN a try or a face recording ends, or the page is hidden or left, THE Noppera SHALL stop every camera track immediately.
+7. THE Noppera SHALL, before opening the camera, show "The image is never shown or stored. Only numbers for how your face moves are used.", and show the participant's own face only as a mask.
+8. THE Noppera SHALL serve the analysis model and the wasm from its own origin.
+9. WHEN a try is scored, THE Noppera SHALL discard the face numbers of the try (only a try that took the ghost stays, in `payload`, as the stand-in face, and it is erased once that person arranges their face).
+10. IF the face numbers that arrive are not in the fixed shape of exactly 57 bytes, or the request has a key that is not allowed, THEN THE Noppera SHALL reject the request.
+11. THE Noppera SHALL leave one line per committed try in the log, holding only the time, whether it was the demo, camera or sliders, the score, the threshold, the outcome, the tries left, and "copying / not copying". It leaves no face numbers and no ID. A resend of the same request does not add a line.
+
+### Requirement 12: Look and wording
+
+**User Story:** As a player, I want a place that is a little creepy and funny, and never threatening.
+
+#### Acceptance Criteria
+
+1. THE Noppera SHALL use night black and paper masks for color, and use red only for the main button to press now, the threshold line, the moment of a take, and the marks of a loss or a rejection.
+2. THE Noppera SHALL keep its wording within `voice.md`, and SHALL not use words that suggest real harm, death, illness, or self-harm.
+3. THE Noppera SHALL draw the mask exactly as the recorded numbers say, and SHALL not distort it or process it to mock the face.
+4. THE Noppera SHALL not create a character or a mascot. The mask is the holder's own face movement.

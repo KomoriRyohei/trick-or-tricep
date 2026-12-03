@@ -6,7 +6,10 @@
       "description": "After the agent saves kit code or its tests, run the kit's tests: the INV-1..8 property tests and the decide examples (200 runs per property, about half a second).",
       "trigger": "PostFileSave",
       "matcher": "(^|/)packages/kit/(src|test)/.*\\.ts$",
-      "action": { "type": "command", "command": "corepack pnpm --filter @one-baton/kit test" },
+      "action": {
+        "type": "command",
+        "command": "./scripts/hook-test.sh @one-baton/kit"
+      },
       "timeout": 120
     },
     {
@@ -14,7 +17,10 @@
       "description": "After the agent saves the faceless-ghost app or its tests, run its tests: the score, the sliders, three tries, turned away, the ten-minute stand-in face.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/noppera/(src|test)/.*\\.ts$",
-      "action": { "type": "command", "command": "corepack pnpm --filter @one-baton/noppera test" },
+      "action": {
+        "type": "command",
+        "command": "./scripts/hook-test.sh @one-baton/noppera"
+      },
       "timeout": 120
     },
     {
@@ -22,7 +28,10 @@
       "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/.*\\.(ts|tsx|html|mjs)$",
-      "action": { "type": "command", "command": "./scripts/guard-privacy.sh" },
+      "action": {
+        "type": "command",
+        "command": "./scripts/guard-privacy.sh"
+      },
       "timeout": 15
     },
     {
@@ -49,7 +58,10 @@
       "name": "deep-tests-after-task",
       "description": "After a spec task finishes, run every test in the workspace with 2,000 runs per property.",
       "trigger": "PostTaskExec",
-      "action": { "type": "command", "command": "PBT_RUNS=2000 corepack pnpm -r test" },
+      "action": {
+        "type": "command",
+        "command": "PBT_RUNS=2000 ./scripts/hook-test.sh --all"
+      },
       "timeout": 300
     }
   ]

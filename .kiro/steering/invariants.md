@@ -1,21 +1,21 @@
 ---
 inclusion: always
 ---
-# 不変条件（exactly-one / exactly-once）
+# Invariants (exactly-one / exactly-once)
 
-このリポジトリで一番大事な約束。どのファイルを書いていても、これを破る変更をしてはいけない。
-詳しくは `.kiro/specs/one-baton-kit/requirements.md` の INV-1〜8。
+These are the most important promises in this repository. No change to any file may break them.
+For details, see INV-1 to INV-8 in `.kiro/specs/one-baton-kit/requirements.md`.
 
-1. **持ち主は常にちょうど1人**。`holder` を null にする、または2人目を作るコードを書かない。誰も受け取りに来ないときも、持ち主は手放した人のまま（`released`）
-2. **受け渡しは1回の条件付き書き込み**。持ち主の変更・ホップの追加・行列から外す・idempotency の記録は、同じ1回の commit に入れる。2回に分けない
-3. **条件は rev**。commit は「読んだときの `rev` のまま」を条件にする（`rev` は書き込みのたびに1増える。ホップの数を表す `version` とは別）。条件を外す、`if (read) then write` の2段にする、ロックをアプリで持つ、はすべて禁止
-4. **再送は同じ結果**。同じ `idempotencyKey` には最初の結果を返す。ホップは増やさない
-5. **確定してから知らせる**。onArrive や画面の演出は commit が `ok` を返した後だけ。未通知の印はホップと同じ commit で書き、知らせた後に消す（at-least-once）。受け手は `tokenId + version` で重複を除く
-6. **記録は追記だけ**。ホップを書き換えない、消さない。version は 0 から途切れない
-7. **期限切れはタイマーで動かさない**。次の claim のときに判断する（持ち主が null になる瞬間を作らない）
-8. **アプリの書き込みも同じ commit**。挑戦の回数や点のように、受け渡しと一緒に変わるアプリの記録は `appWrites` で同じ commit に入れる。先に書く・後で書くの2段にしない
+1. **There is always exactly one holder.** Never write code that sets `holder` to null or creates a second holder. When nobody comes to receive the token, the holder stays the participant who released it (`released`)
+2. **A handover is one conditional write.** Changing the holder, appending the hop, removing the participant from the queue, and recording the idempotency key all go into the same single commit. Never split them into two
+3. **The condition is rev.** A commit is conditioned on `rev` still being the value that was read (`rev` goes up by 1 on every write; it is separate from `version`, which counts hops). Dropping the condition, doing `if (read) then write` in two steps, or holding a lock in the app are all forbidden
+4. **A resend returns the same result.** The same `idempotencyKey` returns the first result. The hop is not added again
+5. **Notify only after commit.** onArrive and any on-screen effect run only after the commit returns `ok`. The not-yet-notified mark is written in the same commit as the hop and cleared after the notice is delivered (at-least-once). The receiver deduplicates by `tokenId + version`
+6. **The record is append-only.** Never rewrite or delete a hop. version runs from 0 with no gaps
+7. **Expiry is not driven by a timer.** It is decided at the next claim (never create a moment when the holder is null)
+8. **App writes go in the same commit.** App records that change together with a handover, such as try counts and points, go into the same commit through `appWrites`. Never write them in two steps, before or after
 
-変更の手順：
-- `decide.ts`、`kit.ts`、`store/*` を変えたら、PBT（`corepack pnpm --filter @one-baton/kit test:pbt`）を回してから次へ進む（フック `kit-invariants-on-save` が保存のたびに回す）
-- PBT が反例を出したら、反例の手順をそのまま例ベースのテストに残してから直す
-- 不変条件そのものを変えたいときは、コードより先に requirements.md を変え、本人に確認する
+Procedure for changes:
+- After changing `decide.ts`, `kit.ts`, or `store/*`, run the PBT (`corepack pnpm --filter @one-baton/kit test:pbt`) before moving on (the hook `kit-invariants-on-save` runs it on every save)
+- When the PBT finds a counterexample, first keep its steps as-is in an example-based test, then fix the code
+- To change an invariant itself, change requirements.md before the code, and confirm with the owner

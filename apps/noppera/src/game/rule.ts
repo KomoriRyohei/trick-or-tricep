@@ -53,6 +53,7 @@ export interface Notice {
 export const DEFAULT_THRESHOLD = 60;
 /** Sliders can be set exactly, so a face made by hand has to score this much more. */
 export const SLIDER_EXTRA = 10;
+// One person gets three tries per holder (noppera Requirement 2.7).
 export const MAX_TRIES = 3;
 /** How long a new holder has to lend a face before the ghost wears the face they took it with. */
 export const ARRANGE_MS = 10 * 60_000;

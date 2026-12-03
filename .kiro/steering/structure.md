@@ -1,36 +1,36 @@
 ---
 inclusion: always
 ---
-# 構成
+# Structure
 
 ```
 packages/kit/                 # @one-baton/kit
-  src/core/                   # types.ts, decide.ts（純粋関数）, place.ts（場所の丸めと距離）
-  src/store/                  # types.ts（BatonStore）, memory.ts, dynamodb.ts, faulty.ts（テスト用の故障注入）
-  src/kit.ts                  # createBatonKit（記録を引く→読む→決める→1回の commit→やり直し→知らせる）
-  src/contract/index.ts       # runStoreContract：INV-1〜8 の性質。保存先を引数に取る（公開）
-  src/index.ts                # 公開 API
-  test/props/                 # *.pbt.test.ts（契約テストを memoryStore に向ける）
-  test/decide.test.ts         # 状態ごとの例
-apps/noppera/                 # @one-baton/noppera（見本1）
-  server.ts                   # ローカルのサーバー：静的ファイルと API。保存はメモリ
+  src/core/                   # types.ts, decide.ts (pure functions), place.ts (place rounding and distance)
+  src/store/                  # types.ts (BatonStore), memory.ts, dynamodb.ts, faulty.ts (fault injection for tests)
+  src/kit.ts                  # createBatonKit (look up the record -> read -> decide -> one commit -> retry -> notify)
+  src/contract/index.ts       # runStoreContract: the INV-1 to INV-8 properties. Takes the store as an argument (public)
+  src/index.ts                # public API
+  test/props/                 # *.pbt.test.ts (the contract tests pointed at memoryStore)
+  test/decide.test.ts         # examples per state
+apps/noppera/                 # @one-baton/noppera (sample 1)
+  server.ts                   # local server: static files and the API. The store is memory
   index.html
-  src/face/                   # pose.ts（57個の数字）, match.ts（一致度・強さ・ずれた部位）, sliders.ts
-  src/game/                   # rule.ts（1回の挑戦の決まり）, game.ts（キットの上の進行）
-  src/client/                 # camera.ts, mask.ts, main.ts（画面）
-  src/copy/                   # ja.ts, en.ts（文言はここだけ。voice.md が効く）, who.ts（呼び名のコード）, index.ts（言語の選択）
-  test/                       # *.pbt.test.ts（性質）, copy.test.ts（文言）
-  e2e/                        # ヘッドレス Chrome での通しの確認
-infra/site/                   # Terraform（S3＋CloudFront。未適用）
+  src/face/                   # pose.ts (57 numbers), match.ts (match score, strength, off parts), sliders.ts
+  src/game/                   # rule.ts (the rule for one try), game.ts (the flow on top of the kit)
+  src/client/                 # camera.ts, mask.ts, main.ts (the screen)
+  src/copy/                   # ja.ts, en.ts (all wording lives here; voice.md applies), who.ts (nickname codes), index.ts (language choice)
+  test/                       # *.pbt.test.ts (properties), copy.test.ts (wording)
+  e2e/                        # end-to-end checks in headless Chrome
+infra/site/                   # Terraform (S3 + CloudFront. Not applied)
 scripts/                      # build-site.sh, deploy-site.sh, guard-privacy.sh
-prototype/                    # 試作（1ファイルの HTML）。本番のコードではない
-archive/                      # 使わなくなった案と古い計画
+prototype/                    # prototype (a single HTML file). Not production code
+archive/                      # abandoned ideas and old plans
 .kiro/
   specs/one-baton-kit/        # requirements.md, design.md, tasks.md
   specs/noppera/              # requirements.md, design.md, tasks.md
   steering/   hooks/
 ```
 
-- テストファイル名：性質は `*.pbt.test.ts`、例は `*.test.ts`
-- `apps/*` は `packages/kit` を import してよいが、逆は禁止
-- `dist/`（取ってきたモデル、点の記録）と `node_modules/` はコミットしない
+- Test file names: properties are `*.pbt.test.ts`, examples are `*.test.ts`
+- `apps/*` may import `packages/kit`, but never the reverse
+- Do not commit `dist/` (the fetched model, the score log) or `node_modules/`

@@ -1,88 +1,88 @@
-# Implementation Plan: のっぺらぼう（Noppera）
+# Implementation Plan: The Faceless Ghost (Noppera)
 
 ## Overview
 
-キットの核（`.kiro/specs/one-baton-kit`）の上に作る見本1。完了の印は、コードとテストがリポジトリにあり、`corepack pnpm -r test` と通しの確認が通っているものだけに付けている。基準値は仮で、本物の顔のデータで決め直す（タスク 9）。
+Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked done only when its code and tests are in the repository and `corepack pnpm -r test` and the end-to-end check pass. The threshold values are provisional, and will be re-decided with real face data (task 9).
 
 ## Tasks
 
-- [x] 1. 顔の数字と一致度（純粋関数）
-  - [x] 1.1 `face/pose.ts`：57チャンネル、真顔との差、57バイトの encode／decode、中央値
+- [x] 1. Pose and match score (pure functions)
+  - [x] 1.1 `face/pose.ts`: 57 channels, difference from the resting face, 57-byte encode / decode, median
     - _Requirements: 2.3, 11.4, 11.10_
-  - [x] 1.2 `face/match.ts`：`matchScore`、`strength`、`partReport`
+  - [x] 1.2 `face/match.ts`: `matchScore`, `strength`, `partReport`
     - _Requirements: 2.2, 2.6, 5.3_
-  - [x] 1.3 性質のテスト（`test/match.pbt.test.ts`）
-    - **Property 1, 2, 3, 4**（Property 6 のテストは `test/sliders.pbt.test.ts`）
+  - [x] 1.3 Property tests (`test/match.pbt.test.ts`)
+    - **Property 1, 2, 3, 4** (the test for Property 6 is in `test/sliders.pbt.test.ts`)
     - **Validates: Requirements 2.2, 2.4, 2.5, 5.3, 11.4, 11.10**
 
-- [x] 2. 1回の挑戦の決まりと進行
-  - [x] 2.1 `game/rule.ts`：`attemptRule`（採点、3回まで、追い返した、奪う、前の顔を消す、10分の仮のお題）
+- [x] 2. The rule for one try, and the flow
+  - [x] 2.1 `game/rule.ts`: `attemptRule` (scoring, up to 3 tries, turned away, take, erase the previous face, the 10-minute stand-in face)
     - _Requirements: 2.4, 2.7, 3.1, 3.2, 3.3, 3.4, 4.1, 4.3, 4.4, 4.5, 5.5_
-  - [x] 2.2 `game/game.ts`：`attempt`（再送と読み直し）、`wear`、`view`
+  - [x] 2.2 `game/game.ts`: `attempt` (resend and re-read), `wear`, `view`
     - _Requirements: 2.9, 4.6, 5.3, 5.4, 5.6, 8.1, 8.2, 9.1_
-  - [x] 2.3 性質のテスト（`test/rule.pbt.test.ts`）
+  - [x] 2.3 Property tests (`test/rule.pbt.test.ts`)
     - **Property 7, 8, 9, 10, 11, 14**
     - **Validates: Requirements 2.7, 3.1, 3.2, 3.3, 3.4, 4.1, 4.4, 4.5, 4.6, 5.5, 8.1, 8.2, 8.4**
-  - [x] 2.4 決まりを10通りに壊して、テストが全部検出することを確かめる
+  - [x] 2.4 Break the rule 10 ways and check that the tests detect all of them
 
-- [x] 3. スライダー
-  - [x] 3.1 `face/sliders.ts`：7本 ⇔ 57個、`sliderView`
+- [x] 3. Sliders
+  - [x] 3.1 `face/sliders.ts`: 7 sliders <=> 57 numbers, `sliderView`
     - _Requirements: 6.3, 6.4_
-  - [x] 3.2 スライダーの挑戦は表せる部分とだけ比べ、基準を +10。表せない顔は回数を減らさずに断る
+  - [x] 3.2 A slider try is compared only with the part the sliders can express, with the threshold +10. A face the sliders cannot express is turned away without reducing the tries
     - _Requirements: 6.4, 6.5_
-  - [x] 3.3 性質のテスト（`test/sliders.pbt.test.ts`、`test/rule.pbt.test.ts`）
+  - [x] 3.3 Property tests (`test/sliders.pbt.test.ts`, `test/rule.pbt.test.ts`)
     - **Property 5, 6, 13**
     - **Validates: Requirements 2.6, 6.3, 6.4, 6.5**
 
-- [x] 4. サーバーと画面（localhost）
-  - [x] 4.1 `server.ts`：静的ファイル、API、形と余計なキーの検証、点の記録
+- [x] 4. Server and screen (localhost)
+  - [x] 4.1 `server.ts`: static files, the API, validation of shape and extra keys, the score log
     - _Requirements: 2.4, 11.9, 11.10, 11.11_
-  - [x] 4.2 カメラ（MediaPipe をブラウザで。モデルと wasm は自分の配信元から）と仮面
+  - [x] 4.2 The camera (MediaPipe in the browser; the model and the wasm from our own origin) and the mask
     - _Requirements: 2.1, 2.2, 11.3, 11.5, 11.6, 11.7, 11.8, 12.3_
-  - [x] 4.3 画面：見る、真似る、判定（ずれた部位、残り回数）、奪った瞬間、自分の顔を決める、持ち主、通知、歴代の持ち主
+  - [x] 4.3 The screen: look, copy, judgment (the off part, tries left), the moment of a take, arrange your own face, holder, notices, past holders
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.3, 2.6, 2.8, 4.2, 4.7, 5.1, 5.2, 8.3, 9.1, 12.1_
-  - [x] 4.4 カメラが使えないときに自動でスライダーへ。`?nocam`
+  - [x] 4.4 Switch to the sliders automatically when the camera is unavailable. `?nocam`
     - _Requirements: 6.1, 6.2, 6.6_
 
-- [x] 5. 審査員が一人で通せる流れ
-  - `demo-*` の別トークンと早送り。見本の3人を追い返し、4人目が奪う。「もう一度奪いに行く」
+- [x] 5. A flow a judge can run alone
+  - A separate `demo-*` token and the fast-forward. Three sample challengers are turned away, and a fourth takes it. "Go take it back"
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5_
 
-- [x] 6. 英語表示
-  - [x] 6.1 文言を `src/copy/ja.ts`・`en.ts` に集める。`?lang=` とブラウザの言語で選ぶ。呼び名はコードで保存
+- [x] 6. English display
+  - [x] 6.1 Gather the wording in `src/copy/ja.ts` and `en.ts`. Choose by `?lang=` and the browser language. Nicknames are stored as codes
     - _Requirements: 10.1, 10.2, 12.2_
-  - [x] 6.2 文言のテスト（`test/copy.test.ts`）
+  - [x] 6.2 Wording tests (`test/copy.test.ts`)
     - **Property 12**
     - **Validates: Requirements 10.1, 10.2, 10.3**
 
-- [x] 7. Checkpoint：localhost で通す
-  - `corepack pnpm -r test` が通る
-  - `node e2e/solo.mjs --lang=ja` と `--lang=en` が通る（英語では日本語の文字が出ない）
-  - 2ウィンドウの奪い合いを偽カメラで確かめた
+- [x] 7. Checkpoint: run it through on localhost
+  - `corepack pnpm -r test` passes
+  - `node e2e/solo.mjs --lang=ja` and `--lang=en` pass (no Japanese characters appear in English)
+  - A two-window scramble was checked with a fake camera
 
-- [ ] 8. 本番に出す（AWS の利用が決まってから）
-  - [ ] 8.1 HTTPS で配信する（S3＋CloudFront）。iPhone の Safari でカメラと顔の追跡が動くことを確かめる
+- [ ] 8. Put it in production (after the use of AWS is decided)
+  - [ ] 8.1 Serve over HTTPS (S3 + CloudFront). Check that the camera and face tracking work in Safari on iPhone
     - _Requirements: 11.8_
-  - [ ] 8.2 保存先を DynamoDB にする（キットの tasks 7、8）。サーバーを止めても状態が残る
+  - [ ] 8.2 Move the store to DynamoDB (kit tasks 7 and 8). The state survives stopping the server
     - _Requirements: 9.3_
-  - [ ] 8.3 持ち主を「都市の誰か」まで出す（配信元が推定した都市。位置情報 API は使わない）
+  - [ ] 8.3 Show the holder down to "someone in a city" (the city estimated by the serving origin; the geolocation API is not used)
     - _Requirements: 11.1_
-  - [ ] 8.4 別々の2台の端末で、片方がかぶせた変顔をもう片方が真似て奪う
+  - [ ] 8.4 On two separate devices, have one copy the funny face the other put on the ghost, and take it
 
-- [ ] 9. 基準値を本物の顔で決め直す
-  - 本物の顔で、仮面の左右・首の向きと視線の符号・各値の幅を確かめて直す
-  - 点の記録（`/api/attempts`）で10人分の「真似た／真似なかった」の点の分布を取り、真似なかった人の上位5% より上、真似た人の半分以上が届く所に、基準・スライダーの基準・強さの下限を置き直す
+- [ ] 9. Re-decide the threshold values with real faces
+  - With real faces, check and fix the left and right of the mask, the signs of the head turn and the gaze, and the range of each value
+  - Using the score log (`/api/attempts`), collect the score distribution of "copying / not copying" from 10 people, and place the threshold, the slider threshold, and the lower limit of strength above the top 5% of the people who were not copying, and where at least half of the people who were copying reach it
   - _Requirements: 2.5, 5.3, 6.4, 7.2_
 
-- [ ] 10. 提出前の種まき
-  - 同意をもらった友人に実際に遊んでもらい、最初に真似る顔を本物にする（偽の持ち主は作らない）
+- [ ] 10. Seeding before submission
+  - Have friends who gave consent actually play, and make the first face to copy a real one (no fake holder is created)
   - _Requirements: 7.4_
 
-- [ ]* 11. お題の仮面を動かす（数コマの再生）、5秒の勝負で最高点を採る
-  - いまは仮面は静止で、「これで勝負」＋3秒。余裕があれば
+- [ ]* 11. Animate the target mask (replay several frames), and take the best score in a 5-second try
+  - For now the mask is still, and it is "Try it" + 3 seconds. If there is time
 
 ## Notes
 
-- `*` の付いたタスクは任意
-- 採点（`matchScore`）と基準値は、タスク 9 まで変えない
-- 映像を保存・送信するコードは書かない。`scripts/guard-privacy.sh` がフックで止める
+- Tasks marked with `*` are optional
+- Do not change the scoring (`matchScore`) or the threshold values until task 9
+- Do not write code that stores or sends video. `scripts/guard-privacy.sh` stops it with the hook

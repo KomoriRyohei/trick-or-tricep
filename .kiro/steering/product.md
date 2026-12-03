@@ -1,17 +1,17 @@
 ---
 inclusion: always
 ---
-# プロダクト
+# Product
 
-One Baton Kit は「世界に1つしかないものを、増やさず、なくさず、人から人へ渡す」ためのスターターキット。
-キットが本体で、ゲームは見本。審査員（開発ツールの人たち）が「これは自分でも使える」と思うことを一番に置く。
+One Baton Kit is a starter kit for passing around something that exists only once in the world, without duplicating it or losing it, from person to person.
+The kit is the product, and the game is a sample. The first priority is that the judges (people who build developer tools) think "I could use this myself".
 
-- 利用者：1つしかないもの（デプロイ権、当番、リレーのバトン、限定の何か）を Web で扱いたい開発者
-- 約束：持ち主は常に1人。受け渡しは同時アクセス・再送・クラッシュがあってもちょうど1回。これを spec と PBT で確かめている（INV-1〜8）
-- 見本1：のっぺらぼう（`apps/noppera`）。世界に1体ののっぺらぼうが、最後に真似しきった人の顔をかぶっている。その顔を真似て一致度が基準（仮60、手で作るときは70）以上なら奪える。奪ったら自分の変顔をかぶせて送り出す。3回とも届かなかった人の数が持ち主の点
-- 見本2（未着手）：Deploy Baton（名前を指して渡す）。`second-sample.md`
-- のっぺらぼうの顔：カメラは顔の動きを数字にするためだけに、本人がタップしたときだけ使う。映像は端末から出さない。カメラがなくてもスライダーで遊べる
-- いま動くのは localhost のデモ（保存はメモリ）。AWS への配信（S3＋CloudFront、DynamoDB）はこれから
-- やらないこと：音声入力、映像・画像の表示や保存・送信、Kiro のキャラクターや独自のおばけマスコット（仮面はプレイヤー本人の顔の動き。のっぺらぼうは妖怪で、独自のマスコットではない）、正確な位置、個人情報の保存、本物のトークンへの偽の記録
+- Users: developers who want to handle a one-of-a-kind thing on the web (deploy rights, an on-call duty, a relay token, a limited something)
+- Promise: there is always one holder. A handover happens exactly once, even with concurrent access, resends, and crashes. The spec and the PBT verify this (INV-1 to INV-8)
+- Sample 1: The Faceless Ghost (`apps/noppera`). There is one ghost in the world (a noppera-bo, a faceless ghost from Japanese folklore), and it wears the face of whoever copied it last. If you copy that face and your match score is at or above the threshold (provisional 60; 70 when made by hand), you take it. After taking it, you put your own funny face on it and send it off. The number of people who failed all three tries is the holder's points
+- Sample 2 (not started): Deploy Baton (hand over by naming the next holder). See `second-sample.md`
+- The ghost's face: the camera is used only to turn face movement into numbers, and only when the participant taps. Video never leaves the device. It can be played with sliders when there is no camera
+- What runs now is a localhost demo (the store is memory). Delivery on AWS (S3 + CloudFront, DynamoDB) is still to come
+- Out of scope: voice input, showing, storing, or sending video or images, Kiro's character or an original ghost mascot (the mask is the player's own face movement; the noppera-bo is a folklore yokai, not an original mascot), precise location, storing personal information, fake records on the real token
 
-判断に迷ったら：キットを一般的に保つ方を選ぶ。見本専用の都合をキットに入れない（`payload` かアプリ側で解く）。顔のデータもキットには入れず `payload` に置く。
+When in doubt: keep the kit general. Do not put sample-specific needs into the kit (solve them in `payload` or on the app side). Face data does not go into the kit either; it goes in `payload`.

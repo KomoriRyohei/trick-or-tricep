@@ -2,204 +2,204 @@
 
 ## Introduction
 
-One Baton Kit は、世界に1つしかないもの（以下「バトン」）を、人から人へ渡すためのキット。
-キットが守る約束は2つだけ：**いつ見ても持ち主はちょうど1人**、**1回の受け渡しはちょうど1回だけ起きる**。
-同時アクセス、同じ要求の再送、処理の途中のクラッシュがあっても、この2つは破れない。
+One Baton Kit is a kit for handing a one-of-a-kind thing (the "token" below) from person to person.
+The kit keeps only two promises: **at any moment, there is exactly one holder**, and **one handover happens exactly once**.
+Concurrent access, resends of the same request, and a crash in the middle of processing cannot break either of them.
 
-正確な言い方：**状態の遷移は exactly-once、届いた知らせ（onArrive）は at-least-once**。知らせは `tokenId + version` で重複を除ける。
+To be precise: **a state transition is exactly-once, and an arrival notice (onArrive) is at-least-once**. A receiver can deduplicate notices by `tokenId + version`.
 
-この文書は実装（`packages/kit`）と一致させてある。まだ作っていないものは tasks.md で未完了にしている。
+This document matches the implementation (`packages/kit`). Whatever is not built yet is left unchecked in tasks.md.
 
 ## Glossary
 
-- **Kit**：このキット（`createBatonKit` が返すもの）
-- **バトン（token）**：渡されるもの。`tokenId` で1つに決まる
-- **参加者（participant）**：ブラウザや CLI ごとのランダム ID。本名やメールではない
-- **持ち主（holder）**：いまバトンを持っている参加者。常に1人
-- **状態（status）**：`held`（持ち主が受け取り済み）／`released`（持ち主が手放したが、次の人はまだいない。持ち主は手放した人のまま）／`delivered`（次の人に割り当てたが、本人はまだ見ていない）
-- **ホップ（hop）**：1回の受け渡しの記録。追記だけ
-- **version**：ホップの数。持ち主が替わるたびに1増える
-- **rev**：バトンへの書き込みのたびに1増える数。書き込みの条件はこれ（持ち主が替わらない書き込みでも増える）
-- **行列（queue）**：バトンを待っている参加者の並び
-- **渡し方（policy）**：`queue`（行列の先頭へ）／`directed`（名前を指した相手へ）／`pick`（参加者が試し、アプリの決まりが渡るかどうかを決める）
-- **決まり（rule）**：`policy: "pick"` のときにアプリが渡す純粋関数 `rule.pick(payload, index, ctx)`
-- **アプリの記録（app record）**：キットと同じ保存先に置く、アプリのキーと値。`rev` を持つ
-- **appWrites**：アプリの記録への条件付きの書き込み。バトンの更新と同じトランザクションで確定する
+- **Kit**: this kit (what `createBatonKit` returns)
+- **Token**: the thing that is handed over. It is identified by a single `tokenId`
+- **Participant**: a random ID per browser or CLI. Not a real name or an email
+- **Holder**: the participant who holds the token right now. Always one person
+- **Status**: `held` (the holder has received it), `released` (the holder let go, but there is no next person yet; the holder stays the participant who let go), or `delivered` (assigned to the next person, who has not seen it yet)
+- **Hop**: the record of one handover. Append-only
+- **version**: the number of hops. It goes up by 1 each time the holder changes
+- **rev**: a number that goes up by 1 on every write to the token. It is the condition for writes (it goes up even for a write that does not change the holder)
+- **Queue**: the line of participants waiting for the token
+- **Policy**: `queue` (to the head of the queue), `directed` (to a named participant), or `pick` (a participant tries, and the app's rule decides whether the token moves)
+- **Rule**: the pure function `rule.pick(payload, index, ctx)` that the app supplies when `policy: "pick"`
+- **App record**: a key and value owned by the app, kept in the same store as the kit. It has a `rev`
+- **appWrites**: conditional writes to app records. They are committed in the same transaction as the token update
 
 ## Requirements
 
-### Requirement 1: バトンを作る
+### Requirement 1: Create a token
 
-**User Story:** 開発者として、世界に1つのバトンを作りたい。最初から持ち主が1人いる状態で始めたいから。
-
-#### Acceptance Criteria
-
-1. WHEN `createToken` が新しい `tokenId` で呼ばれたとき THE Kit SHALL 持ち主を `firstHolder` の1人、`version` を 0、`rev` を 0、状態を `held` としてバトンを作り、`version` 0 のホップ（genesis）を記録する。
-2. IF 同じ `tokenId` のバトンがすでにあるとき THEN THE Kit SHALL 何も変えず、既存のバトンを返す。
-3. WHEN 同じ `tokenId` で `createToken` が同時に複数呼ばれたとき THE Kit SHALL バトンをちょうど1つだけ作る。
-4. IF `tokenId` か `firstHolder` が空でない文字列でないとき THEN THE Kit SHALL 何も作らずに例外を投げる。
-
-### Requirement 2: 受け取る・並ぶ（claim）
-
-**User Story:** 参加者として、バトンが空いていれば受け取り、空いていなければ並びたい。
+**User Story:** As a developer, I want to create a token that exists once in the world, so that it starts with exactly one holder from the beginning.
 
 #### Acceptance Criteria
 
-1. WHEN 状態が `released` のバトンに `claim` したとき THE Kit SHALL 呼んだ参加者を新しい持ち主にし、状態を `held` にし、ホップを1つ記録し、結果 `received` を返す。
-2. WHEN 状態が `held` で保持期限（`maxHold`）が切れていないバトンに、持ち主でない参加者が `claim` したとき THE Kit SHALL その参加者を行列の最後に加え、結果 `queued` と行列での位置を返す。
-3. WHEN 状態が `delivered` で、割り当てられた本人が `claim` したとき THE Kit SHALL 状態を `held` にし、ホップは増やさず、結果 `received`（`hop: null`）を返す（受け取りの確認）。保持期限はこの時刻から数える。
-4. WHEN 状態が `delivered` でない持ち主本人が `claim` したとき THE Kit SHALL 何も変えず、結果 `already-holding` を返す。
-5. WHEN 状態が `delivered` で受け取り期限（`deliveryLease`）が切れたバトンに、別の参加者が `claim` したとき THE Kit SHALL その参加者を新しい持ち主にし、ホップを1つ記録する。
-6. WHEN 状態が `held` で `maxHold` が切れ、行列の先頭の受け取れる参加者が `claim` したとき THE Kit SHALL その参加者に渡し、行列から外す。先頭でない参加者には渡さない。
-7. IF すでに行列にいる参加者がもう一度 `claim` したとき THEN THE Kit SHALL 行列に二重に入れず、現在の位置を返す。
-8. WHERE `policy` が `pick` のとき THE Kit SHALL `claim` と `pass` を受け付けず、エラー `WRONG_POLICY` を返す。
+1. WHEN `createToken` is called with a new `tokenId`, THE Kit SHALL create the token with `firstHolder` as the single holder, `version` 0, `rev` 0, and status `held`, and record a hop with `version` 0 (genesis).
+2. IF a token with the same `tokenId` already exists, THEN THE Kit SHALL change nothing and return the existing token.
+3. WHEN several `createToken` calls with the same `tokenId` happen concurrently, THE Kit SHALL create exactly one token.
+4. IF `tokenId` or `firstHolder` is not a non-empty string, THEN THE Kit SHALL create nothing and throw an exception.
 
-### Requirement 3: 渡す（pass）
+### Requirement 2: Receive and queue (claim)
 
-**User Story:** 持ち主として、バトンを次の人に渡したい。誰もいなければ、来るまで持っていたい。
+**User Story:** As a participant, I want to receive the token if it is free, and to queue if it is not.
 
 #### Acceptance Criteria
 
-1. WHEN 持ち主が相手を指さずに `pass` し、行列に受け取れる参加者がいるとき THE Kit SHALL 行列の先頭の受け取れる参加者を新しい持ち主にし、状態を `delivered` にし、その参加者を行列から外し、ホップを記録することを、1回の不可分な操作で行う。
-2. WHEN 持ち主が `pass` し、受け取れる参加者がいないとき THE Kit SHALL 持ち主を変えずに状態を `released` にし、結果 `waiting` を返す（バトンは持ち主のところで次の人を待つ）。
-3. WHEN `policy` が `directed` で持ち主が `pass({ to })` したとき THE Kit SHALL `to` を新しい持ち主にし、状態を `delivered` にする。`to` が行列にいれば行列から外す。
-4. IF 持ち主でない参加者が `pass` したとき THEN THE Kit SHALL 何も変えず、エラー `NOT_HOLDER` を返す。
-5. WHEN 参加者に `notBefore`（この時刻までは受け取らない）が付いているとき THE Kit SHALL その時刻より前にはその参加者に渡さない。行列からの受け渡し、`released` への `claim`、期限切れの `claim`、名指しの `pass`（エラー `NOT_BEFORE`）のどの道でも同じ。
-6. IF 持ち主が自分自身に `pass({ to })` したとき THEN THE Kit SHALL 何も変えず、エラー `SELF_PASS` を返す。
-7. IF `policy` が `directed` でないのに `pass({ to })` が届いたとき THEN THE Kit SHALL 何も変えず、エラー `WRONG_POLICY` を返す。
+1. WHEN a participant calls `claim` on a token in status `released`, THE Kit SHALL make the caller the new holder, set the status to `held`, record one hop, and return the result `received`.
+2. WHEN a participant who is not the holder calls `claim` on a token in status `held` whose hold limit (`maxHold`) has not expired, THE Kit SHALL add that participant to the end of the queue and return the result `queued` with the position in the queue.
+3. WHEN the assigned participant calls `claim` on a token in status `delivered`, THE Kit SHALL set the status to `held`, add no hop, and return the result `received` (`hop: null`) (a confirmation of receipt). The hold limit is counted from this time.
+4. WHEN the holder, in a status other than `delivered`, calls `claim`, THE Kit SHALL change nothing and return the result `already-holding`.
+5. WHEN a different participant calls `claim` on a token in status `delivered` whose receipt lease (`deliveryLease`) has expired, THE Kit SHALL make that participant the new holder and record one hop.
+6. WHEN the token is in status `held`, `maxHold` has expired, and the first receivable participant in the queue calls `claim`, THE Kit SHALL hand the token to that participant and remove them from the queue. It does not hand the token to a participant who is not at the head.
+7. IF a participant who is already in the queue calls `claim` again, THEN THE Kit SHALL not add them to the queue twice, and SHALL return their current position.
+8. WHERE `policy` is `pick`, THE Kit SHALL not accept `claim` or `pass`, and SHALL return the error `WRONG_POLICY`.
 
-### Requirement 4: 同時アクセス
+### Requirement 3: Hand over (pass)
 
-**User Story:** 開発者として、何人が同時に来てもバトンが増えたり消えたりしないことを保証したい。
-
-#### Acceptance Criteria
-
-1. WHEN 2人以上が同じ `released` のバトンに同時に `claim` したとき THE Kit SHALL ちょうど1人だけを持ち主にし、残りを行列に加える。
-2. WHEN 複数の操作が同時に起きたとき THE Kit SHALL どれかの順に1つずつ実行した結果と同じ状態と同じ結果にする。
-3. WHEN 保存先が条件付き書き込みの衝突を返したとき THE Kit SHALL 最新の状態を読み直し、上限回数（既定 5 回）まで判断をやり直す。
-4. IF やり直しの上限に達したとき THEN THE Kit SHALL 状態を変えずにエラー `CONTENDED` を返す。
-
-### Requirement 5: 再送
-
-**User Story:** 開発者として、通信が切れて同じ要求を送り直しても、二重に渡らないようにしたい。
+**User Story:** As a holder, I want to hand the token to the next person. If nobody is there, I want to keep it until someone comes.
 
 #### Acceptance Criteria
 
-1. WHEN 受け付けた要求と同じ `idempotencyKey` の同じ要求がもう一度届いたとき THE Kit SHALL 最初の結果をそのまま返し、ホップを増やさない。何も変えなかった成功（`already-holding`、並び済みの `queued`、すでに `released` の `waiting`）も同じ。
-2. IF 受け付けた要求と同じ `idempotencyKey` で中身の違う要求が届いたとき THEN THE Kit SHALL 何も変えず、エラー `IDEMPOTENCY_MISMATCH` を返す。
-3. THE Kit SHALL `idempotencyKey` の記録を少なくとも 24 時間保つ（DynamoDB 版は TTL 48 時間。メモリ版は消さない）。
-4. THE Kit SHALL エラーで断った要求を記録しない（何も残さない）。同じキーで後から送り直された要求は、その時点の状態で判断し直す。
-5. THE Kit SHALL 要求が同じかどうかを、場所（`place`）を除いた中身で比べる（回線が変わって再送しても同じ要求として扱う）。
-6. WHEN 同じ要求が同時に複数届いたとき THE Kit SHALL すべてに同じ結果を返し、ホップは多くても1つしか増やさない。
+1. WHEN the holder calls `pass` without naming anyone, and there is a receivable participant in the queue, THE Kit SHALL, in one atomic operation, make the first receivable participant in the queue the new holder, set the status to `delivered`, remove that participant from the queue, and record the hop.
+2. WHEN the holder calls `pass` and there is no receivable participant, THE Kit SHALL set the status to `released` without changing the holder, and return the result `waiting` (the token waits with the holder for the next person).
+3. WHEN `policy` is `directed` and the holder calls `pass({ to })`, THE Kit SHALL make `to` the new holder and set the status to `delivered`. If `to` is in the queue, it is removed from the queue.
+4. IF a participant who is not the holder calls `pass`, THEN THE Kit SHALL change nothing and return the error `NOT_HOLDER`.
+5. WHEN a participant has `notBefore` (does not receive before this time), THE Kit SHALL not hand the token to that participant before that time. This holds on every path: a handover from the queue, a `claim` on `released`, a `claim` after expiry, and a named `pass` (error `NOT_BEFORE`).
+6. IF the holder calls `pass({ to })` with themselves, THEN THE Kit SHALL change nothing and return the error `SELF_PASS`.
+7. IF `pass({ to })` arrives while `policy` is not `directed`, THEN THE Kit SHALL change nothing and return the error `WRONG_POLICY`.
 
-### Requirement 6: クラッシュ
+### Requirement 4: Concurrent access
 
-**User Story:** 開発者として、処理の途中で落ちても、バトンが消えたり2つになったりしないようにしたい。
-
-#### Acceptance Criteria
-
-1. IF 保存の確定前に処理が落ちたとき THEN THE Kit SHALL 状態を一切変えていない（行列、ホップ、持ち主、`idempotencyKey` の記録、アプリの記録のどれも）。
-2. IF 保存の確定後、応答の前に処理が落ちたとき THEN THE Kit SHALL 同じ `idempotencyKey` での再送に、確定した結果を返す。
-3. THE Kit SHALL 持ち主の変更、ホップの追加、行列の出入り、`idempotencyKey` の記録、アプリの書き込み、未通知の印を、すべて同時に確定するか、すべて確定しないかのどちらかにする。
-
-### Requirement 7: 旅の記録（history）
-
-**User Story:** 参加者として、バトンがどこを通ってきたかをずっと見たい。
+**User Story:** As a developer, I want a guarantee that the token is never duplicated or lost, however many people arrive at once.
 
 #### Acceptance Criteria
 
-1. THE Kit SHALL 受け渡しのたびにホップ（`version`、`from`、`to`、`at`、`fromPlace`、`toPlace`、`km`）を追記し、書き換えも削除もしない。
-2. THE Kit SHALL ホップの `version` を 0 から1ずつ途切れなく増やし、ホップ n の `to` とホップ n+1 の `from` を同じ参加者にする。
-3. WHEN `history` が呼ばれたとき THE Kit SHALL ホップを `version` の順に返し、合計の距離（km）、持ち主の延べ人数、持ち主の実人数、バトンの年齢を添える。
-4. THE Kit SHALL 距離を前後の `place` の大圏距離で計算し、どちらかに緯度経度がないホップは 0 km とする。
+1. WHEN two or more participants call `claim` at the same time on the same `released` token, THE Kit SHALL make exactly one of them the holder and add the rest to the queue.
+2. WHEN several operations happen at the same time, THE Kit SHALL produce the same state and the same results as running them one at a time in some order.
+3. WHEN the store reports a conditional-write conflict, THE Kit SHALL re-read the latest state and redo the decision, up to a retry limit (default 5).
+4. IF the retry limit is reached, THEN THE Kit SHALL return the error `CONTENDED` without changing the state.
 
-### Requirement 8: 届いたときの知らせ（onArrive）
+### Requirement 5: Resend
 
-**User Story:** 開発者として、バトンが誰かに届いたときに通知（プッシュ、Slack など）を出したい。
-
-#### Acceptance Criteria
-
-1. WHEN 持ち主が変わる操作が確定したとき THE Kit SHALL 登録された `onArrive` ハンドラを、そのホップの `version` を付けて、操作が返る前に呼ぶ。
-2. THE Kit SHALL `onArrive` を確定の後にだけ呼び、確定しなかった操作では呼ばない。
-3. IF `onArrive` ハンドラが失敗したとき THEN THE Kit SHALL バトンの状態を戻さず、未通知の印を残し、次に確定した操作・再送・`flushNotices` のときにもう一度呼ぶ（at-least-once）。
-4. THE Kit SHALL 同じホップの知らせを受け手が見分けられるよう、`tokenId` と `version` の組を渡す。
-5. WHEN 確定後に落ちた要求が再送されたとき THE Kit SHALL 記録した結果を返す前に、まだ出していない知らせを出す。
-
-### Requirement 9: 様子を見る（peek）
-
-**User Story:** 待っている参加者として、バトンがあと何人で来るか知りたい。
+**User Story:** As a developer, I want a request resent after a dropped connection to never hand the token over twice.
 
 #### Acceptance Criteria
 
-1. WHEN `peek` が呼ばれたとき THE Kit SHALL 状態、`version`、`rev`、持ち主の `place`、持ち主になってからの時間、呼んだ参加者の行列での位置（いなければ null）、行列の長さ、呼んだ参加者が持ち主かどうか、`payload` を返す。
-2. THE Kit SHALL `peek` で何も変えない。
+1. WHEN the same request with the same `idempotencyKey` as an accepted request arrives again, THE Kit SHALL return the first result as-is and add no hop. This also holds for successes that changed nothing (`already-holding`, an already-queued `queued`, a `waiting` on an already `released` token).
+2. IF a request with a different body arrives with the same `idempotencyKey` as an accepted request, THEN THE Kit SHALL change nothing and return the error `IDEMPOTENCY_MISMATCH`.
+3. THE Kit SHALL keep the `idempotencyKey` record for at least 24 hours (the DynamoDB store uses a 48-hour TTL; the memory store never deletes it).
+4. THE Kit SHALL not record a request it turned down with an error (it leaves nothing behind). A request sent again later with the same key is decided afresh against the state at that time.
+5. THE Kit SHALL compare whether two requests are the same by their content without the place (`place`) (a resend over a different connection is treated as the same request).
+6. WHEN several copies of the same request arrive at the same time, THE Kit SHALL return the same result to all of them and add at most one hop.
 
-### Requirement 10: 保存先の差し替え
+### Requirement 6: Crash
 
-**User Story:** 開発者として、テストはメモリ上で、本番は DynamoDB で、同じキットを動かしたい。
-
-#### Acceptance Criteria
-
-1. THE Kit SHALL 判断（次の状態を決めること）を保存先から切り離し、保存先には `BatonStore` インターフェースだけで触る。
-2. THE Kit SHALL メモリ版と DynamoDB 版の `BatonStore` が、同じ契約テスト（INV-1〜8 の性質）に通るようにする。
-3. WHERE 利用者が独自の保存先を作るとき THE Kit SHALL 契約テストを公開し、`runStoreContract(name, makeStore)` で同じ性質を確かめられるようにする。
-
-### Requirement 11: 場所とプライバシー
-
-**User Story:** 参加者として、どこから来たかは見せたいが、自分の居場所は知られたくない。
+**User Story:** As a developer, I want the token never to vanish or become two, even if the process dies partway.
 
 #### Acceptance Criteria
 
-1. THE Kit SHALL `place` を `{ country, city, lat, lon }` だけで受け、`lat` と `lon` を小数1桁に丸めてから保存する。
-2. IF `place` に上の4項目以外が含まれていたとき THEN THE Kit SHALL それを捨ててから保存する。
-3. THE Kit SHALL IP アドレス、メールアドレス、端末の詳しい情報を保存しない。
-4. WHERE `place` に `country` しか無いとき THE Kit SHALL `country` だけを保存する。`country` が無い `place` は保存しない（null）。
+1. IF the process dies before the commit, THEN THE Kit SHALL have changed no state at all (not the queue, the hops, the holder, the `idempotencyKey` record, or the app records).
+2. IF the process dies after the commit and before the response, THEN THE Kit SHALL return the committed result to a resend with the same `idempotencyKey`.
+3. THE Kit SHALL either commit all of these together or commit none: the change of holder, the added hop, the queue changes, the `idempotencyKey` record, the app writes, and the not-yet-notified mark.
 
-### Requirement 12: 期限
+### Requirement 7: The journey record (history)
 
-**User Story:** 運営者として、持ち主がいなくなってもバトンが永遠に止まらないようにしたい。
-
-#### Acceptance Criteria
-
-1. WHERE `maxHold` が設定されているとき THE Kit SHALL `held` のまま `maxHold` を過ぎ、行列に人がいるバトンを、行列の先頭の参加者が受け取れるようにする（Requirement 2.6）。
-2. WHERE `deliveryLease` が設定されているとき THE Kit SHALL `delivered` のまま期限を過ぎたバトンを、次に `claim` した参加者が受け取れるようにする（Requirement 2.5）。
-3. THE Kit SHALL 期限切れの扱いを、タイマーではなく次の `claim` のときに判断する（遅延評価）。期限切れでも持ち主は常に1人いる。
-
-### Requirement 13: 試して決まる受け渡し（pick）
-
-**User Story:** 開発者として、「参加者が何かを試し、その結果で渡るかどうかが決まる」受け渡しを、渡す・渡さないの両方の書き込みごと1回で確定させたい。
+**User Story:** As a participant, I want to keep seeing where the token has been.
 
 #### Acceptance Criteria
 
-1. WHERE `policy` が `pick` のとき THE Kit SHALL `pick(tokenId, { participant, index, expectVersion, idempotencyKey, appReads })` を受け付ける。
-2. WHEN `pick` を受けたとき THE Kit SHALL アプリが渡した純粋関数 `rule.pick(payload, index, ctx)` を判断の中で呼び、`{ handover, payload, drawn, appWrites }` を得る。`ctx` は参加者、時刻、`appReads` で読んだアプリの記録。`handover` が真なら持ち主を `participant` に替えてホップを1つ追加し（状態は `held`）、偽なら持ち主は替えずに `payload` だけを更新する。
-3. IF `expectVersion` がいまの `rev` と違うとき THEN THE Kit SHALL 何も書かずに `CONTENDED` を返す（見ていた `payload` が古い）。
-4. WHEN 持ち主が `arrange(tokenId, { from, payload, idempotencyKey, appWrites })` を送ったとき THE Kit SHALL 持ち主本人のときだけ `payload` を更新する。持ち主以外なら `NOT_HOLDER`。
-5. THE Kit SHALL `pick` と `arrange` の `appWrites` を、`handover` が真でも偽でも、バトンの更新と同じトランザクションで確定させる。決まりが読んだだけで書かなかったアプリの記録も、読んだときのままであることを確定の条件に入れる。
-6. IF `rule.pick` が例外を投げたとき THEN THE Kit SHALL 何も書かずにエラー `RULE_REJECTED` を返す。
-7. IF 持ち主本人が `pick` したとき THEN THE Kit SHALL 何も書かずにエラー `SELF_PASS` を返す。
-8. THE Kit SHALL アプリの記録を消しても、その `rev` を巻き戻さない（消して作り直した記録に、古い `rev` を持った書き手が書けない）。
+1. THE Kit SHALL append a hop (`version`, `from`, `to`, `at`, `fromPlace`, `toPlace`, `km`) on every handover, and SHALL never rewrite or delete one.
+2. THE Kit SHALL raise the hop `version` by 1 from 0 with no gaps, and make the `to` of hop n and the `from` of hop n+1 the same participant.
+3. WHEN `history` is called, THE Kit SHALL return the hops in `version` order, along with the total distance (km), the total number of holders (counting repeats), the number of distinct holders, and the age of the token.
+4. THE Kit SHALL compute distance as the great-circle distance between the two `place` values, and treat a hop where either side has no latitude and longitude as 0 km.
 
-注：決まりに参加者ごとの入力（例：真似た顔の数字）が要るアプリは、要求ごとにその入力を持った `rule` でキットを作る（見本1ののっぺらぼう）。入力をそのまま受ける `attempt` への一般化は、見本2で必要になったときに行う。
+### Requirement 8: The arrival notice (onArrive)
 
-### Requirement 14: 入力の検証
-
-**User Story:** 開発者として、壊れた要求（`to: null` など）でバトンの持ち主が空になることを防ぎたい。
+**User Story:** As a developer, I want to send a notification (push, Slack, and so on) when the token reaches someone.
 
 #### Acceptance Criteria
 
-1. IF `claim`・`pass`・`pick`・`arrange` の参加者 ID（`participant`、`from`、`to`）か `idempotencyKey` が空でない文字列でないとき THEN THE Kit SHALL 何も書かずにエラー `INVALID_INPUT` を返す。
-2. IF バトンが無い `tokenId` に操作が届いたとき THEN THE Kit SHALL エラー `NO_TOKEN` を返す。
+1. WHEN an operation that changes the holder commits, THE Kit SHALL call the registered `onArrive` handler with the `version` of that hop, before the operation returns.
+2. THE Kit SHALL call `onArrive` only after the commit, and SHALL not call it for an operation that did not commit.
+3. IF the `onArrive` handler fails, THEN THE Kit SHALL not roll back the token state, SHALL leave the not-yet-notified mark, and SHALL call it again at the next committed operation, resend, or `flushNotices` (at-least-once).
+4. THE Kit SHALL pass the pair of `tokenId` and `version` so that a receiver can tell notices for the same hop apart.
+5. WHEN a request that died after the commit is resent, THE Kit SHALL send any notice not yet sent before returning the recorded result.
 
-## 不変条件（PBT で確かめる）
+### Requirement 9: Take a look (peek)
 
-| ID | 内容 | 根拠 |
+**User Story:** As a waiting participant, I want to know how many people are ahead of me.
+
+#### Acceptance Criteria
+
+1. WHEN `peek` is called, THE Kit SHALL return the status, `version`, `rev`, the holder's `place`, the time since the holder received it, the caller's position in the queue (null if not in it), the length of the queue, whether the caller is the holder, and `payload`.
+2. THE Kit SHALL change nothing in `peek`.
+
+### Requirement 10: Swappable store
+
+**User Story:** As a developer, I want to run the same kit in memory for tests and on DynamoDB in production.
+
+#### Acceptance Criteria
+
+1. THE Kit SHALL keep the decision (working out the next state) separate from the store, and SHALL touch the store only through the `BatonStore` interface.
+2. THE Kit SHALL make the memory `BatonStore` and the DynamoDB `BatonStore` pass the same contract tests (the INV-1 to INV-8 properties).
+3. WHERE a user builds their own store, THE Kit SHALL publish the contract tests so the same properties can be checked with `runStoreContract(name, makeStore)`.
+
+### Requirement 11: Place and privacy
+
+**User Story:** As a participant, I want to show where I came from, but not let anyone know where I am.
+
+#### Acceptance Criteria
+
+1. THE Kit SHALL accept `place` only as `{ country, city, lat, lon }`, and SHALL round `lat` and `lon` to one decimal place before storing them.
+2. IF `place` contains anything other than those four fields, THEN THE Kit SHALL discard it before storing.
+3. THE Kit SHALL not store IP addresses, email addresses, or detailed device information.
+4. WHERE `place` has only `country`, THE Kit SHALL store only `country`. A `place` with no `country` is not stored (null).
+
+### Requirement 12: Expiry
+
+**User Story:** As an operator, I want the token never to stall forever, even if a holder disappears.
+
+#### Acceptance Criteria
+
+1. WHERE `maxHold` is set, THE Kit SHALL let the first participant in the queue receive a token that stayed `held` past `maxHold` and has people in the queue (Requirement 2.6).
+2. WHERE `deliveryLease` is set, THE Kit SHALL let the next participant who calls `claim` receive a token that stayed `delivered` past the lease (Requirement 2.5).
+3. THE Kit SHALL decide expiry at the next `claim`, not with a timer (lazy evaluation). Even when expired, there is always one holder.
+
+### Requirement 13: A handover decided by a try (pick)
+
+**User Story:** As a developer, I want a handover where "a participant tries something, and the result decides whether the token moves" to be committed in one go, together with the writes for both the move and the no-move.
+
+#### Acceptance Criteria
+
+1. WHERE `policy` is `pick`, THE Kit SHALL accept `pick(tokenId, { participant, index, expectVersion, idempotencyKey, appReads })`.
+2. WHEN a `pick` is received, THE Kit SHALL call the pure function `rule.pick(payload, index, ctx)` supplied by the app inside the decision, and get `{ handover, payload, drawn, appWrites }`. `ctx` holds the participant, the time, and the app records read through `appReads`. If `handover` is true, it changes the holder to `participant`, adds one hop (status `held`); if false, it updates only `payload` and does not change the holder.
+3. IF `expectVersion` differs from the current `rev`, THEN THE Kit SHALL write nothing and return `CONTENDED` (the `payload` that was seen is stale).
+4. WHEN the holder sends `arrange(tokenId, { from, payload, idempotencyKey, appWrites })`, THE Kit SHALL update `payload` only if the sender is the holder. If not the holder, `NOT_HOLDER`.
+5. THE Kit SHALL commit the `appWrites` of `pick` and `arrange` in the same transaction as the token update, whether `handover` is true or false. An app record that the rule only read, without writing, is also made a commit condition: it must still be as it was when read.
+6. IF `rule.pick` throws an exception, THEN THE Kit SHALL write nothing and return the error `RULE_REJECTED`.
+7. IF the holder calls `pick` on their own token, THEN THE Kit SHALL write nothing and return the error `SELF_PASS`.
+8. THE Kit SHALL not roll back the `rev` of an app record even when the record is deleted (a writer holding an old `rev` cannot write to a record that was deleted and recreated).
+
+Note: an app whose rule needs per-participant input (for example, the numbers of the imitated face) builds the kit with a `rule` that carries that input for each request (sample 1, The Faceless Ghost). Generalizing this to an `attempt` that takes the input as-is will be done when sample 2 needs it.
+
+### Requirement 14: Input validation
+
+**User Story:** As a developer, I want a broken request (such as `to: null`) never to leave the token without a holder.
+
+#### Acceptance Criteria
+
+1. IF a participant ID (`participant`, `from`, `to`) or the `idempotencyKey` of `claim`, `pass`, `pick`, or `arrange` is not a non-empty string, THEN THE Kit SHALL write nothing and return the error `INVALID_INPUT`.
+2. IF an operation arrives for a `tokenId` that has no token, THEN THE Kit SHALL return the error `NO_TOKEN`.
+
+## Invariants (verified by PBT)
+
+| ID | Content | Basis |
 |---|---|---|
-| INV-1 | どの時点で読んでも、持ち主はちょうど1人（null にも2人にもならない） | 1.1, 3.2, 4.1, 12.3, 14.1 |
-| INV-2 | 確定したホップの数 = 持ち主が変わった操作の数。再送しても増えない | 5.1, 5.6, 6.2 |
-| INV-3 | ホップの `version` は 0 から途切れず、ホップ n の `to` = ホップ n+1 の `from`。現在の持ち主 = 最後のホップの `to` | 7.2 |
-| INV-4 | 確定しなかった操作は何も残さない（行列・ホップ・持ち主・idempotency の記録・アプリの記録） | 6.1, 6.3 |
-| INV-5 | 同じ参加者は行列に2回入らない。持ち主は行列にいない | 2.7, 3.1 |
-| INV-6 | どの操作の並びでも、結果はある直列順で1つずつ実行した結果と同じ（線形化可能） | 4.2 |
-| INV-7 | 保存される `place` は4項目だけで、緯度経度は小数1桁 | 11.1, 11.2 |
-| INV-8 | `pick` で `handover` が偽のとき持ち主もホップも変わらず、真のときだけちょうど1つ増える。古い `expectVersion` の `pick` と、決まりが断った `pick` は何も変えない。`appWrites` はどちらの結果でもバトンの更新と一緒に確定する | 13.2, 13.3, 13.5, 13.6 |
+| INV-1 | At any moment you read it, there is exactly one holder (never null, never two) | 1.1, 3.2, 4.1, 12.3, 14.1 |
+| INV-2 | The number of committed hops = the number of operations that changed the holder. A resend does not increase it | 5.1, 5.6, 6.2 |
+| INV-3 | Hop `version` runs from 0 with no gaps, and the `to` of hop n = the `from` of hop n+1. The current holder = the `to` of the last hop | 7.2 |
+| INV-4 | An operation that did not commit leaves nothing behind (queue, hops, holder, idempotency record, app records) | 6.1, 6.3 |
+| INV-5 | The same participant never enters the queue twice. The holder is not in the queue | 2.7, 3.1 |
+| INV-6 | For any sequence of operations, the result is the same as running them one at a time in some serial order (linearizable) | 4.2 |
+| INV-7 | A stored `place` has only the four fields, and latitude and longitude are at one decimal place | 11.1, 11.2 |
+| INV-8 | When `handover` is false in `pick`, neither the holder nor the hops change; only when it is true does exactly one hop get added. A `pick` with a stale `expectVersion`, and a `pick` the rule turned down, change nothing. `appWrites` are committed together with the token update in either outcome | 13.2, 13.3, 13.5, 13.6 |

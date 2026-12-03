@@ -2,87 +2,87 @@
 
 ## Overview
 
-締切は 2026-12-05 07:00 JST。順番の原則：キットと PBT を先に緑にする → 見本1（のっぺらぼう） → AWS への配信 → 見本2 → 動画。
-完了の印は、コードとテストがリポジトリにあり、`corepack pnpm -r test` が通っているものだけに付けている。見本1のタスクは `.kiro/specs/noppera/tasks.md`。
+The deadline is 2026-12-05 07:00 JST. Order of principles: get the kit and the PBT green first -> sample 1 (The Faceless Ghost) -> delivery on AWS -> sample 2 -> the video.
+A task is marked done only when its code and tests are in the repository and `corepack pnpm -r test` passes. The tasks for sample 1 are in `.kiro/specs/noppera/tasks.md`.
 
 ## Tasks
 
-- [x] 1. 作業場所を作る
-  - pnpm workspace、TypeScript、vitest、fast-check。`packages/kit` と `apps/noppera`
+- [x] 1. Set up the workspace
+  - pnpm workspace, TypeScript, vitest, fast-check. `packages/kit` and `apps/noppera`
   - _Requirements: 10.1_
 
-- [x] 2. 型と判断の純粋関数
-  - [x] 2.1 `core/types.ts`、`core/decide.ts`：claim・pass・受け取りの確認・期限切れ・名指し
+- [x] 2. Types and the pure decision function
+  - [x] 2.1 `core/types.ts`, `core/decide.ts`: claim, pass, confirmation of receipt, expiry, named handover
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 12.1, 12.2, 12.3_
-  - [x] 2.2 `core/place.ts`：場所の丸めと大圏距離
+  - [x] 2.2 `core/place.ts`: place rounding and great-circle distance
     - _Requirements: 7.4, 11.1, 11.2, 11.4_
-  - [x] 2.3 状態ごとの例のテスト（`test/decide.test.ts`）
+  - [x] 2.3 Example tests per state (`test/decide.test.ts`)
     - _Requirements: 2.1, 2.2, 2.3, 2.5, 2.6, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [x] 3. 保存先とキット本体
-  - [x] 3.1 `BatonStore`、`memoryStore`、故障を入れる `faultyStore`
+- [x] 3. The store and the kit itself
+  - [x] 3.1 `BatonStore`, `memoryStore`, and `faultyStore` for injecting faults
     - _Requirements: 6.3, 10.1_
-  - [x] 3.2 `createBatonKit`：記録を引く → 読む → 決める → 1回の commit → やり直し（上限5回）
+  - [x] 3.2 `createBatonKit`: look up the record -> read -> decide -> one commit -> retry (limit 5)
     - _Requirements: 1.1, 1.2, 1.3, 4.3, 4.4, 5.1, 5.2, 5.4, 5.5, 9.1, 9.2, 7.3_
-  - [x] 3.3 届いた知らせ：未通知の印をホップと同じ commit で書き、知らせた後に消す
+  - [x] 3.3 Arrival notices: write the not-yet-notified mark in the same commit as the hop, and clear it after the notice is sent
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
-  - [x] 3.4 入力の検証（空・null の ID を断る）
+  - [x] 3.4 Input validation (turn away empty and null IDs)
     - _Requirements: 1.4, 14.1, 14.2_
 
-- [x] 4. pick と arrange、アプリの書き込み
-  - [x] 4.1 `pick`（`rule.pick` を判断の中で呼ぶ）、`arrange`、`appWrites` を同じ commit に入れる
+- [x] 4. pick and arrange, and app writes
+  - [x] 4.1 `pick` (calls `rule.pick` inside the decision), `arrange`, and putting `appWrites` into the same commit
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7_
-  - [x] 4.2 読んだだけのアプリの記録も確定の条件に入れる。消した記録の `rev` を巻き戻さない
+  - [x] 4.2 Make app records that were only read a commit condition too. Do not roll back the `rev` of a deleted record
     - _Requirements: 13.5, 13.8_
 
-- [x] 5. 不変条件を PBT で確かめる（`src/contract/index.ts`、`runStoreContract`）
-  - [x] 5.1 Property 1〜4：モデルとの一致、期限、notBefore
+- [x] 5. Verify the invariants with PBT (`src/contract/index.ts`, `runStoreContract`)
+  - [x] 5.1 Properties 1 to 4: match with the model, expiry, notBefore
     - **Property 1, 2, 3, 4**
     - **Validates: Requirements 2.1–2.7, 3.1–3.6, 12.1–12.3**
-  - [x] 5.2 Property 5, 6, 8：競合（fast-check の scheduler で割り込み順を決める）、同じ要求の重複
+  - [x] 5.2 Properties 5, 6, 8: contention (the fast-check scheduler decides the interleaving), duplicates of the same request
     - **Property 5, 6, 8**
     - **Validates: Requirements 1.3, 4.1, 4.2, 4.3, 5.2, 5.5, 5.6**
-  - [x] 5.3 Property 7, 9：クラッシュと再送、条件が外れた commit
+  - [x] 5.3 Properties 7, 9: crash and resend, a commit with a failed condition
     - **Property 7, 9**
     - **Validates: Requirements 5.1, 6.1, 6.2, 6.3**
-  - [x] 5.4 Property 10〜14：不正な ID、場所、pick、アプリの記録、届いた知らせ
+  - [x] 5.4 Properties 10 to 14: invalid IDs, place, pick, app records, arrival notices
     - **Property 10, 11, 12, 13, 14**
     - **Validates: Requirements 1.4, 4.4, 7.4, 8.1–8.5, 11.1, 11.2, 11.4, 13.2–13.8, 14.1**
-  - [x] 5.5 実装を12通りに壊して、PBT が全部検出することを確かめる
+  - [x] 5.5 Break the implementation 12 ways and check that the PBT detects all of them
     - _Requirements: 4.2, 6.3_
 
-- [x] 6. Checkpoint：キットの核
-  - `corepack pnpm --filter @one-baton/kit test:pbt` が exit 0。`PBT_RUNS=3000` でも通る
-  - 別のエージェントに仕様とコードの食い違いを見させ、指摘10件を直した
+- [x] 6. Checkpoint: the core of the kit
+  - `corepack pnpm --filter @one-baton/kit test:pbt` exits 0. It also passes with `PBT_RUNS=3000`
+  - Another agent reviewed the spec and the code for mismatches, and the 10 findings were fixed
 
-- [ ] 7. DynamoDB 版
-  - [x] 7.1 `dynamoStore`：単一テーブル、1回の `TransactWriteItems`
+- [ ] 7. The DynamoDB store
+  - [x] 7.1 `dynamoStore`: a single table, one `TransactWriteItems`
     - _Requirements: 6.3, 10.2_
-  - [ ] 7.2 使い捨てのテーブルで契約テスト（`runStoreContract`）を通す
-    - AWS の利用が決まってから。それまで `dynamoStore` は実機で未確認
+  - [ ] 7.2 Pass the contract tests (`runStoreContract`) on a throwaway table
+    - After the use of AWS is decided. Until then, `dynamoStore` is not verified on a real table
     - _Requirements: 5.3, 10.2, 10.3_
 
-- [ ] 8. HTTP API と基盤
-  - [x] 8.1 静的サイト用の Terraform（S3＋CloudFront、`infra/site`）。未適用
-  - [ ] 8.2 Lambda 1本と HTTP API、DynamoDB のテーブル。CloudFront の地理ヘッダから `place` を作る
+- [ ] 8. HTTP API and infrastructure
+  - [x] 8.1 Terraform for the static site (S3 + CloudFront, `infra/site`). Not applied
+  - [ ] 8.2 One Lambda, an HTTP API, and the DynamoDB table. Build `place` from CloudFront's geo headers
     - _Requirements: 7.3, 11.1, 11.3_
-  - [ ] 8.3 本番に配信し、別々の2台で受け渡しを確かめる
+  - [ ] 8.3 Deploy to production and check a handover between two separate devices
 
-- [ ] 9. 見本2：Deploy Baton（`policy: "directed"`）
-  - CLI `baton status | take | pass <name>`、GitHub Actions の1ステップ、状態を見る1ページ。`second-sample.md`
-  - キット側を変えたくなったら、キットの設計の問題として記録する。参加者ごとの入力をそのまま受ける `attempt` への一般化は、ここで必要になったら行う
+- [ ] 9. Sample 2: Deploy Baton (`policy: "directed"`)
+  - CLI `baton status | take | pass <name>`, one GitHub Actions step, and one page that shows the state. See `second-sample.md`
+  - If we want to change the kit side, record it as a problem in the kit's design. Generalizing to an `attempt` that takes per-participant input as-is will be done here if it is needed
   - _Requirements: 3.3, 4.1_
 
-- [ ]* 10. リアルタイムの更新（AppSync Events）
-  - いまは画面が数秒ごとに読み直している。余裕があれば
+- [ ]* 10. Real-time updates (AppSync Events)
+  - For now the screen re-reads every few seconds. If there is time
 
-- [ ] 11. 動画と提出
-  - `storyboard.md` の順に撮る。字幕は英語。3分以内
-  - 動画の「増えない・消えない」の場面は、`rev` の条件を外して PBT が反例を出す様子から撮る
-  - Devpost の説明文（英語）、カテゴリ Skeleton Crew
+- [ ] 11. Video and submission
+  - Shoot in the order of `storyboard.md`. Captions in English. Within 3 minutes
+  - Shoot the video's "never duplicated, never lost" scene starting from the PBT producing a counterexample after the `rev` condition is removed
+  - The Devpost description (in English), category Skeleton Crew
 
 ## Notes
 
-- `*` の付いたタスクは任意
-- 性質のテストは design.md の Correctness Properties と1対1で対応する
-- 不変条件そのものを変えたいときは、コードより先に requirements.md を変える（`.kiro/steering/invariants.md`）
+- Tasks marked with `*` are optional
+- The property tests correspond one-to-one with the Correctness Properties in design.md
+- To change an invariant itself, change requirements.md before the code (`.kiro/steering/invariants.md`)

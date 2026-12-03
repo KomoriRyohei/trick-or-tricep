@@ -1,238 +1,238 @@
-# Design Document: のっぺらぼう（Noppera）
+# Design Document: The Faceless Ghost (Noppera)
 
 ## Overview
 
-- 1体ののっぺらぼう＝キットのバトン1つ（`tokenId: "noppera"`、`policy: "pick"`）。持ち主が常に1人で、奪い合いが同時に起きても1人しか奪えないことは、キットの核がそのまま保証する
-- 顔は57個の数字。採点・強さ・スライダーは純粋関数で、サーバーとブラウザが同じコードを使う
-- 1回の挑戦の決まり（3回まで、追い返した、奪う、10分の仮のお題）は、キットの判断の中で呼ばれる純粋関数 `attemptRule`。回数・点・通知・歴代の記録は、挑戦と同じ1回の書き込みで確定する
-- いま動くのは localhost のデモ。保存はメモリで、サーバーを止めると消える
+- One ghost = one token of the kit (`tokenId: "noppera"`, `policy: "pick"`). That there is always one holder, and that only one person can take it even when a scramble happens at the same time, is guaranteed by the kit core as it is
+- A face is 57 numbers. Scoring, strength, and the sliders are pure functions, and the server and the browser use the same code
+- The rule for one try (up to 3 tries, turned away, take, the 10-minute stand-in face) is the pure function `attemptRule`, called inside the kit's decision. The counts, points, notices, and the record of past holders are committed in the same single write as the try
+- What runs now is a localhost demo. The store is memory, and it vanishes when the server stops
 
 ## Architecture
 
 ```
- ブラウザ（apps/noppera/src/client）                         サーバー（apps/noppera/server.ts）
+ Browser (apps/noppera/src/client)                         Server (apps/noppera/server.ts)
  ┌──────────────────────────────┐                        ┌──────────────────────────────────────────┐
- │ camera.ts  MediaPipe → RawFace │                        │ POST /api/attempt  形を確かめる（57バイト） │
- │ pose.ts    真顔との差 → 57個   │ ── 57バイトだけ ──▶    │   game.attempt → kit.pick(rule = attemptRule) │
- │ match.ts   その場の一致度      │                        │      rule の中で matchScore（保存された顔と） │
- │ sliders.ts カメラなしの7本     │ ◀── 点・残り回数 ──    │      appWrites：回数、追い返した、代、通知     │
- │ mask.ts    仮面（SVG）         │                        │ POST /api/wear     game.wear → kit.arrange    │
+ │ camera.ts  MediaPipe → RawFace │                        │ POST /api/attempt  check the shape (57 bytes) │
+ │ pose.ts    diff from rest → 57 │ ── 57 bytes only ──▶   │   game.attempt → kit.pick(rule = attemptRule) │
+ │ match.ts   match score, live   │                        │      matchScore inside rule (vs the stored face) │
+ │ sliders.ts 7 sliders, no camera│ ◀── score, tries left ─│      appWrites: counts, turned away, reign, notices │
+ │ mask.ts    the mask (SVG)      │                        │ POST /api/wear     game.wear → kit.arrange    │
  └──────────────────────────────┘                        │ GET  /api/state    game.view                  │
                                                            │ BatonStore = memoryStore                      │
                                                            └──────────────────────────────────────────┘
 ```
 
-ビルドはない。`node server.ts` が画面と API を出し、ブラウザには `src/*.ts` を型だけ外して配る。
+There is no build step. `node server.ts` serves the screen and the API, and the browser gets `src/*.ts` with only the types stripped.
 
-キットの `pick` は入力として整数しか受けないので、挑戦者の顔の数字は、要求ごとに作る決まり `attemptRule(token, { pose, src, name }, threshold)` に持たせ、その決まりでキットを作って `pick` する。決まりは純粋関数のままで、やり直しのたびに、そのとき保存されているお題に対して採点し直す。
+The kit's `pick` takes only integers as input, so the challenger's pose is carried by a rule built for each request, `attemptRule(token, { pose, src, name }, threshold)`; the kit is built with that rule and `pick` is called. The rule stays a pure function, and on every retry it scores again against the target face stored at that moment.
 
 ## Components and Interfaces
 
-### 顔の数字（`src/face/pose.ts`）
+### Pose (`src/face/pose.ts`)
 
-- 57チャンネル＝MediaPipe のブレンドシェイプ51（`_neutral` を除く）＋首の向き6（左右に向く、上下、左右にかしげる。正負を別のチャンネルに分ける）
-- `toPose(face, rest)`：表情は `(値 − 真顔) ÷ max(0.25, 1 − 真顔)` を 0〜1 に切って 0〜255 に。首は真顔からの差を 0.6 ラジアンで頭打ちにする
-- `encodePose`／`decodePose`：57バイト ⇔ base64 76文字。`decodePose` はちょうどその形以外に `null` を返す
-- `medianPose`：数コマの中央値（1コマの乱れを捨てる）
+- 57 channels = 51 MediaPipe blendshapes (excluding `_neutral`) + 6 head-turn values (turn left or right, up or down, tilt left or right; positive and negative go in separate channels)
+- `toPose(face, rest)`: for expressions, `(value − resting) ÷ max(0.25, 1 − resting)` clipped to 0 to 1 and scaled to 0 to 255. For the head, the difference from the resting face is capped at 0.6 radians
+- `encodePose` / `decodePose`: 57 bytes <=> 76 base64 characters. `decodePose` returns `null` for anything other than exactly that shape
+- `medianPose`: the median over several frames (throws away the noise of a single frame)
 
-### 一致度（`src/face/match.ts`）
+### Match score (`src/face/match.ts`)
 
-`matchScore(target, attempt)`：チャンネルごとに「両方にある動き」と「どちらかにある動き」を重み付きで足し、
+`matchScore(target, attempt)`: for each channel, it adds up, with weights, "movement present in both" and "movement present in either", and
 
 ```
-一致度 = round(100 × (Σ w·min(t, a') + 0.25) ÷ (Σ w·max(t, a') + 0.25))
+match score = round(100 × (Σ w·min(t, a') + 0.25) ÷ (Σ w·max(t, a') + 0.25))
 ```
 
-- 0.06 未満は「動いていない」とみなす。`a'` は真似た値をお題に 0.1 だけ寄せたもの（追跡の揺れは減点しない）。まったく動かしていない部位には寄せない（真顔に点をやらない）
-- 重み：`jawOpen` と首の向き6つは2、`eyeBlinkLeft`・`eyeBlinkRight`・`mouthPucker`・`mouthFunnel`・`browInnerUp`・`cheekPuff` は1.5、視線（`eyeLook*` の8つ）は0.5、ほかは1
-- 両方とも動いていないチャンネルは点に関係しない。だから真顔で大きな変顔に挑むと数点、同じ顔なら100点
-- `strength(pose) = Σ w·値`。貸せる顔は 1.5 以上
-- `partReport(target, attempt)`：失った量がいちばん大きい部位（眉・目・視線・口・頬・首）と、よく合っていた部位
+- A value below 0.06 counts as "not moving". `a'` is the imitated value pulled toward the target by 0.1 (tracking jitter is not penalized). It is not pulled for a part that is not moving at all (so the resting face gets no free points)
+- Weights: `jawOpen` and the 6 head-turn channels are 2; `eyeBlinkLeft`, `eyeBlinkRight`, `mouthPucker`, `mouthFunnel`, `browInnerUp`, and `cheekPuff` are 1.5; gaze (the 8 `eyeLook*` channels) is 0.5; everything else is 1
+- A channel where neither side is moving does not affect the score. So trying a big funny face with a resting face gives a few points, and the same face gives 100
+- `strength(pose) = Σ w·value`. A face that can be put on the ghost has 1.5 or more
+- `partReport(target, attempt)`: the part (brows, eyes, gaze, mouth, cheeks, head turn) that lost the most, and the part that matched well
 
-### スライダー（`src/face/sliders.ts`）
+### Sliders (`src/face/sliders.ts`)
 
-| スライダー | ＋側 | −側 |
+| Slider | + side | − side |
 |---|---|---|
-| 眉 | browInnerUp | browDown 左右 |
-| 目 | eyeWide 左右 | eyeBlink 左右 |
-| 視線 | 画面の右を見る（eyeLookOutRight, eyeLookInLeft） | 左を見る |
-| 口角 | mouthSmile 左右 | mouthFrown 左右 |
-| 結ぶ／すぼめる | mouthPress 左右 | mouthPucker |
-| 口の開き（0〜1） | jawOpen | — |
-| 首の向き | headTurnRight | headTurnLeft |
+| Brows | browInnerUp | browDown left and right |
+| Eyes | eyeWide left and right | eyeBlink left and right |
+| Gaze | look to the right of the screen (eyeLookOutRight, eyeLookInLeft) | look to the left |
+| Mouth corners | mouthSmile left and right | mouthFrown left and right |
+| Pucker / purse | mouthPress left and right | mouthPucker |
+| Mouth open (0 to 1) | jawOpen | — |
+| Head turn | headTurnRight | headTurnLeft |
 
-`sliderPose(sliders)` で57個に、`slidersFrom(pose)` で戻す。`sliderView(pose) = sliderPose(slidersFrom(pose))` は「その顔のうちスライダーで表せる部分」。スライダーの挑戦はこれと比べる。
+`sliderPose(sliders)` makes the 57 numbers, and `slidersFrom(pose)` goes back. `sliderView(pose) = sliderPose(slidersFrom(pose))` is "the part of that face that the sliders can express". A slider try is compared against this.
 
-### 1回の挑戦の決まり（`src/game/rule.ts`）
+### The rule for one try (`src/game/rule.ts`)
 
-`attemptRule(token, input, threshold)` が返す `PickRule` の中身：
+What is inside the `PickRule` that `attemptRule(token, input, threshold)` returns:
 
-1. いまのお題を決める：`open` なら `target`。`arranging` なら、期限の前は「顔がない」で断り、期限の後は `provisional`
-2. スライダーの挑戦なら、お題を `sliderView` にする。その強さが 0.5 未満なら断る（回数は減らない）
-3. この人のこの代での回数が3なら断る
-4. `matchScore` で採点する。基準は `threshold`（スライダーは +10）
-5. 届いた：`handover: true`。`payload` を `{ reign + 1, owner: 挑戦者, phase: "arranging", arrangeBy: now + 10分, target: null, provisional: 真似た顔 }` にする。`appWrites` で、前の代を閉じ、新しい代を作り、前の持ち主に「奪われた」通知を書く
-6. 届かなかった：`handover: false`、`payload` はそのまま。`appWrites` で回数を +1。3回目なら、代の追い返した人数を +1 し、持ち主に「追い返した」通知を書く
+1. Decide the current target face: if `open`, `target`. If `arranging`, turn the try away with "no face" before the deadline, and use `provisional` after the deadline
+2. For a slider try, turn the target face into its `sliderView`. If its strength is below 0.5, turn the try away (the try count does not go down)
+3. If this person's count for this reign is 3, turn the try away
+4. Score with `matchScore`. The threshold is `threshold` (+10 for sliders)
+5. It reached: `handover: true`. Set `payload` to `{ reign + 1, owner: challenger, phase: "arranging", arrangeBy: now + 10 minutes, target: null, provisional: the imitated face }`. With `appWrites`, close the previous reign, create the new reign, and write a "taken" notice for the previous holder
+6. It fell short: `handover: false`, and `payload` stays as it is. With `appWrites`, +1 on the count. On the 3rd try, +1 on the reign's number of people turned away, and write a "turned away" notice for the holder
 
-断るときは例外を投げる。キットは何も書かない（`RULE_REJECTED`）。
+To turn a try away, it throws an exception. The kit writes nothing (`RULE_REJECTED`).
 
-### 進行（`src/game/game.ts`）
+### The flow (`src/game/game.ts`)
 
-`createGame({ store, now, threshold })` が、サーバーとテストの両方から使う入口。
+`createGame({ store, now, threshold })` is the entry point used by both the server and the tests.
 
-- `attempt(token, participant, input, key)`：記録済みの結果があればそれを返す（再送）。なければ読んで `pick`。ほかの人の書き込みと重なったら（`CONTENDED`）読み直して、いまのお題でもう一度。断られたら理由（`holder`、`no-face`、`no-tries`、`cannot`、`taken`）を返す
-- `wear(token, participant, face, key)`：強さを確かめ、持ち主なら `arrange` でお題を置く
-- `view(token, participant)`：画面に要るものをまとめて返す（お題、残り回数、追い返した人数、通知、歴代）
+- `attempt(token, participant, input, key)`: if there is a recorded result, return it (a resend). If not, read and `pick`. If it collides with someone else's write (`CONTENDED`), re-read and try again with the current target face. If turned away, return the reason (`holder`, `no-face`, `no-tries`, `cannot`, `taken`)
+- `wear(token, participant, face, key)`: check the strength, and if the sender is the holder, set the target face with `arrange`
+- `view(token, participant)`: return everything the screen needs (the target face, tries left, the number of people turned away, notices, past holders)
 
-### API（`server.ts`）
+### API (`server.ts`)
 
-| メソッド | パス | 中身 |
+| Method | Path | Content |
 |---|---|---|
-| GET | `/api/state?me=&token=` | `view` の結果に、`token`・`demo`（デモのトークンか）・`holders`（延べ人数）・`myName`（自分の呼び名のコード）を足したもの |
-| POST | `/api/attempt` | `{ me, key, pose, src, token?, mimic? }`。これ以外のキーがあれば拒む |
-| POST | `/api/wear` | `{ me, key, pose, src, token? }`。これ以外のキーがあれば拒む |
-| POST | `/api/demo/start` | `{ me }`。本物の持ち主で顔を決め済みのときだけ、`demo-<me>-<n>` を作って早送りを始める |
-| GET | `/api/attempts` | 点の記録（顔の数字と ID は無い） |
+| GET | `/api/state?me=&token=` | the result of `view`, plus `token`, `demo` (whether it is a demo token), `holders` (the total number of holders), and `myName` (the code of one's own nickname) |
+| POST | `/api/attempt` | `{ me, key, pose, src, token?, mimic? }`. Rejects any other key |
+| POST | `/api/wear` | `{ me, key, pose, src, token? }`. Rejects any other key |
+| POST | `/api/demo/start` | `{ me }`. Only when the real holder has already set their face, it creates `demo-<me>-<n>` and starts the fast-forward |
+| GET | `/api/attempts` | the score log (no face numbers, no ID) |
 
-参加者 ID（`me`）はブラウザが作るランダムな文字列（英数字と `_` `-`、64文字まで）で、認証ではない。端末の数字は偽れる。デモの割り切り。
+The participant ID (`me`) is a random string made by the browser (alphanumerics, `_`, and `-`, up to 64 characters), and it is not authentication. The numbers from a device can be forged. That is a trade-off made for the demo.
 
-確認用の URL のパラメータ：`?me=`（参加者 ID を指定。1台で2人ぶん試す）、`?lang=`、`?nocam`、`?dg=cpu`（顔の追跡を CPU で）、`?rest=zero`（真顔を取らずにゼロから測る。静止画を偽カメラにした確認用）。真顔はページを開いている間は使い回し、「真顔を測り直す」で取り直せる。画面下の「数値を見る」は調整用。
+URL parameters for checking: `?me=` (set the participant ID; try two people on one machine), `?lang=`, `?nocam`, `?dg=cpu` (face tracking on the CPU), `?rest=zero` (measure from zero without capturing a resting face; for checks that use a still image as a fake camera). The resting face is reused while the page stays open, and can be captured again with "Re-measure my resting face". "Show the numbers" at the bottom of the screen is for tuning.
 
-### 画面（`src/client/main.ts`）
+### Screen (`src/client/main.ts`)
 
-見る → 真似る（カメラ or スライダー）→ 判定 → 自分の顔を決める → 持ち主、の状態を出し分ける。カメラはタップでだけ開き、勝負が終わる・ページが隠れると止まる。文言は `src/copy/ja.ts` と `en.ts` だけに置く。
+It shows these states in turn: look -> copy (camera or sliders) -> judgment -> arrange your own face -> holder. The camera opens only on a tap, and stops when the try ends or the page is hidden. The wording lives only in `src/copy/ja.ts` and `en.ts`.
 
 ## Data Models
 
 ```ts
-interface Face { t: string; src: "cam" | "slider" }       // t は57バイトの base64
+interface Face { t: string; src: "cam" | "slider" }       // t is 57 bytes in base64
 
-interface GhostPayload {                                   // バトンの payload
-  reign: number;                                           // 何代目か
-  owner: string; ownerName: string | null;                 // ownerName は呼び名のコード（"handle:3" など）
+interface GhostPayload {                                   // the token's payload
+  reign: number;                                           // which reign
+  owner: string; ownerName: string | null;                 // ownerName is the nickname code (such as "handle:3")
   phase: "open" | "arranging";
-  arrangeBy: number | null;                                // 顔を決める期限
-  target: Face | null;                                     // お題
-  provisional: Face | null;                                // 仮のお題（奪ったときの真似顔）
+  arrangeBy: number | null;                                // the deadline to set the face
+  target: Face | null;                                     // the target face
+  provisional: Face | null;                                // the stand-in face (the face imitated when taking it)
 }
 ```
 
-アプリの記録（キットの `appWrites` で書く。キーは `<token>:` で始まる）：
+App records (written with the kit's `appWrites`. Keys start with `<token>:`):
 
-| キー | 値 |
+| Key | Value |
 |---|---|
-| `<token>:reign:<n>` | `{ who, turnedAway, from, to, stealScore }`。顔の数字は無い |
+| `<token>:reign:<n>` | `{ who, turnedAway, from, to, stealScore }`. No face numbers |
 | `<token>:try:<n>:<participant>` | `{ count, best }` |
-| `<token>:inbox:<participant>` | 通知の配列（最大20）。`{ kind: "turned" \| "stolen", who, score, at, turnedAway }` |
+| `<token>:inbox:<participant>` | an array of notices (at most 20). `{ kind: "turned" \| "stolen", who, score, at, turnedAway }` |
 
-点の記録（`dist/noppera/attempts.jsonl`、コミットしない）：`{ at, demo, src, score, limit, passed, triesLeft, mimic }`。
+The score log (`dist/noppera/attempts.jsonl`, not committed): `{ at, demo, src, score, limit, passed, triesLeft, mimic }`.
 
 ## Correctness Properties
 
-性質は `apps/noppera/test/*.pbt.test.ts` にある（Property 12 だけ `test/copy.test.ts`）。fast-check、`PBT_RUNS` で回数を変えられる。
+The properties are in `apps/noppera/test/*.pbt.test.ts` (only Property 12 is in `test/copy.test.ts`). fast-check, and the number of runs can be changed with `PBT_RUNS`.
 
-### Property 1: 点の範囲と満点
+### Property 1: Score range and full marks
 
-*For any* 2つの顔について、一致度は 0〜100 の整数。同じ顔どうしは 100。どのチャンネルも許容幅の中なら 100。
+*For any* two faces, the match score is an integer from 0 to 100. The same face against itself is 100. If every channel is within the tolerance, it is 100.
 
 **Validates: Requirements 2.2, 2.4**
 
-### Property 2: 真顔は通らない
+### Property 2: A resting face does not pass
 
-*For any* 貸せる強さのある顔について、真顔で挑んだ点は 20 未満。動かしている部位がまったく違う顔は 30 未満。
+*For any* face strong enough to be put on the ghost, the score of a try with a resting face is below 20. A face whose moving parts are all different is below 30.
 
 **Validates: Requirements 2.5, 5.3**
 
-### Property 3: 近づければ下がらない
+### Property 3: Moving closer never lowers it
 
-*For any* お題と真似た顔について、1つのチャンネルをお題に近づけても点は下がらない。お題に無い強い動きを足すと下がり、お題の強い動きを落とすと下がる。
+*For any* target face and imitated face, moving one channel closer to the target does not lower the score. Adding a strong movement the target does not have lowers it, and dropping a strong movement the target has lowers it.
 
 **Validates: Requirements 2.2, 2.6**
 
-### Property 4: 顔の数字には数字しか入らない
+### Property 4: Only numbers go into the face numbers
 
-*For any* 入力（壊れた読み取り、文字列、NaN）について、顔の数字はちょうど57個の 0〜255 の整数。57バイトの決まった形でないものは `decodePose` が拒む。真顔そのものは、どんな顔つきの人でも、まっさらな顔になる。
+*For any* input (a broken reading, a string, NaN), the face numbers are exactly 57 integers from 0 to 255. `decodePose` rejects anything that is not the fixed shape of 57 bytes. A resting face itself becomes a blank face, whatever the person's features are.
 
 **Validates: Requirements 11.4, 11.10**
 
-### Property 5: スライダーと57個の対応
+### Property 5: Sliders and the 57 numbers correspond
 
-*For any* スライダーの値について、57個にして戻すと元の値に戻る。各スライダーは自分のチャンネルだけを、左右同じ値で動かす。どの顔でも、そのスライダーで表せる部分はスライダーでぴったり作れる（100点）。
+*For any* slider values, turning them into the 57 numbers and back returns the original values. Each slider moves only its own channels, by the same value left and right. For any face, the part the sliders can express can be built exactly with the sliders (100 points).
 
 **Validates: Requirements 6.3, 6.4**
 
-### Property 6: ずれた部位
+### Property 6: The off part
 
-*For any* スライダーで作った顔について、1本だけ動かして崩すと、その部位が「いちばんずれた部位」として返る。同じ顔には何も返らない。
+*For any* face made with the sliders, moving just one slider to break it returns that part as the "most off part". The same face returns nothing.
 
 **Validates: Requirements 2.6**
 
-### Property 7: 単純なモデルと一致する
+### Property 7: Matches a simple model
 
-*For any* 挑戦（当たり・外れ、カメラ・スライダー）・顔を決める・時間の経過の並びについて、持ち主、何代目か、お題、残り回数、代ごとの追い返した人数は、単純なモデルと一致する。断られた挑戦（持ち主本人、顔がない、4回目）は何も書かない。届かなかった挑戦は持ち主もお題も変えない。開いている代は常に1つ。
+*For any* sequence of tries (hits and misses, camera and sliders), arranging a face, and time passing, the holder, which reign it is, the target face, the tries left, and the number turned away per reign match a simple model. A try that is turned away (by the holder themselves, no face, a 4th try) writes nothing. A try that fell short changes neither the holder nor the target face. There is always exactly one open reign.
 
 **Validates: Requirements 2.7, 2.9, 3.1, 3.3, 3.4, 4.1, 4.4, 4.5, 5.4, 5.5, 5.6, 9.1**
 
-### Property 8: 3回まで
+### Property 8: Up to 3 tries
 
-*For any* 同時に投げた挑戦について、1人が同じ持ち主に確定させられる挑戦は3回までで、4回目からは断られる。追い返した人数は、3回使い切った人の数と同じ。
+*For any* tries thrown at the same time, one person can commit at most 3 tries against the same holder, and the 4th and later are turned away. The number turned away equals the number of people who used up all 3 tries.
 
 **Validates: Requirements 2.7, 3.1, 3.3**
 
-### Property 9: クラッシュと再送で二重に数えない
+### Property 9: A crash or a resend does not double count
 
-*For any* 確定前後のクラッシュと偽の衝突を混ぜた挑戦の並びについて、同じキーで送り直しても、回数も追い返した人数も二重に数えない。
+*For any* sequence of tries mixing crashes before and after commit and spurious conflicts, resending with the same key counts neither the tries nor the number turned away twice.
 
 **Validates: Requirements 3.2**
 
-### Property 10: 同時に届いても奪うのは1人
+### Property 10: Even if they arrive together, only one takes it
 
-*For any* 同時に基準以上を出した2〜5人について、持ち主が替わるのはちょうど1回で、ほかの人は断られる。
+*For any* 2 to 5 people who reach the threshold at the same time, the holder changes exactly once, and the others are turned away.
 
 **Validates: Requirements 4.6**
 
-### Property 11: 10分ルール
+### Property 11: The 10-minute rule
 
-*For any* 経過時間について、奪ってから10分より前はお題が無く、挑戦は回数を使わずに断られる。10分以後は、奪ったときの真似顔がお題になる。前の持ち主の顔は、奪った時点で、保存された `payload`・歴代の持ち主・通知のどこにも残らない。
+*For any* elapsed time, before 10 minutes after the take there is no target face, and tries are turned away without using up a try. After 10 minutes, the face imitated when taking it becomes the target face. The previous holder's face, from the moment of the take, remains nowhere in the stored `payload`, the past holders, or the notices.
 
 **Validates: Requirements 1.4, 4.4, 5.5, 5.6**
 
-### Property 13: 手で作った挑戦
+### Property 13: A hand-made try
 
-スライダーの挑戦は、カメラなら通る近さでも、基準が10高いぶん通らないことがある。スライダーで表せる部分がほとんど無い顔への挑戦は断られ、回数は減らない。
+A slider try can fall short, by the 10 extra points of threshold, even at a closeness that would pass with the camera. A try against a face that has almost no part the sliders can express is turned away, and the tries do not go down.
 
 **Validates: Requirements 6.4, 6.5**
 
-### Property 14: 通知
+### Property 14: Notices
 
-3回とも届かなかった挑戦者と、奪った挑戦者について、持ち主に通知が1つずつ書かれる（呼び名のコード、点、追い返した人数）。通知に顔の数字は無い。
+For a challenger who fell short all 3 times, and for a challenger who took the ghost, one notice each is written for the holder (the nickname code, the score, the number turned away). A notice has no face numbers.
 
 **Validates: Requirements 8.1, 8.2, 8.4**
 
-### Property 12: 文言
+### Property 12: Wording
 
-日本語と英語の文言は同じキーを持ち、英語には日本語の文字が無い。呼び名のコードはどれも両方の言語で文字になる。
+The Japanese and English strings have the same keys, and the English has no Japanese characters. Every nickname code turns into text in both languages.
 
 **Validates: Requirements 10.1, 10.2, 10.3**
 
 ## Error Handling
 
-| 場面 | サーバーの返事 | 画面 |
+| Situation | The server's reply | The screen |
 |---|---|---|
-| 形の違う顔の数字、余計なキー、点の申告 | 400 `bad request` | （画面からは起きない） |
-| 持ち主本人の挑戦 | 409 `holder` | 「いまの持ち主はあなたです」 |
-| 顔を決めている最中／一瞬差で奪われた | 409 `no-face`／`taken` | 「一瞬差で別の人が奪いました」 |
-| 4回目の挑戦 | 409 `no-tries` | 「この持ち主にはもう挑めません」 |
-| スライダーで表せない顔 | 409 `cannot` | 「この顔は手では真似できません」 |
-| 弱い顔を送り出す（持ち主かどうかより先に確かめる） | 422 `too-plain` | 「それは真顔です」 |
-| 持ち主でない人が顔を送り出す | 409 `not-holder` | 「送り出せませんでした」 |
-| 混んでいて読み直しの上限に達した | 409 `busy` | 「混み合っています」 |
-| カメラの拒否・故障・顔が見つからない | — | 理由を出してスライダーへ |
+| Face numbers in the wrong shape, an extra key, a claimed score | 400 `bad request` | (cannot happen from the screen) |
+| A try by the holder themselves | 409 `holder` | "You hold it now" |
+| Arranging in progress / taken by someone just before | 409 `no-face` / `taken` | "Someone got there first" |
+| A 4th try | 409 `no-tries` | "You can't try this holder again" |
+| A face the sliders cannot express | 409 `cannot` | "Sliders can't make this face" |
+| Sending off a weak face (checked before whether the sender is the holder) | 422 `too-plain` | "That's a blank face" |
+| A non-holder sends off a face | 409 `not-holder` | "Couldn't send it off" |
+| Too busy and the re-read limit was reached | 409 `busy` | "Busy right now" |
+| Camera denied, broken, or no face found | — | show the reason and go to the sliders |
 
 ## Testing Strategy
 
-- **PBT**：上の性質。`corepack pnpm --filter @one-baton/noppera test`。保存のたびにフックで回る
-- **壊して確かめる**：決まりとスライダーを10通りに壊し、テストが全部検出することを確かめた（3回の上限を外す、失敗のたびに点を入れる、前の顔を残す、期限を見ない、など）
-- **通しの確認**：`apps/noppera/e2e/solo.mjs`。ヘッドレスの Chrome でカメラを拒否し、スライダーへの切り替え → 奪う → 弱い顔は断られる → 送り出す → 早送り → 追い返す → 奪われる → 奪い返す、を日本語と英語で通す。英語では、どの画面にも日本語の文字が無いことを確かめる
-- **性質にしていない受け入れ基準**：画面の表示と操作（Requirement 1、2.1〜2.3、4.2、5.1、5.2、6.1、6.2、7、12）は通しの確認（e2e）と目で確かめている。カメラの経路（2.1、2.8、11.3、11.6）は偽カメラでの手動の確認だけ
-- **未確認**：本物の顔（基準値、仮面の左右、首の向きの符号）。iPhone の Safari。偽カメラは静止した顔写真だけ
+- **PBT**: the properties above. `corepack pnpm --filter @one-baton/noppera test`. It runs from the hook on every save
+- **Break it and check**: the rule and the sliders were broken 10 ways, and we checked that the tests detect all of them (removing the limit of 3 tries, adding points on every failure, keeping the previous face, ignoring the deadline, and so on)
+- **End-to-end check**: `apps/noppera/e2e/solo.mjs`. In headless Chrome, with the camera denied, it runs through the switch to the sliders -> take -> a weak face is turned away -> send it off -> fast-forward -> turn someone away -> be taken from -> take it back, in Japanese and in English. In English, it checks that no screen contains Japanese characters
+- **Acceptance criteria not turned into properties**: the display and the operations on the screen (Requirements 1, 2.1 to 2.3, 4.2, 5.1, 5.2, 6.1, 6.2, 7, 12) are checked by the end-to-end check (e2e) and by eye. The camera path (2.1, 2.8, 11.3, 11.6) is checked only by hand with a fake camera
+- **Not verified**: real faces (the threshold values, left and right of the mask, the sign of the head turn). Safari on iPhone. The fake camera is only a still face photo

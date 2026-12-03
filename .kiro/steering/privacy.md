@@ -1,23 +1,23 @@
 ---
 inclusion: always
 ---
-# プライバシー
+# Privacy
 
-参加者は名乗らない。顔は数字でしか残らない。これを全アプリで守る。
+Participants stay anonymous. A face is kept only as numbers. Every app follows this.
 
-- 参加者 ID はブラウザで作るランダムな文字列（デモでは、1台で2人ぶん試すために `?me=` で指定もできる）。本名、メール、電話番号、IP アドレス、User-Agent は保存しない。ログにも出さない
-- 呼び名は決まった候補から ID で選ぶ。自由入力の名前は持たない
-- ブラウザの位置情報 API（`navigator.geolocation`）は使わない。場所を出すときは、配信元が推定した都市までにし、緯度経度は小数1桁に丸める（キットの `sanitizePlace`、INV-7）。いまの localhost のデモは場所を持たない
-- 本物のトークン（`noppera`）に偽の挑戦や偽の持ち主を入れない。早送りのデモは `demo-*` の別トークンで行う
+- A participant ID is a random string made in the browser (in the demo, it can also be set with `?me=` so one machine can try two participants). Real names, emails, phone numbers, IP addresses, and User-Agent strings are not stored. They are not logged either
+- A nickname is picked by ID from a fixed set of candidates. There is no free-text name
+- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). The current localhost demo has no place
+- The real token (`noppera`) never gets fake tries or fake holders. The fast-forward demo runs on a separate `demo-*` token
 
-## 顔（のっぺらぼう）
+## Faces (The Faceless Ghost)
 
-- カメラは本人が「真似する」か「自分の顔を決める」をタップしたときだけ開く。勝負や記録が終わったら（ページを隠す・離れるときも）すぐに全トラックを止める
-- 顔の解析はブラウザの中だけ。1つの顔は57個の数字（表情51＋首の向き6、各 0〜255）で、本人の真顔との差で測る
-- 端末から出るのは、その57バイト（base64 で76文字）だけ。サーバーはちょうどその形以外を拒む。余計なキー（点の申告を含む）が付いた要求も拒む
-- 映像・画像・顔の形（ランドマーク座標）は、表示も保存も送信もしない。アプリのコードで `MediaRecorder`、canvas への描画、`toDataURL`／`toBlob`／`getImageData` を使わない。`scripts/guard-privacy.sh` が、決まった語（`MediaRecorder`、`captureStream`、`ImageCapture`、`toDataURL`、`toBlob`、`getImageData`、`putImageData`、`drawImage`、`createImageBitmap`、`getContext(`、位置情報の API）を `apps/` の `.ts`・`.tsx`・`.html`・`.mjs` から探し、あればフックで止める（テストと e2e は対象外）
-- 解析のモデルと wasm は自分の配信元から読む
-- のっぺらぼうが奪われたら、前の持ち主の顔の数字はその書き込みで消える。挑戦の顔は採点したら捨てる（奪った人の顔だけ、10分ルールの仮のお題として `payload` に残り、本人が顔を決めたら消える）
-- 歴代の持ち主・通知・点の記録に顔の数字を入れない。点の記録（`dist/noppera/attempts.jsonl`）は、時刻・デモかどうか・カメラかスライダーか・点・基準・成否・残り回数・「真似た／真似なかった」だけで、顔の数字も ID も入れない
-- 点はサーバーで、保存されているお題に対して計算する
-- 種まきの顔は、同意を取った友人に実際に遊んでもらって作る。作った顔を本物として入れない（最初の顔はスライダーで作ったもので、「手で作った顔」と表示する）
+- The camera opens only when the participant taps "Copy it" or "Pick your face". It stops all tracks as soon as the try or the recording ends (also when the page is hidden or left)
+- Face analysis happens only inside the browser. One face is 57 numbers (51 expression values + 6 head-turn values, each 0 to 255), measured as the difference from the person's own resting face
+- Only those 57 bytes (76 characters in base64) leave the device. The server rejects anything other than exactly that shape. It also rejects requests with extra keys (including a score sent by the client)
+- Video, images, and face shape (landmark coordinates) are never shown, stored, or sent. App code does not use `MediaRecorder`, drawing to a canvas, `toDataURL`, `toBlob`, or `getImageData`. `scripts/guard-privacy.sh` searches the `.ts`, `.tsx`, `.html`, and `.mjs` files under `apps/` for a fixed set of words (`MediaRecorder`, `captureStream`, `ImageCapture`, `toDataURL`, `toBlob`, `getImageData`, `putImageData`, `drawImage`, `createImageBitmap`, `getContext(`, and the geolocation API) and the hook blocks the change if any is found (tests and e2e are excluded)
+- The analysis model and the wasm are loaded from our own origin
+- When the ghost is taken, the previous holder's face numbers are erased by that same write. A challenger's face is thrown away once it is scored (only the taker's face stays, in `payload`, as the stand-in face for the 10-minute rule, and it is erased once that person arranges their face)
+- Face numbers do not go into the past holders, the notices, or the score log. The score log (`dist/noppera/attempts.jsonl`) holds only the time, whether it was the demo, camera or sliders, the score, the threshold, the outcome, the tries left, and "copying / not copying". It holds no face numbers and no ID
+- The score is computed on the server, against the stored target face
+- The seed face is made by having a friend who gave consent actually play. A face made that way is not entered as a real one (the first face was made with the sliders, and it is shown as a "hand-made face")
