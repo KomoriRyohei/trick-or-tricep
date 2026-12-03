@@ -80,7 +80,7 @@ In GitHub Actions, one step keeps a job from deploying unless it holds the baton
   with: { token: "deploy:web", as: "ci:web", url: "${{ vars.BATON_URL }}" }
 ```
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs this action once on a GitHub runner, against a server started on the runner's own localhost: the first take must be received (fence 0), a second one must fail.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs this action on a GitHub runner on every push (it passes), against a server started on the runner's own localhost: the first take must be received (fence 0), a second one must fail.
 
 - **An AI agent is a caller like any other.** An MCP server (`bin/mcp.ts`: `baton_status`, `baton_take`, `baton_pass`, `baton_release`) is registered for Kiro in `.kiro/settings/mcp.json`, and a steering file tells the agent: take the baton before anything that deploys, stop if you are only queued, release it when done. The agent's name comes from the MCP process, not from a tool argument, so it cannot act as someone else.
 - **Fencing.** Every take returns a number that only goes up when the right changes hands. `baton check --fence N`, the action's `fence` output and a small guard for the deploy target (`src/fence.ts`) refuse an older number, so a holder who lost the baton cannot act late.
@@ -230,7 +230,6 @@ BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take p
 
 - The alarm hand-over on the deployed Worker with its real 10-minute hold, and how the free plan's daily limits hold up under real visitors.
 - The DynamoDB store: it is written, and it has not run against DynamoDB.
-- The GitHub Action on a runner: `.github/workflows/ci.yml` now does that, and it has not run on GitHub yet.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
 - The container has never been deployed, and `infra/aws` has never been run. The public demo does not use them.
 - Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.
