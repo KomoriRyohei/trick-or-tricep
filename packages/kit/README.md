@@ -1,6 +1,6 @@
 # @one-baton/kit
 
-Hand **one unique thing** from person to person. Always exactly one holder; each handover exactly once, under races, resends and crashes.
+Hand **one unique thing** from holder to holder (people, CI jobs or AI agents). Always exactly one holder; each handover exactly once, under races, resends and crashes.
 
 No runtime dependencies. TypeScript sources, run directly by Node 24 or bundled by anything that reads TypeScript.
 

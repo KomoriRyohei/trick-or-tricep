@@ -5,7 +5,20 @@
  */
 
 /** The page asks again this often while it is seen and used. The ghost's page does the same, slower (apps/noppera/src/client/poll.ts). */
-export const POLL_MS = 5_000;
+export const POLL_MS = 10_000;
+
+/** The labelled demo target of the public site (requirement 18). Here because this file has no import and the page, `api.ts` and `demo-loop.ts` all need it. */
+export const DEMO_TOKEN = "demo:loop";
+/** The three simulated callers of the demo target, in the order the loop starts with them. */
+export const DEMO_CALLERS = ["ana", "ci:web", "kiro-agent"] as const;
+const DEMO_LABELS = new Map<string, string>([
+  ["ana", "ana (a person)"],
+  ["ci:web", "ci:web (a CI job)"],
+  ["kiro-agent", "kiro-agent (an agent, via MCP)"],
+]);
+
+/** A demo caller's name with what it plays; any other name as it is. */
+export const demoLabel = (name: string): string => DEMO_LABELS.get(name) ?? name;
 /** After this long without a touch the page stops asking. */
 export const IDLE_MS = 10 * 60_000;
 
@@ -27,7 +40,7 @@ export function pollDue(s: PollState, now: number): boolean {
 /**
  * - `held`: someone holds it (see `expired`).
  * - `delivered`: handed to a named caller who has not taken it yet.
- * - `free`: nobody holds it. A token that does not exist yet is free too, not an error.
+ * - `free`: nobody holds it. A token that does not exist yet is free too, not an error (`{ result: "free" }` with `board=1`, or `no-such-token`).
  * - `invalid`: the token is not a token id.
  * - `unreadable`: the answer is not one this page knows.
  */
@@ -63,6 +76,8 @@ export function boardView(answer: unknown, ageMs: number): BoardView {
   const age = isCount(ageMs) ? ageMs : 0;
   if (!isRecord(answer)) return empty("unreadable");
   if (answer.error === "no-such-token") return empty("free");
+  // The answer to `board=1` for a token that does not exist yet: 200, so that the browser logs no failed request.
+  if (answer.result === "free") return empty("free");
   if (answer.error === "bad-input") return empty("invalid");
   if (answer.result !== "status") return empty("unreadable");
 

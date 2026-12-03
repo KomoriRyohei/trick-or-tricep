@@ -59,21 +59,21 @@ A task is marked done only when its code and tests are in the repository and `co
   - [x] 7.1 `dynamoStore`: a single table, one `TransactWriteItems`
     - _Requirements: 6.3, 10.2_
   - [ ] 7.2 Pass the contract tests (`runStoreContract`) on a throwaway table
-    - After the use of AWS is decided. Until then, `dynamoStore` is not verified on a real table
+    - Not done, and no longer planned for the public demo: the DynamoDB store is written and has never run against a real table. The public demo keeps its state in Durable Object storage (`doStore` in `apps/edge`), which passes the same contract on a fake storage (`apps/edge/test/store.pbt.test.ts`)
     - _Requirements: 5.3, 10.2, 10.3_
 
-- [ ] 8. HTTP API and infrastructure
-  - [x] 8.1 One container that serves both samples (`apps/host`, `Dockerfile`; spec in `.kiro/specs/hosting`), and a deploy script (`infra/aws`). Not deployed yet
-  - [ ] 8.2 One Lambda, an HTTP API, and the DynamoDB table. Build `place` from CloudFront's geo headers
-    - _Requirements: 7.3, 11.1, 11.3_
-  - [ ] 8.3 Deploy to production and check a handover between two separate devices
+- [x] 8. HTTP API and infrastructure (the AWS route was dropped; see `.kiro/specs/hosting`)
+  - [x] 8.1 One container that serves both samples (`apps/host`, `Dockerfile`), and a deploy script (`infra/aws`). Never deployed or run: a fallback only
+  - [x] 8.2 What happened instead of Lambda + HTTP API + DynamoDB: the public demo is on Cloudflare Workers + Durable Objects (`apps/edge`, https://one-baton-kit.one-baton-edge.workers.dev), one object per baton. The AWS route (S3 + CloudFront, Lambda, AppSync) is dropped. `place` from CloudFront's geo headers is not built; neither sample stores a place
+    - _Requirements: 7.3_
+  - [ ] 8.3 Check a handover between two separate devices on the public address (not done; the ghost's end-to-end run and the baton's two-callers race were run against it from one machine)
 
 - [x] 9. Sample 2: Deploy Baton (`policy: "directed"`)
   - CLI `baton status | take | pass @name`, one GitHub Actions step, a race demo. Its own spec is `.kiro/specs/deploy-baton`; the state page there is optional and not built
   - Built without changing any file under `packages/kit`. The generalization to an `attempt` that takes per-participant input was not needed
   - _Requirements: 3.3, 4.1_
 
-- [ ]* 10. Real-time updates (AppSync Events)
+- [ ]* 10. Real-time updates (AppSync Events: dropped with the AWS route; a push would be a WebSocket, which the edge design avoids)
   - For now the screen re-reads every few seconds. If there is time
 
 - [ ] 11. Video and submission

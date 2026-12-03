@@ -1,8 +1,13 @@
 import { handleBaton, type ApiReply, type ApiRequest, type Log } from "../../deploy-baton/src/api.ts";
 import { createBaton } from "../../deploy-baton/src/baton.ts";
+import { DEMO_TOKEN } from "../../deploy-baton/src/board.ts";
+import { DEMO_HOLD_MS, performLoopStep } from "../../deploy-baton/src/demo-loop.ts";
 import { alarmAt, planAlarm } from "./lease.ts";
 import type { ObjectStorage } from "./storage.ts";
 import { doStore, firstToken } from "./store.ts";
+
+/** The demo loop keeps ringing while the last status request is younger than this. After it, no alarm is set. */
+export const WATCH_MS = 60_000;
 
 export interface BatonObjectOptions {
   storage: ObjectStorage;
@@ -35,8 +40,53 @@ export function createBatonObject(options: BatonObjectOptions) {
     }
   }
 
+  // The demo target (`demo:loop`, deploy-baton requirement 18) runs on the same store with its own short hold. Only its object
+  // ever sees it: the router sends a request to the object of its token, and the shared request logic refuses writes to `demo:*`.
+  const demoBaton = createBaton({ now, store, holdMs: DEMO_HOLD_MS });
+  const { kv } = storage;
+
+  /** Do the next step of the loop if it is due, and write down when the one after it is due. One step at most per call. */
+  async function drive(): Promise<void> {
+    if ((kv.get<number>("loop:next") ?? 0) > now()) return;
+    const n = kv.get<number>("loop:n") ?? 0;
+    // The step has the fixed key `loop:<n>`, so a step the platform retries after a crash answers what it answered.
+    const plan = await performLoopStep(demoBaton, n);
+    kv.put("loop:n", n + 1);
+    kv.put("loop:next", now() + plan.delayMs);
+  }
+
+  /** Ring for the next step, but only while someone watched in the last WATCH_MS. Otherwise no alarm at all: an unwatched object costs nothing. */
+  async function arm(): Promise<void> {
+    const have = await storage.getAlarm();
+    if (now() - (kv.get<number>("loop:seen") ?? 0) >= WATCH_MS) {
+      if (have !== null) await storage.deleteAlarm();
+      return;
+    }
+    const at = Math.max(kv.get<number>("loop:next") ?? 0, now() + 1000);
+    if (have !== at) await storage.setAlarm(at);
+  }
+
+  const isDemoRead = (req: ApiRequest): boolean =>
+    req.method === "GET" && (req.path === "/api/status" || req.path === "/api/check") && req.query.get("token") === DEMO_TOKEN;
+
   return {
     async fetch(req: ApiRequest): Promise<ApiReply> {
+      if (isDemoRead(req)) {
+        kv.put("loop:seen", now());
+        // A failed step must not hide the answer: the status is read right after, and the alarm tries again.
+        try {
+          await drive();
+        } catch (error) {
+          console.error("demo loop:", error instanceof Error ? error.message : error);
+        }
+        const answer = await handleBaton(demoBaton, log, req);
+        try {
+          await arm();
+        } catch (error) {
+          console.error("demo alarm:", error instanceof Error ? error.message : error);
+        }
+        return answer;
+      }
       const reply = await handleBaton(baton, log, req);
       if (req.method === "POST") {
         // The alarm only brings forward what the next take decides anyway, so a failure here must not hide the answer.
@@ -52,6 +102,12 @@ export function createBatonObject(options: BatonObjectOptions) {
     /** The alarm rang. */
     async alarm(): Promise<void> {
       const token = firstToken(storage);
+      if (token === DEMO_TOKEN) {
+        // Step only while watched; a ring after the watch has ended clears the alarm and does nothing else.
+        if (now() - (kv.get<number>("loop:seen") ?? 0) < WATCH_MS) await drive();
+        await arm();
+        return;
+      }
       if (token !== null) {
         const loaded = await store.load(token);
         if (planAlarm(loaded?.state ?? null, now(), holdMs).kind === "expire") {

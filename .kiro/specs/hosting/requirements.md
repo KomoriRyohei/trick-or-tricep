@@ -187,6 +187,8 @@ Part B hosts both samples on Cloudflare's free plan: a Worker routes requests, W
 2. THE page SHALL refresh right after the visitor's own actions.
 3. NO WebSocket SHALL be accepted by an Object, and NO Object SHALL use `setTimeout` or `setInterval`.
 4. THE design SHALL show the budget in requests per visitor-hour and visitor-hours per day.
+5. THE board at `/baton` SHALL ask for the status at most every 10 seconds, under the same visible and idle rules as the ghost's page.
+6. THE demo loop of `demo:loop` (deploy-baton Requirement 18) SHALL run only while someone is watching: the Object sets an alarm only if the last status request was less than 60 seconds ago, at most one alarm per 6 seconds. An unwatched Object SHALL have no alarm. The design SHALL count the loop's Object requests and written rows in the budget, with its worst case (a tab kept open all day).
 
 ### Requirement 14: The ghost's demo by alarm
 

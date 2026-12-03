@@ -67,6 +67,60 @@ describe("Deploy Baton object", () => {
   });
 });
 
+describe("demo loop object", () => {
+  function make() {
+    let clock = 1_000_000;
+    const storage = fakeStorage();
+    const object = createBatonObject({ storage, now: () => clock, holdMs: 600_000, log: () => {} });
+    const status = () => object.fetch(req("GET", "/api/status?token=demo:loop&board=1"));
+    const ring = async () => {
+      clock = storage.alarm!;
+      storage.alarm = null; // the platform clears an alarm when it rings
+      await object.alarm();
+    };
+    return { storage, object, status, ring, tick: (ms: number) => (clock += ms), now: () => clock };
+  }
+
+  it("a status request makes the first step and sets an alarm for the next; the board has a holder to show", async () => {
+    const w = make();
+    const t0 = w.now();
+    const answer = await w.status();
+    expect(answer.status).toBe(200);
+    expect(answer.body).toMatchObject({ result: "status", holder: "ana", state: "held", fence: 0, leftMs: 20_000 });
+    expect(w.storage.alarm).toBeGreaterThanOrEqual(t0 + 6000);
+    // Asked again at once: no second step, same alarm.
+    const alarm = w.storage.alarm;
+    await w.status();
+    expect(w.storage.kv.get("loop:n")).toBe(1);
+    expect(w.storage.alarm).toBe(alarm);
+  });
+
+  it("keeps ringing, one step per ring, while a request was seen in the last minute, and stops setting alarms after it", async () => {
+    const w = make();
+    await w.status();
+    let rings = 0;
+    while (w.storage.alarm !== null) {
+      await w.ring();
+      if (++rings > 100) throw new Error("the loop never stops");
+    }
+    expect(rings).toBeGreaterThan(3); // it moved while watched
+    expect(rings).toBeLessThan(15); // and ended about a minute after the one request, at 6 seconds a step at the least
+    const after = (await w.status()).body as { fence: number };
+    expect(typeof after.fence).toBe("number");
+    expect(w.storage.alarm).not.toBeNull(); // watched again: it rings again
+  });
+
+  it("a ring long after the last request does nothing and sets no alarm", async () => {
+    const w = make();
+    await w.status();
+    const n = w.storage.kv.get<number>("loop:n");
+    w.tick(10 * 60_000);
+    await w.object.alarm();
+    expect(w.storage.kv.get("loop:n")).toBe(n);
+    expect(w.storage.alarm).toBeNull();
+  });
+});
+
 describe("ghost object", () => {
   const NOW = 1_700_000_000_000;
   const body = (o: unknown) => async () => JSON.stringify(o);

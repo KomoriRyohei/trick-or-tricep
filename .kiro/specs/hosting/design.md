@@ -147,6 +147,15 @@ Each polled `/api/state` is 1 Worker request plus 1 Object request. A page load 
 | **Visitor-hour in total** | **about 280** | **about 280** |
 | An abandoned tab (10 minutes, then nothing) | 40 | 40 |
 | A fast-forward demo (start, init, 11 alarm rings) | 1 to 2 | about 14 |
+| Board of `deploy:web`, tab open and in use, polling every 10 s | 360 | 360 |
+| Board of `demo:loop`, same | 360 | 360, plus the loop's alarms (below) |
+| An abandoned board tab (10 minutes, then nothing) | 60 | 60 |
+
+**The demo loop.** The Object of `demo:loop` is shared by everyone who watches, so its alarms are counted once, not per visitor. It rings for a step at most once per 6 seconds, only while the last status request is under 60 seconds old. Worst case, someone keeps a board tab open and in use all day: 14,400 alarms, so 14,400 Object requests a day, on top of the polls. A step writes about 5 rows by the store code (state, hop, notice, idempotency, queue change; estimated by reading `store.ts`, not measured): about 72,000 of the 100,000 rows a day on Free. The real ghost and the real baton share that limit. This is the main cost risk of the demo. Unwatched, the loop costs nothing: no alarm, no request. The steps also add hop, notice and idempotency rows that are never deleted (about 3 per step); this is storage growth, 43,000 rows a day in the same worst case, and a reason to keep the loop watched-only. A day over the limit fails the requests until 00:00 UTC; it does not bill.
+
+Not verified: that an alarm ring counts as one Durable Object request and a deleted row as a row written on the Free plan. Both are as read from the pricing page; the dashboard has not been checked after a day of the loop running.
+
+Counting the board in the visitor-hour table: a visitor on `demo:loop` is about 360 Worker requests and 360 Object requests an hour (polls) and shares the loop's alarms. With one visitor on the board, an hour is about 360 + 600 = 960 Object requests (the loop at its average of one step per 6 s is the larger part); visitor-hours a day that fit are about 100 at that rate. Two visitors at once cost 720 plus the same 600. The ghost's 350 visitor-hours a day above assumed no board, so the two share the 100,000: the board adds its own polls and the loop, and the numbers are to be read as shares of one limit.
 
 100,000 ÷ 280 ≈ **350 visitor-hours a day**, for Workers and for Objects alike, because both count one per call. Real use will be well below it: most visits are minutes, and idle tabs stop. A day over the limit fails the further requests until 00:00 UTC; it does not bill.
 

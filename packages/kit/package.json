@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
-  "description": "Hand one unique thing from person to person: exactly one holder, exactly-once handover.",
+  "description": "Hand one unique thing from holder to holder (people, CI jobs or AI agents): exactly one holder, exactly-once handover.",
   "exports": {
     ".": "./src/index.ts",
     "./contract": "./src/contract/index.ts",

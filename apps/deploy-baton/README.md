@@ -2,7 +2,7 @@
 
 One right to deploy per target, held by one party at a time. Only the holder deploys. When the holder is done, they pass it to a named teammate.
 
-This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. It runs locally (the server below, state in memory) and on the public Worker (`apps/edge`, one Durable Object per baton). On the public address, `/baton` is a read-only board: the holder, the fence, the time left on the hold and the queue, re-read every 5 seconds (add `?token=deploy:api` for another target). The board never takes or passes: a name is a label, not an account.
+This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. It runs locally (the server below; its state is in memory) and on the public Worker (`apps/edge`, one Durable Object per baton, state kept in the object's storage). `/baton` is a read-only board: the holder, the fence, the time left on the hold and the queue, re-read every 10 seconds (add `?token=deploy:api` for another target). A target nobody has taken yet shows as free until someone takes it. `/baton?token=demo:loop` is a demo target that always moves: on the public site, three simulated callers (`ana`, `ci:web`, `kiro-agent`) take, queue, pass and sometimes let a 20-second hold run out, with the real baton operations, while someone watches. `deploy:web` is the real target, and nobody can take or pass a `demo:*` token (403 `demo-token`). On a local server `demo:loop` stays free. The board never takes or passes: a name is a label, not an account, which is why the public board only reads.
 
 ## Run it
 
@@ -87,7 +87,7 @@ A repeated `take` is judged against the token as it is now. If its first answer 
 
 ## In GitHub Actions
 
-The runner needs Node 24 and a copy of this repository for the action and the CLI. The server must be reachable from the runner (the sample serves only `127.0.0.1`, so it fits a self-hosted runner on the same machine).
+The runner needs Node 24 and a copy of this repository for the action and the CLI. The server must be reachable from the runner (the local server `server.ts` serves only `127.0.0.1`, so it fits a self-hosted runner on the same machine; a hosted runner can use the public Worker's address as `BATON_URL`, with the limits below).
 
 ```yaml
 name: deploy-web
@@ -100,7 +100,7 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
-        with: { repository: your-org/curse-baton, path: .baton }
+        with: { repository: your-org/one-baton-kit, path: .baton }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - name: Take the baton (fails the job unless this job holds it)
@@ -137,7 +137,7 @@ node demo/race.ts --as alice --at $AT --token deploy:demo-1       # terminal 1
 node demo/race.ts --as bob   --at $AT --token deploy:demo-1       # terminal 2
 ```
 
-Exactly one prints `alice: received (fence 0)` (or `bob: received (fence 0)`) and the other prints `bob: queued (1)`. Use a new `--token` for each take, or restart the server, because the first take of a token creates it.
+Exactly one prints `alice: received (fence 0)` (or `bob: received (fence 0)`; fence 0 because the token is new) and the other prints `bob: queued (1)`. Use a new `--token` for each take, or restart the server, because the first take of a token creates it.
 
 ## Fencing: refusing a holder who lost the baton
 
@@ -164,8 +164,8 @@ What this does and does not give you:
 
 ## Limits
 
-- A name is a label, not a login. Anyone who can reach the server can claim any name. That is fine for a demo on `127.0.0.1`, and not for anything else.
-- The state is in memory and vanishes when the server stops.
+- A name is a label, not a login. Anyone who can reach the server can claim any name. That is fine for a demo and for a team that trusts each other, and not for anything where a name must prove who someone is. It is why the public board only reads.
+- On the local Node server the state is in memory and vanishes when the server stops. On the public Worker it is kept in a Durable Object and survives a restart.
 - The server logs the command, the token, the name and the answer. It does not log addresses, User-Agent strings or keys.
 
 ## Tests

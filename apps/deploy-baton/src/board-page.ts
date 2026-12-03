@@ -12,12 +12,17 @@ export const BOARD_FILES = ["board", "board-client"] as const;
 const escapeHtml = (text: string): string =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
+/** An ink circle on paper, as an inline data: URI, so that no file is requested. No text, no character. The ghost's page has the same. */
+export const FAVICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f3eee2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%231b1915'/%3E%3C/svg%3E";
+
 /** `batonUrl` is this page's own address, with no trailing slash (for example `https://example.test/baton`). */
 export function boardPage(batonUrl: string): string {
   const url = escapeHtml(batonUrl);
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Deploy Baton</title>
+<link rel="icon" href="${FAVICON}">
 <style>
 /* The same washi paper, one ink and system serif type as the ghost's page. Nothing here is fetched. Red only for what is refused, queued or stale. */
 :root{--paper:#f3eee2;--ink:#1b1915;--mute:#57514a;--red:#9c1f1d;--hair:rgba(27,25,21,.28);--serif:"Iowan Old Style","Palatino","Georgia","Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Songti SC",serif}
@@ -61,13 +66,14 @@ footer{margin-top:2.2rem;padding-top:.6rem;border-top:1px solid var(--hair);colo
 <ol id="queue"></ol>
 <p class="mute small" id="noQueue">Nobody is waiting.</p>
 <p class="small mute" id="note" role="status"></p>
+<p class="small" id="demoNote" hidden>The three callers on this target are simulated: ana (a person), ci:web (a CI job) and kiro-agent (an agent, via MCP) are played by the server, and only the public site runs them. <code>deploy:web</code> is the real one. <a href="?token=deploy:web">Back to deploy:web</a>.</p>
 <noscript><p class="small">This board needs JavaScript. Without it, read <a href="${url}/api/status?token=deploy:web">${url}/api/status?token=deploy:web</a>.</p></noscript>
 </section>
-<p class="mute small">A board only looks. It has no button to take or pass, because a name is a label, not an account. Add <code>?token=deploy:api</code> to the address to look at another target. It reads again every 5 seconds while this tab is open and in use.</p>
+<p class="mute small">A board only looks. It has no button to take or pass, because a name is a label, not an account. Add <code>?token=deploy:api</code> to the address to look at another target, or <a href="?token=demo:loop">watch a demo target</a>. It reads again every 10 seconds while this tab is open and in use.</p>
 <h2>Try it from a clone</h2>
 <pre>cd apps/deploy-baton
 export BATON_URL=${url}
-node bin/baton.ts take deploy:web --as you      # received (fence 0)
+node bin/baton.ts take deploy:web --as you      # received (fence N)
 node bin/baton.ts take deploy:web --as friend   # queued (1)
 node bin/baton.ts status deploy:web
 node bin/baton.ts pass deploy:web --as you      # to the head of the queue</pre>

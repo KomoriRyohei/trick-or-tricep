@@ -4,6 +4,19 @@
  * Paths are the ones of the standalone server (`/api/take`); a host that mounts the app under a prefix removes the prefix first.
  */
 import type { Baton } from "./baton.ts";
+import { DEMO_TOKEN } from "./board.ts";
+import { validToken } from "./names.ts";
+
+/** Every token that starts like this belongs to the server's simulated callers, never to a real one. */
+export const DEMO_PREFIX = "demo:";
+
+const DEMO_REASON = "demo:* targets are played by three simulated callers on the server; take deploy:web or a token of your own";
+
+/** The answer to a take or pass on a demo token. Nothing is changed. */
+const demoRefusal = (): ApiReply => ({ status: 403, body: { error: "demo-token", reason: DEMO_REASON } });
+
+/** What a token that does not exist is answered: 404, or for the board (`board=1`) a 200 `free`. */
+const absent = (board: boolean): ApiReply => (board ? { status: 200, body: { result: "free" } } : { status: 404, body: { error: "no-such-token" } });
 
 /** A request body larger than this is refused (as `bad-request`). */
 export const MAX_BODY_BYTES = 4096;
@@ -55,6 +68,9 @@ function httpStatus(a: Answer): number {
   }
 }
 
+/** A valid token id that starts with `demo:` and is not the one demo target: it never exists, and asking costs no object. */
+const isOtherDemo = (token: string): boolean => validToken(token) && token.startsWith(DEMO_PREFIX) && token !== DEMO_TOKEN;
+
 const label = (a: Answer): string => ("result" in a ? a.result : a.error);
 
 function reply(a: Answer | { error: "not-found" | "internal" }): ApiReply {
@@ -92,11 +108,15 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
 
   if (method === "GET" && path === "/api/status") {
     const token = query.get("token") ?? "";
+    // Only the board sends `board=1`: a token that does not exist is then a 200 `free`, so the browser logs no failed request.
+    const board = query.get("board") === "1";
+    if (isOtherDemo(token)) return { reply: absent(board) };
     return {
       token,
       run: async (baton) => {
         const answer = await baton.status(token);
         log({ command: "status", token, answer: label(answer) });
+        if (board && "error" in answer && answer.error === "no-such-token") return absent(true);
         return reply(answer);
       },
     };
@@ -108,6 +128,7 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
     const raw = query.get("fence") ?? "";
     // Only digits count as a number here. Anything else reaches the core as NaN, which it refuses as bad-input.
     const fence = /^\d{1,15}$/.test(raw) ? Number(raw) : Number.NaN;
+    if (isOtherDemo(token)) return { reply: absent(false) };
     return {
       token,
       run: async (baton) => {
@@ -126,6 +147,11 @@ export async function planBaton(req: ApiRequest, log: Log): Promise<BatonPlan> {
     if (!body) {
       log({ command, answer: "bad-request" });
       return { reply: reply({ error: "bad-request" }) };
+    }
+    // The demo targets are played by the server. A real caller can neither take nor jam them.
+    if (body.token!.startsWith(DEMO_PREFIX)) {
+      log({ command, token: body.token!, as: body.as!, answer: "demo-token" });
+      return { reply: demoRefusal() };
     }
     return {
       token: body.token!,

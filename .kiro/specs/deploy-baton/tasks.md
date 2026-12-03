@@ -183,3 +183,25 @@ The rule for every task below: no change under `packages/kit`. The expiry is the
     - _Requirements: 17.2, 17.3_
   - [x] 17.7 Checkpoint (ticked on the owner's word; the lease demo is `docs/demo-lease-expiry.gif`): `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing under `packages/kit`, and `./scripts/demo-lease-expiry.sh` by hand
     - _Requirements: 12.1, 17.1 to 17.8_
+
+## The board that never looks empty (Requirements 11.2, 11.3, 11.7 to 11.9, 18)
+
+The rule for every task below: no change under `packages/kit`; the CLI's and the MCP tools' answers for an unknown token stay exactly as they are (their tests pass unchanged). Written in the second review round; nothing here has been run (the agent had no shell). The owner runs the tests.
+
+- [ ] 18. The board asks in a way that is answered 200 (Requirements 11.2, 11.3)
+  - [ ] 18.1 Tests first: `test/board.pbt.test.ts` (`{ result: "free" }` is `free`; `POLL_MS` is 10000; the page says 10 seconds), `test/board-api.test.ts` (`board=1` turns only `no-such-token` into 200 `free`; without it, 404 as before)
+    - _Requirements: 11.2, 11.3_
+  - [ ] 18.2 `src/board.ts` (`POLL_MS` 10 s, `free`), `src/api.ts` (`board=1`), `src/board-client.ts` (`&board=1`), `src/board-page.ts` (the sentence)
+    - _Requirements: 11.2, 11.3_
+
+- [ ] 19. The demo target (Requirement 18)
+  - [ ] 19.1 Tests first: `test/demo-loop.pbt.test.ts` (**Property 13**), refusals in `test/board-api.test.ts`, `apps/edge/test/objects.test.ts` and `router.test.ts` (the drive, the alarm stops a minute after the last request, a `demo:*` write never reaches an object)
+    - **Validates: Requirements 18.1 to 18.6**
+  - [ ] 19.2 `src/demo-loop.ts` (`planStep`, `performLoopStep`), `src/api.ts` (403 `demo-token`, other `demo:*` tokens do not exist), `apps/edge/src/baton-object.ts` (the drive and the alarm), `apps/edge/src/router.ts`
+    - _Requirements: 18.1 to 18.7_
+  - [ ] 19.3 Board page: the "watch a demo target" link, the one-line "simulated" note, `demoLabel`; favicon on both pages
+    - _Requirements: 11.7 to 11.9_
+  - [ ] 19.4 Break it and check, one way at a time (not done): let `planStep` pick the holder as the taker, drop the `released` rule, let the drive set an alarm after 60 s of silence, let `board=1` turn a 400 into a 200
+    - _Requirements: 18.3, 18.4, 18.5, 11.2_
+  - [ ] 19.5 Owner: `bash scripts/build-edge.sh`, deploy, open `/baton?token=demo:loop` and look at it for a minute at 390 px and 1440 px
+    - _Requirements: 18.1, 18.5_

@@ -45,6 +45,11 @@ describe("the board's view of a status answer", () => {
     );
   });
 
+  it("the 200 answer of board=1 for a token that does not exist is free too", () => {
+    const view = boardView({ result: "free" }, 12_345);
+    expect([view.kind, view.holder, view.fence, view.queue, view.leftMs]).toEqual(["free", null, null, [], 0]);
+  });
+
   it("a held token shows its holder and its queue in order, and the time left is the baton's own", async () => {
     await fc.assert(
       fc.asyncProperty(waiting, fc.integer({ min: 0, max: HOLD - 1 }), async (queued, ms) => {
@@ -128,7 +133,7 @@ describe("the board's view of a status answer", () => {
 describe("when the board asks again", () => {
   const state = fc.record({ lastRefreshAt: fc.integer({ min: 0, max: 10_000_000 }), lastInteractionAt: fc.integer({ min: 0, max: 10_000_000 }), visible: fc.boolean() });
 
-  it("never while the tab is hidden, never after ten minutes without a touch, and else every 5 seconds", () => {
+  it("never while the tab is hidden, never after ten minutes without a touch, and else every 10 seconds", () => {
     fc.assert(
       fc.property(state, fc.integer({ min: 0, max: 20_000_000 }), (s: PollState, now) => {
         const due = pollDue(s, now);
@@ -137,7 +142,7 @@ describe("when the board asks again", () => {
       }),
       { numRuns },
     );
-    expect(POLL_MS).toBe(5000);
+    expect(POLL_MS).toBe(10_000);
     expect(IDLE_MS).toBe(600_000);
   });
 });

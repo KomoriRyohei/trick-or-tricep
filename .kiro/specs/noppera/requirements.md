@@ -227,3 +227,13 @@ This document matches the implementation (`apps/noppera`, which runs locally and
 1. WHEN `apps/noppera/e2e/solo.mjs` is given a `--base` whose host is not `localhost` or `127.0.0.1`, THE script SHALL refuse before it starts a browser or sends a request, and print a message that says the script takes the real ghost.
 2. WHERE `--allow-remote` is given, THE script SHALL run against that base.
 3. THE READMEs that mention the script (`apps/noppera`, `apps/edge`, the repository root) SHALL say so.
+
+### Requirement 16: The first screen on a phone, and a favicon
+
+**User Story:** As a visitor on a phone, I want the instruction and the "Copy it" button on the first screen without scrolling, so that I know what to do before I see anything else.
+
+#### Acceptance Criteria
+
+1. WHEN the viewport is under 480 px wide, THE Noppera SHALL cap the height of the mask at about 42% of the small viewport height (`42svh`, with `42vh` as the fallback), so that on a 390x844 screen the main instruction and the "Copy it" button are visible without scrolling, in English and in Japanese. At 480 px and wider nothing changes: the cap stays 54% (and the larger one on a wide screen).
+2. THE page SHALL carry a favicon as an inline `data:` URI in its `<head>` (an ink circle on paper), so that no file is requested. It has no character and no text. The Deploy Baton board carries the same one.
+3. NOTHING about the score, the threshold values (60, 70 by hand, strength 1.5), the rule or the API SHALL change.

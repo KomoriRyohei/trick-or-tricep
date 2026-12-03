@@ -64,10 +64,12 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
   - `copy/ja.ts` and `en.ts`: `judge.takenMsg` is a function of the nickname, and `client/main.ts` passes `who(state.ownerName)` from the refreshed state (read in the code; `test/copy.test.ts` calls it with sample arguments)
   - _Requirements: 4.6_
 
-- [ ] 8. Put it in production (after the use of AWS is decided)
-  - [ ] 8.1 Serve over HTTPS (S3 + CloudFront). Check that the camera and face tracking work in Safari on iPhone
+- [ ] 8. Put it in production (done on Cloudflare, not AWS; see `.kiro/specs/hosting`)
+  - [x] 8.1 Serve over HTTPS: the public Worker (`apps/edge`) serves the page over HTTPS, https://one-baton-kit.one-baton-edge.workers.dev. The S3 + CloudFront plan is dropped
     - _Requirements: 11.8_
-  - [ ] 8.2 Move the store to DynamoDB (kit tasks 7 and 8). The state survives stopping the server
+  - [ ] 8.1.1 Check that the camera and face tracking work in Safari on iPhone (not done)
+    - _Requirements: 11.8_
+  - [x] 8.2 The store: the state survives in a Durable Object's storage (`doStore`), not DynamoDB. The AWS route is dropped, and the DynamoDB store is written and has never run against DynamoDB
     - _Requirements: 9.3_
   - [ ] 8.3 Show the holder down to "someone in a city" (the city estimated by the serving origin; the geolocation API is not used)
     - _Requirements: 11.1_
@@ -123,3 +125,10 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
 - Tasks marked with `*` are optional
 - Do not change the scoring (`matchScore`) or the threshold values until task 9
 - Do not write code that stores or sends video. `scripts/guard-privacy.sh` stops it with the hook
+
+- [ ] 17. The first screen on a phone, and the favicon (Requirement 16). Written in the second review round without a browser: not looked at
+  - [x] 17.1 `index.html`: `@media(max-width:479px){figure svg{max-height:42vh;max-height:42svh}}`, and the inline favicon
+    - _Requirements: 16.1, 16.2, 16.3_
+  - Measured in Chrome's 390x844 device emulation: the "Copy it" button ends at about y=800 in English and y=760 in Japanese, inside the first screen. Not measured: a real phone with Safari's toolbar showing.
+  - [ ] 17.2 Owner: open the page at 390x844 in English and in Japanese, with the banner and the first-time line showing, and check that the main instruction and "Copy it" are on the first screen. If not, lower the cap or tighten the spacing in `.play`. Then `node e2e/solo.mjs --lang=en` and `--lang=ja` against a local server (no layout rule is tested by a script, only no sideways scroll)
+    - _Requirements: 16.1_

@@ -7,6 +7,7 @@ The container in `apps/host` stays as the fallback. Spec: `.kiro/specs/hosting` 
 - **State** in the object's SQLite storage through `doStore` (`src/store.ts`), a `BatonStore` that passes the kit's `runStoreContract`.
 - **Deploy Baton hold alarm**: while someone holds, the object's alarm is set for the end of the hold. When it rings, the right goes to the head of the queue (or is released), so `baton status` shows it without anyone asking. The queued caller's `take` is then `received` with the same fence.
 - **Ghost demo** runs from the demo object's alarm, one step per ring.
+- **Baton demo target** `demo:loop` (`/baton?token=demo:loop`): three simulated callers (`ana`, `ci:web`, `kiro-agent`) take, queue, pass and sometimes let a 20-second hold run out, using the real baton operations. A status request runs the step that is due and the object's alarm runs the next ones, for a minute after the last request; then it stops. Writes to any `demo:*` token are refused (403 `demo-token`). Absent on the Node servers.
 - **Static files** come from Workers Static Assets (`dist/edge`), so a page load is not a Worker request.
 
 ## Run
@@ -45,7 +46,9 @@ The first deploy creates the two Durable Object classes from the `migrations` en
 
 ## Budget (Free plan)
 
-Workers 100,000 requests a day, Durable Objects 100,000 requests a day and 13,000 GB-s a day. A polled state read is one of each. The page polls at most every 15 seconds, only while visible, and stops after 10 minutes without a touch: about 280 requests of each kind per active visitor-hour, so about 350 visitor-hours a day. The calculation and its limits are in the design.
+Workers 100,000 requests a day, Durable Objects 100,000 requests a day and 13,000 GB-s a day. A polled state read is one of each. The page polls at most every 15 seconds, only while visible, and stops after 10 minutes without a touch: about 280 requests of each kind per active visitor-hour, so about 350 visitor-hours a day for the ghost alone.
+
+The board at `/baton` polls every 10 seconds under the same rules: 360 requests of each kind per visitor-hour, 60 for an abandoned tab. The labelled demo target `demo:loop` adds the loop's alarms: at most one per 6 seconds, and only while someone watched in the last minute, so an unwatched object costs nothing. Worst case, a board tab kept open and in use all day is about 14,400 alarms (Object requests) and, at about 5 rows written per step (estimated from `src/store.ts`, not measured), about 72,000 of the 100,000 rows a day. One visitor on the demo board is about 960 Object requests an hour (360 polls and 600 alarms), about 100 such visitor-hours a day. The ghost, the real baton, the board and the loop share the same daily limits; the calculation is in `.kiro/specs/hosting/design.md`.
 
 ## Not on the edge
 

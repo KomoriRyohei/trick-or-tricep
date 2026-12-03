@@ -67,7 +67,8 @@ describe("routing", () => {
 
   it("every valid token reaches the object of exactly that name, once", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.stringMatching(/^[A-Za-z0-9._:/-]{1,60}$/), async (token) => {
+      // `demo:*` tokens are the server's own and are refused for a write (a separate test below).
+      fc.asyncProperty(fc.stringMatching(/^[A-Za-z0-9._:/-]{1,60}$/).filter((t) => !t.startsWith("demo:")), async (token) => {
         const { env, calls } = fakeEnv();
         await post(env, "/baton/api/take", { token, as: "ann", key: "k1" });
         expect(calls.baton.map((c) => c.name)).toEqual([token]);
@@ -99,6 +100,20 @@ describe("routing", () => {
     const e = await post(env, "/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
     expect([e.status, await e.json()]).toEqual([404, { error: "not found" }]); // the ghost's wording
     expect(calls).toEqual({ ghost: [], baton: [], assets: [] });
+  });
+
+  it("refuses a write to any demo:* token before any object, answers another demo token without one, and sends demo:loop's status to its object", async () => {
+    const { env, calls } = fakeEnv();
+    const take = await post(env, "/baton/api/take", { token: "demo:loop", as: "ann", key: "k1" });
+    expect([take.status, (await take.json() as { error: string }).error]).toEqual([403, "demo-token"]);
+    const pass = await post(env, "/baton/api/pass", { token: "demo:other", as: "ann", to: "bob", key: "k2" });
+    expect(pass.status).toBe(403);
+    const other = await send(env, "/baton/api/status?token=demo:other&board=1");
+    expect([other.status, await other.json()]).toEqual([200, { result: "free" }]);
+    expect(calls.baton).toEqual([]);
+
+    await send(env, "/baton/api/status?token=demo:loop&board=1");
+    expect(calls.baton.map((c) => [c.name, c.path])).toEqual([["demo:loop", "/api/status?token=demo:loop&board=1"]]);
   });
 
   it("sends the ghost's /api to the object of its token: the real ghost by default, a demo ghost only for its own player", async () => {

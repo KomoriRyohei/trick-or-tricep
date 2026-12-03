@@ -2,13 +2,17 @@
  * The script of the board at /baton. It only reads `<this page's address>/api/status?token=...`; it never writes.
  * The view is `boardView` (board.ts). Everything shown goes in as text, never as markup.
  */
-import { boardView, IDLE_MS, pollDue, spanText, type BoardView, type PollState } from "./board.ts";
+import { boardView, DEMO_TOKEN, demoLabel, IDLE_MS, pollDue, spanText, type BoardView, type PollState } from "./board.ts";
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
 const token = new URLSearchParams(location.search).get("token") || "deploy:web";
 // The page is at /baton or /baton/ (or under whatever prefix a host gives it); the API is beside it.
-const statusUrl = `${location.pathname.replace(/\/+$/, "")}/api/status?token=${encodeURIComponent(token)}`;
+// `board=1`: a token nobody has taken yet is answered 200 "free" instead of 404, so the console shows no failed request.
+const statusUrl = `${location.pathname.replace(/\/+$/, "")}/api/status?token=${encodeURIComponent(token)}&board=1`;
+// On the demo target the three names are shown with what they play; on any other target a name is shown as it is.
+const isDemo = token === DEMO_TOKEN;
+const show = (name: string): string => (isDemo ? demoLabel(name) : name);
 
 const poll: PollState = { lastRefreshAt: 0, lastInteractionAt: Date.now(), visible: !document.hidden };
 let last: { answer: unknown; at: number } | null = null;
@@ -19,6 +23,7 @@ function paint(): void {
   const now = Date.now();
   const view: BoardView | null = last ? boardView(last.answer, now - last.at) : null;
   $("token").textContent = token;
+  $("demoNote").hidden = !isDemo;
 
   let headline = "Reading the board…";
   let detail = "";
@@ -26,18 +31,18 @@ function paint(): void {
   if (view) {
     switch (view.kind) {
       case "held":
-        headline = view.holder ?? "";
+        headline = show(view.holder ?? "");
         detail = view.expired ? "The hold ran out. Whoever takes it next receives it." : "";
         alert = view.expired;
         break;
       case "delivered":
-        headline = view.holder ?? "";
+        headline = show(view.holder ?? "");
         detail = view.expired ? "It was handed over and never taken. The next take receives it." : "Handed over. Waiting for them to take it.";
         alert = view.expired;
         break;
       case "free":
         headline = "Free: nobody holds it";
-        detail = view.holder ? `Last held by ${view.holder}. The next take receives it.` : "The next take receives it.";
+        detail = view.holder ? `Last held by ${show(view.holder)}. The next take receives it.` : "The next take receives it.";
         break;
       case "invalid":
         headline = "Not a token";
@@ -65,7 +70,7 @@ function paint(): void {
   $("queue").replaceChildren(
     ...queue.map((name) => {
       const li = document.createElement("li");
-      li.textContent = name;
+      li.textContent = show(name);
       return li;
     }),
   );
@@ -82,7 +87,7 @@ async function refresh(): Promise<void> {
   inflight = true;
   poll.lastRefreshAt = Date.now();
   try {
-    // An unknown token answers 404 with a JSON body, and that is a board too: free. So the status code is not looked at.
+    // With board=1 an unknown token answers 200 free. The status code is still not looked at: any JSON body is a board (a 400 is "Not a token").
     const response = await fetch(statusUrl, { cache: "no-store" });
     last = { answer: await response.json(), at: Date.now() };
     failed = false;

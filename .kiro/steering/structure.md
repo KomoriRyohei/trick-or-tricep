@@ -42,6 +42,8 @@ scripts/                      # build-site.sh, build-edge.sh, hook-test.sh, guar
   specs/one-baton-kit/        # requirements.md, design.md, tasks.md
   specs/noppera/              # requirements.md, design.md, tasks.md
   specs/deploy-baton/         # requirements.md, design.md, tasks.md
+  specs/hosting/              # requirements.md, design.md, tasks.md (the container and apps/edge)
+  settings/mcp.json           # the Deploy Baton MCP server for Kiro (name deploy-baton, caller kiro-agent)
   steering/   hooks/
 ```
 

@@ -1,5 +1,3 @@
 # Why Durable Objects fit One Baton Kit
 
-(For the Devpost text.)
-
 One Baton Kit promises that a unique thing always has exactly one holder and that a handover happens exactly once. A Cloudflare Durable Object has the same shape: for one id there is exactly one live object in the world, it runs one event at a time, and its storage is transactional. So we give each baton its own object (`idFromName` of the token id) and let that object be the only place that decides about the baton. The kit's own `rev` condition on every commit stays in place as a second line of defence, so the promise does not depend on the platform alone: if two commits ever raced, one would be refused. The same contract tests (INV-1 to INV-8) run against the memory store and against the object's storage, and the DynamoDB store (`TransactWriteItems`) is written to the same contract, so the choice of platform is a choice of where the store lives, not of what is promised. The object also has an alarm, which lets Deploy Baton hand the right to the next in line at the end of a hold without anyone asking, using the same `pass` the kit already has.

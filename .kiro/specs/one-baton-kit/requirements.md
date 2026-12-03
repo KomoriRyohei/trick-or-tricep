@@ -2,7 +2,7 @@
 
 ## Introduction
 
-One Baton Kit is a kit for handing a one-of-a-kind thing (the "token" below) from person to person.
+One Baton Kit is a kit for handing a one-of-a-kind thing (the "token" below) from holder to holder (people, CI jobs or AI agents).
 The kit keeps only two promises: **at any moment, there is exactly one holder**, and **one handover happens exactly once**.
 Concurrent access, resends of the same request, and a crash in the middle of processing cannot break either of them.
 

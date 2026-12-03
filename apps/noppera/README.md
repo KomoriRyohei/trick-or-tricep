@@ -16,7 +16,7 @@ corepack pnpm install
 corepack pnpm --filter @one-baton/noppera dev   # http://localhost:5173/
 ```
 
-One Mac can play two people: open `http://localhost:5173/?me=a` and `http://localhost:5173/?me=b` in two windows.
+Two browser windows can play two people: open `http://localhost:5173/?me=a` and `http://localhost:5173/?me=b`.
 The screen is in English or Japanese: `?lang=en` or `?lang=ja`, else Japanese for a Japanese browser and English for everything else.
 All wording lives in `src/copy/ja.ts` and `src/copy/en.ts`; names and cities are stored as codes (`handle:3`, `sample:nairobi:2`) and become words on screen.
 State is kept in memory and is gone when the server stops. `NOPPERA_THRESHOLD=50` changes the score needed (default 60).
@@ -44,7 +44,7 @@ The real ghost is not touched by any of this.
 
 Every settled try appends one line to `dist/noppera/attempts.jsonl` (git-ignored) and shows in `GET /api/attempts`:
 the score, the limit, passed or not, camera or sliders, and whether the person was really copying
-(the checkbox under "Show the numbers" marks "not copying"). No face numbers and no ids are kept.
+(the checkbox in the "Show the numbers" panel, which only appears with `?debug` in the address, marks "not copying"). No face numbers and no ids are kept.
 
 ## What is stored and sent
 
@@ -68,7 +68,7 @@ The camera image is never shown, stored or sent. The server refuses anything tha
 
 ## Checking with a URL
 
-`?debug` is not needed: open "Show the numbers" ("数値を見る") at the bottom for the live numbers. `?dg=cpu` forces the CPU tracker.
+Add `?debug` to the address: only then does the "Show the numbers" ("数値を見る") panel appear at the bottom, with the live numbers. Without `?debug` the panel is hidden. `?dg=cpu` forces the CPU tracker.
 `?rest=zero` measures from an empty face instead of your own resting face (for checking with a still picture as the camera).
 
 ## Walk-through check (headless Chrome)
