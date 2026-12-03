@@ -4,7 +4,8 @@
 
 - One target = one token of the kit (`tokenId` such as `"deploy:web"`). The kit is built with `policy: "directed"`, `maxHold` 30 minutes, `deliveryLease` 10 minutes, and `memoryStore`. That there is always exactly one holder, that a handover is one conditional write, and that a resend returns the first answer, are guaranteed by the kit as it is. This app adds names, a thin core, a server, a CLI, and an action
 - Nothing under `packages/kit` changes. The kit does everything this sample needs. Three places where the kit's behavior shapes the design are written down below ("How the kit's behavior shapes the core")
-- The core is a small module of three operations, `status`, `take` and `pass`. The clock is a parameter. The server, the CLI, and the tests all use the same core
+- The core is a small module of four operations, `status`, `take`, `pass` and `check`. The clock is a parameter. The server, the CLI, the MCP server, and the tests all use the same core (the MCP server and the CLI through the HTTP server)
+- The theme is one unique thing that humans and AI agents contend for. A human at a CLI, a CI job and a Kiro agent (through an MCP server) take the same token under the same rules, and a fencing number (the kit's hop version) lets a deploy target refuse a holder who lost the baton and acts late
 - Everything runs on localhost. The state is memory and vanishes when the server stops
 
 ## Architecture
@@ -25,6 +26,25 @@
 
 `apps/deploy-baton` imports `@one-baton/kit` and nothing else from the repository. There is no build step: `node server.ts` and `node bin/baton.ts` run the TypeScript with the types stripped.
 
+Three kinds of caller, one server:
+
+```
+ Human (terminal)        CI job (GitHub Actions)        Kiro agent
+ baton take …            action/action.yml              MCP tools: baton_take, baton_pass,
+ bin/baton.ts            → baton take …                  baton_release, baton_status
+   │                          │                           bin/mcp.ts  (stdio, BATON_AS=kiro-agent)
+   │ src/cli.ts               │ src/cli.ts                  │ src/mcp-tools.ts
+   └──────────────┬───────────┴───────────────┬────────────┘
+                  ▼  src/client.ts: the one place that talks HTTP (3 tries, same key)
+        POST /api/take · /api/pass · GET /api/status · GET /api/check          127.0.0.1:5180
+                  ▼
+        server.ts → core (src/baton.ts) → kit (directed, 30 min, 10 min, memoryStore)
+                  ▲
+ deploy target: src/fence.ts guard (acceptFence) + `baton check`; demo/deploy.ts is an example
+```
+
+The server and the core never see what kind of caller a name is (Requirement 16.1).
+
 ## How the kit's behavior shapes the core
 
 These are facts of the kit as read in `packages/kit/src/kit.ts` and `core/decide.ts`. None needs a kit change.
@@ -33,10 +53,21 @@ These are facts of the kit as read in `packages/kit/src/kit.ts` and `core/decide
 2. **`maxRetries` defaults to 5.** Callers racing for one token conflict on the token's `rev`, and the last of N callers may need N−1 re-reads. The core builds the kit with `maxRetries: 64`, so up to 20 callers at the same moment are never answered `busy` (Requirement 4.5). If the kit still returns `CONTENDED` (more than 64 conflicts), the core answers `busy`, which changes nothing and is safe to resend with the same key
 3. **A hold that has expired with an empty queue is not taken by a newcomer on the first try.** In `decide`, an expired `held` token goes to a claimer only if they are the first eligible waiter. A newcomer is queued first and takes it on their next take (Requirement 1.7). The core does not work around this
 4. **`peek` does not return the holder or the queue.** `status` reads `store.load(tokenId)` instead (the store is the core's own `memoryStore`, so it is available), which gives the holder, the state, and the queue in one consistent read
-5. **A resend returns the recorded answer, not the current truth.** This is the kit's idempotency, and Requirement 5 asks for it. For a deploy gate it has a consequence: a re-run that sends an old take gets `received` even if the token has since moved. The CLI therefore confirms with `status` before it exits 0 (Requirement 8.5)
-6. **A release is the kit's pass without `to`** (Requirement 13). In `decide`, it goes to the head of the queue as a "delivered" handover when someone is waiting, and otherwise sets the state to `released` with no hop: the releaser stays the holder on record, so INV-1 holds. In `released`, the kit lets any other claimer take the token at once, and a claim by the releaser answers `already-holding` and changes nothing. So the releaser cannot take the token back: a name that released it can take it again only after another name has held it. The CLI therefore reports `lost: you released it` instead of letting the releaser deploy (Requirement 8.12), because another caller can receive the token at any moment. A workflow that releases at the end should give each run its own name (the README example uses `ci:web-<run id>`)
+5. **A resend returns the recorded answer, not the current truth.** This is the kit's idempotency, and Requirement 5 asks for it. For a deploy gate it has a consequence: a re-run that sends an old take gets `received` even if the token has since moved. The core therefore answers `lost` for a recorded `received` or `already-holding` that is no longer true (Requirement 15.4). It is the core and not the CLI that does this, so every client (the CLI, the MCP server, a script) is told the truth, and a stale resend never carries a number that now belongs to another holder (fact 8)
+6. **A release is the kit's pass without `to`** (Requirement 13). In `decide`, it goes to the head of the queue as a "delivered" handover when someone is waiting, and otherwise sets the state to `released` with no hop: the releaser stays the holder on record, so INV-1 holds. In `released`, the kit lets any other claimer take the token at once, and a claim by the releaser answers `already-holding` and changes nothing. So the releaser cannot take the token back: a name that released it can take it again only after another name has held it. The core therefore answers the releaser's take `lost` with the state `released`, and the CLI prints `lost: you released it` instead of letting the releaser deploy (Requirement 8.12), because another caller can receive the token at any moment. A workflow that releases at the end should give each run its own name (the README example uses `ci:web-<run id>`)
+
+7. **The hop version is enough as a fencing number, so the kit does not change.** Checked against `decide.ts`: `handover()` is the only place the holder changes, and it is the only place `version` changes (`version: state.version + 1`, with one appended hop and a unique-version condition at commit). A confirm (`delivered` to `held` for the named holder), a release with an empty queue (`released`), a queued take, an `arrange`, and every refusal write `rev` but not `version`. So the version goes up by exactly one per handover and on nothing else, and each version has exactly one holder on record. Three details the design has to respect:
+   - **A released token still has the releaser's version.** Nobody has received the next one yet. So `check` requires the state "held" (a released token is never `current`, even for the releaser), and the fence is only given to a caller who is the holder now in the state "held"
+   - **Some takes carry no hop.** A confirm and an `already-holding` have `hop: null` in the kit's outcome, and the creating take has no kit outcome at all. The fence of those answers is the version read from the token right after the claim (the creating take is always 0)
+   - **The first holder has fence 0.** The kit's first hop has version 0. The core does not shift it, so a fence is the version everywhere (status, take, check). A script must not test a fence for "truthy"
+8. **A recorded answer must not carry a number that moved on.** If the fence were recorded with the first `received`, or read at resend time without checking who holds the token, a late resend by the old holder A would be given the number of the new holder B, and A and B would both hold fence N. The core therefore attaches a fence to `received` and `already-holding` only after reading the token and finding the caller to be the holder in the state "held", and otherwise answers `lost`. Property 2 states this exception, and Property 8 checks that no two callers get the same fence
+9. **The hold limit does not make a holder lose at once.** An expired hold stays with its holder until someone else takes (Requirement 3.4), so the holder keeps getting `already-holding` with the same fence. The late action is stopped by the fence once the new holder has the next number, which is what the guard and `baton check` are for
 
 ## Components and Interfaces
+
+### HTTP client (`src/client.ts`)
+
+The one place that talks HTTP, used by the CLI and by the MCP tools, so that they cannot drift apart. It is `createClient({ url, fetch, sleep })` returning `status(token)`, `take(token, as, key)`, `pass(token, as, to | undefined, key)` and `check(token, as, fence)`. Each sends the request up to 3 times if the connection fails (with the same body, so the same key) and returns the server's JSON answer, or `{ unreachable: reason }`. It has no knowledge of exit codes or of text. The CLI (`src/cli.ts`) is the formatter that turns an answer into a line and an exit code, and `src/mcp-tools.ts` is the formatter that turns it into a tool result. Both print the same lines (`formatTake`, `formatPass`, `formatStatus`, `formatCheck` in `src/lines.ts`).
 
 ### Core (`src/baton.ts`)
 
@@ -47,6 +78,8 @@ export const DELIVERY_LEASE_MS = 10 * 60_000;
 export function createBaton(options: { now: () => number; store?: BatonStore }): {
   status(token: string): Promise<StatusAnswer>;
   take(token: string, who: string, key: string): Promise<TakeAnswer>;
+  /** Read-only. `current` only if `who` is the holder now, in the state "held", and `fence` is the current fence. */
+  check(token: string, who: string, fence: number): Promise<CheckAnswer>;
   /** `to` undefined is a release (Requirement 13): to the head of the queue, or let go. */
   pass(token: string, from: string, to: string | undefined, key: string): Promise<PassAnswer>;
 };
@@ -55,8 +88,9 @@ export function createBaton(options: { now: () => number; store?: BatonStore }):
 `take`:
 
 1. Check the inputs (`normalizeName`, token and key shape). If bad, `{ error: "bad-input" }`
-2. If the token does not exist, `kit.createToken({ tokenId, firstHolder: who, payload: { createdBy: who, createdKey: key } })`. This is the creating-take check of fact 1. If it matches, answer `{ result: "received" }`
+2. `kit.createToken({ tokenId, firstHolder: who, payload: { createdBy: who, createdKey: key } })` (it returns the token that is there if there is one). This is the creating-take check of fact 1. If the payload matches this caller and this key, the outcome is `received`
 3. Otherwise `kit.claim(token, { participant: who, idempotencyKey: key })` and map the outcome: `received` → `received`, `already-holding` → `already-holding`, `queued` → `queued` with `position`, `IDEMPOTENCY_MISMATCH` → `key-reused`, `CONTENDED` → `busy`, `INVALID_INPUT` → `bad-input`
+4. For an outcome of `received` or `already-holding` (steps 2 and 3), read the token once more (`store.load`). If the holder is `who` and the state is "held", the answer is the outcome with `fence: state.version`. Otherwise the answer is `{ result: "lost", holder, state }` and nothing is written (facts 5 and 8). The kit has recorded the first outcome under the key either way, so a resend goes through the same step 4 and is judged against the token as it is then
 
 `pass`: `kit.pass(token, { from, to, idempotencyKey })`, with `to` left out for a release. `handed` → `{ result: "handed", to: hop.to, version: hop.version }` (for a release with a queue, `to` is the head of the queue), the kit's `waiting` (a release with an empty queue) → `{ result: "released" }`, `NOT_HOLDER` → `not-holder`, `SELF_PASS` → `self-pass`, `NO_TOKEN` → `no-such-token`, `IDEMPOTENCY_MISMATCH` → `key-reused`, `CONTENDED` → `busy`, `INVALID_INPUT` → `bad-input`. The names are checked first (`bad-input`). The kit then decides, in this order: `no-such-token`, `not-holder`, `self-pass`. So a non-holder who passes to themselves gets `not-holder`. A refused request writes nothing and records no key, so the same key can be used again for a valid request
 
@@ -65,19 +99,29 @@ export function createBaton(options: { now: () => number; store?: BatonStore }):
 ```ts
 type StatusAnswer =
   | { result: "status"; holder: string; state: "held" | "delivered" | "released"; version: number;
+      fence: number; // the same number as `version`, under its job name
       heldForMs: number; leftMs: number; queue: string[] }
   | { error: "no-such-token" | "bad-input" };
 // leftMs: time until the hold limit (held) or the delivery lease (delivered); 0 once it has passed
 
 type TakeAnswer =
-  | { result: "received" } | { result: "already-holding" } | { result: "queued"; position: number }
+  | { result: "received"; fence: number } | { result: "already-holding"; fence: number }
+  | { result: "queued"; position: number }
+  | { result: "lost"; holder: string; state: "held" | "delivered" | "released" }
   | { error: "bad-input" | "key-reused" | "busy" };
+
+type CheckAnswer =
+  | { result: "current"; fence: number }
+  | { result: "stale"; holder: string; state: "held" | "delivered" | "released"; fence: number }
+  | { error: "no-such-token" | "bad-input" };
 
 type PassAnswer =
   | { result: "handed"; to: string; version: number }
   | { result: "released" }
   | { error: "not-holder" | "self-pass" | "no-such-token" | "bad-input" | "key-reused" | "busy" };
 ```
+
+`check`: one `store.load`. `current` if `holder === who && status === "held" && version === fence`, else `stale` with what the token is now. It writes nothing and needs no key. `fence` must be a whole number from 0 up, else `bad-input`. The server answers `stale` with 409, so that a script that only tests for a 2xx status is never told a stale number is current.
 
 `normalizeName(s)`: removes one leading `@`, lowercases, and returns `null` unless it matches `^[a-z0-9][a-z0-9._:-]{0,63}$`. The same function is used by the server and the CLI. A token id is 1 to 200 characters of `[A-Za-z0-9._:/-]`. A key is 1 to 200 characters of `[A-Za-z0-9._:/=-]`.
 
@@ -90,8 +134,9 @@ The core reads the time only through `options.now`, and each operation reads it 
 | Method | Path | Body | Answers |
 |---|---|---|---|
 | GET | `/api/status?token=` | — | 200 status, 404 `no-such-token` |
-| POST | `/api/take` | `{ token, as, key }` | 200 `received` / `already-holding` / `queued`, 409 `key-reused` / `busy` |
+| POST | `/api/take` | `{ token, as, key }` | 200 `received` (with `fence`) / `already-holding` (with `fence`) / `queued`, 409 `lost` / `key-reused` / `busy` |
 | POST | `/api/pass` | `{ token, as, to, key }`, or `{ token, as, key }` for a release | 200 `handed` / `released`, 404 `no-such-token`, 409 `not-holder` / `self-pass` / `key-reused` / `busy` |
+| GET | `/api/check?token=&as=&fence=` | — | 200 `current`, 409 `stale`, 404 `no-such-token`, 400 `bad-input` |
 
 Every answer is JSON. A body that is not an object of exactly those string keys, or is larger than 4 KB, is 400 `bad-request`. The server logs one line per request with the command, the token, the name, and the answer, and nothing else (no address, no User-Agent). It binds `127.0.0.1` only. `GET /` is the optional status page.
 
@@ -101,10 +146,12 @@ Every answer is JSON. A body that is not an object of exactly those string keys,
 
 | Command | Prints | Exit |
 |---|---|---|
-| `baton take <token>` received, and status confirms | `received` | 0 |
-| `baton take <token>` already holding, and status confirms | `already holding` | 0 |
+| `baton take <token>` received | `received (fence N)` (and `fence=N` appended to `$GITHUB_OUTPUT` when it is set) | 0 |
+| `baton take <token>` already holding | `already holding (fence N)` | 0 |
+| `baton check <token> --fence <n>` current | `current (fence N)` | 0 |
+| `baton check <token> --fence <n>` stale | `stale: held by <name>, fence <current>` (stderr) | 1 |
 | `baton take <token>` queued | `queued (N)` | 1 |
-| `baton take <token>` answered received but status shows another holder | `lost: held by <name>` | 1 |
+| `baton take <token>` answered `lost` (an old `received` that is no longer true) | `lost: held by <name>` (stderr) | 1 |
 | `baton pass <token> @name` handed | `passed to <name>` | 0 |
 | `baton pass <token>` (release) with someone in the queue | `passed to <name>` (the head of the queue) | 0 |
 | `baton pass <token>` (release) with an empty queue | `released` | 0 |
@@ -115,9 +162,11 @@ Every answer is JSON. A body that is not an object of exactly those string keys,
 
 The caller: `--as` over `BATON_AS`. The server: `BATON_URL` (default `http://127.0.0.1:5180`). The name is never taken from the machine.
 
-**Key** (`deriveKey(command, token, who, env, random)`, a pure function): `--key`, else `BATON_KEY`, else `gha:<GITHUB_RUN_ID>:<command>:<hash>` when `GITHUB_RUN_ID` is set, where `<hash>` is the first 16 hex characters of a SHA-256 of the token, the caller, and the named next holder when there is one (a release has none). The hash keeps a `:` inside a token or a name from making two requests look alike. If the run id has odd characters or the key would be over 200 characters, the key is `gha-h:` and a SHA-256 of all the parts, else `cli:<random>` made once per run of the command. The three tries of a failed connection reuse the key. The command, the token and the name are in the derived key, so a take and a pass in one run, or two jobs of one run, do not collide (Requirement 5.3).
+**Key** (`deriveKey(command, token, who, env, random)`, a pure function): `--key`, else `BATON_KEY`, else `gha:<GITHUB_RUN_ID>:<command>:<hash>` when `GITHUB_RUN_ID` is set, where `<hash>` is the first 16 hex characters of a SHA-256 of the JSON object `{ token, who, target?, attempt? }`: the token, the caller, the named next holder when there is one (a release has none), and `GITHUB_RUN_ATTEMPT` when it is set. Only the fields that exist are in the object, so the hash input is unambiguous. A re-run keeps `GITHUB_RUN_ID` and gets a new attempt, so it gets a new key and decides afresh (Requirement 8.14): a job that was queued and has since been passed the token can get through. One attempt keeps one key, so it never takes or queues twice. Across attempts the kit itself queues a name once and answers `already-holding` to a holder, so a re-run does not take or queue twice either (Requirement 8.15). The hash keeps a `:` inside a token or a name from making two requests look alike. If the run id has odd characters or the key would be over 200 characters, the key is `gha-h:` and a SHA-256 of all the parts, else `cli:<random>` made once per run of the command. The three tries of a failed connection reuse the key. The command, the token and the name are in the derived key, so a take and a pass in one run, or two jobs of one run, do not collide (Requirement 5.3).
 
-**Confirming a take** (Requirement 8.5): after `received` or `already-holding`, the CLI calls `status` once. Exit 0 only if `holder === who` and `state === "held"`. A time-of-check gap remains between this read and the deploy; the hold limit (30 minutes) is what bounds it. It is the best a gate can do without making the deploy part of the commit.
+**Confirming a take** (Requirement 8.5): the core does it (fact 5), so the CLI makes no second request. It exits 0 only for an answer that carries a fence, and 1 for `queued` and `lost`. A time-of-check gap remains between the take and the deploy. The fence closes it on the deploy side (Requirement 15): the deploy runs `baton check <token> --fence <n>` right before it acts, and the target keeps a guard.
+
+**Check** (`baton check <token> --fence <n>`): `n` is the number printed by `baton take` (or the action's `fence` output). It needs a name, from `--as` or `BATON_AS`. `n` must be a whole number from 0 up, else exit 2.
 
 ### Action (`action/action.yml`)
 
@@ -136,15 +185,94 @@ runs:
       run: node "${{ github.action_path }}/../bin/baton.ts" take "$TOKEN"
 ```
 
-Inputs go through `env`, never into the script text, so a value cannot inject a command. The step fails when the CLI exits non-zero. There is no `key` input: the CLI derives it from `GITHUB_RUN_ID`, which the runner sets. The app README holds a short workflow: take, deploy, and `baton pass` as a last step with `if: always()`.
+Inputs go through `env`, never into the script text, so a value cannot inject a command. The step fails when the CLI exits non-zero. There is no `key` input: the CLI derives it from `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`, which the runner sets. The step has an `id`, and the action declares `outputs: fence` with the value of that step's `fence` output. The CLI writes it: when `GITHUB_OUTPUT` is set and the take holds the token, it appends `fence=<n>` to that file (the file append is passed in as a function, so the test does not touch the disk). A later step reads `${{ steps.<id>.outputs.fence }}`, deploys with it, and runs `baton check`. The app README holds a short workflow: take, deploy, and `baton pass` as a last step with `if: always()`.
 
 ### Demo (`demo/race.ts`)
 
-`node demo/race.ts --as alice --at <epoch ms> --token deploy:demo`: sleeps until `--at`, then calls `run(["take", token], …)` of the CLI with the key derived as for any run. It prints `alice: received` or `bob: queued (1)` and exits with the CLI's code. The README gives the two commands, with `AT=$(( ($(date +%s) + 5) * 1000 ))` shared between the two terminals. Both requests leave in the same millisecond, and the kit decides who wins.
+`node demo/race.ts --as alice --at <epoch ms> --token deploy:demo`: sleeps until `--at`, then calls `run(["take", token], …)` of the CLI with the key derived as for any run. It prints `alice: received (fence 0)` or `bob: queued (1)` and exits with the CLI's code. The README gives the two commands, with `AT=$(( ($(date +%s) + 5) * 1000 ))` shared between the two terminals. Both requests leave in the same millisecond, and the kit decides who wins.
 
 ### Status page (optional)
 
 One `index.html` and `src/page.ts`, served at `/`. It polls `/api/status` every 3 seconds and shows the holder, the state, the time left, and the queue. It only reads.
+
+### MCP server (`bin/mcp.ts`, `src/mcp-tools.ts`)
+
+An agent is a caller like any other. The MCP server is a client of the local HTTP server (through `src/client.ts`), so the agent, the CLI and CI contend for the same token under the same rules (Requirement 14.2).
+
+**Tools.** The name comes from `BATON_AS` of the MCP process, never from an argument.
+
+| Tool | Arguments | Request | Text line (the CLI's line) |
+|---|---|---|---|
+| `baton_status` | `{ token }` | `GET /api/status` | the lines of `baton status` (holder, state, fence, time, queue) |
+| `baton_take` | `{ token, key?, at? }` | `POST /api/take` | `received (fence 4)`, `already holding (fence 4)`, `queued (1), held by bob`, `lost: held by bob` |
+| `baton_pass` | `{ token, to, key? }` | `POST /api/pass` with `to` | `passed to bob`, `refused: <reason>` |
+| `baton_release` | `{ token, key? }` | `POST /api/pass` without `to` | `passed to <head of the queue>`, `released`, `refused: <reason>` |
+
+The structured answer (`structuredContent`) is the server's JSON answer. For `baton_take` it also has `holding` (true only for `received` and `already-holding`), and for `queued` and `lost` it has `holder` and `state` (one extra status read, so that the agent can tell the user who holds the token). `isError` is true whenever the call did not give what was asked (Requirement 14.10).
+
+**The handlers** are made by `createTools(deps)`, with `deps = { url, as, fetch, random, now, sleep }` (`as` is checked with `normalizeName`, and `createTools` throws if it is invalid). It returns one function per tool, each taking its arguments as `unknown` and returning `{ text, structured, isError }`. A handler reads only the arguments of its own tool (so an `as` in the arguments is ignored and the name sent is always `deps.as`), checks them (`bad-input` without sending), makes the key (`key` or `mcp:<random>`), and for `baton_take` with `at` waits with `sleep` until `at` (checked against `now`; more than 5 minutes ahead is `bad-input`). Nothing here starts a process, so the tests call the handlers directly with a `fetch` pointed at a server on port 0.
+
+**`bin/mcp.ts`** is the only file that imports the SDK. It reads `BATON_AS` (exit 2 on stderr if it is missing or invalid) and `BATON_URL`, builds the handlers, creates `McpServer`, registers the four tools with `registerTool` and a `zod` shape for the arguments, turns each `{ text, structured, isError }` into `{ content: [{ type: "text", text }], structuredContent, isError }`, and connects `StdioServerTransport`. It prints nothing on stdout of its own. The exact SDK calls are confirmed against the installed version when it is written.
+
+**SDK version.** The request names `@modelcontextprotocol/sdk`. As of now that is the v1 line, which is in maintenance (bug and security fixes). The current stable release is v2, which ships as `@modelcontextprotocol/server` and `@modelcontextprotocol/client`, and v1 will not get the newest protocol revision. The design follows the request (v1). Because only `bin/mcp.ts` touches the SDK and the handlers are plain functions, moving to v2 later changes that one file.
+
+### Kiro registration and steering
+
+`.kiro/settings/mcp.json` (Requirement 14.14). The path is relative to the workspace root, which is where Kiro starts the process:
+
+```json
+{
+  "mcpServers": {
+    "deploy-baton": {
+      "command": "node",
+      "args": ["apps/deploy-baton/bin/mcp.ts"],
+      "env": { "BATON_URL": "http://127.0.0.1:5180", "BATON_AS": "kiro-agent" },
+      "disabled": false,
+      "autoApprove": ["baton_status"]
+    }
+  }
+}
+```
+
+Only `baton_status` is auto-approved. A take, a pass or a release asks the user first. The file does not exist yet in the repository, so it is created, not edited.
+
+`.kiro/steering/deploy-baton.md`, `inclusion: always` (Requirement 14.15):
+
+```markdown
+---
+inclusion: always
+---
+# Deploy Baton: one right to deploy
+
+Only one party may deploy to a target at a time. The baton for a target (a token id such as `deploy:web`) says who. You are `kiro-agent`.
+
+- Before anything that deploys or releases (a deploy script, a release, a change to production), call `baton_take` for the target.
+- Continue only if the answer is `received` or `already-holding`. Keep the fence number it gives you, and give it to the deploy if the deploy takes one.
+- If the answer is `queued` or `lost`, stop. Tell the user who holds the baton (the answer names the holder) and wait for the user.
+- When you are finished, or if the work fails, call `baton_release`. If the user names the next person, call `baton_pass` to that person instead.
+- Never deploy without holding the baton. Never use the shell, the `baton` command, or the server's address directly to take, pass, or get around it.
+- If a tool says the server cannot be reached, stop and tell the user. Do not deploy.
+```
+
+### Fencing: the guard and the example deploy (`src/fence.ts`, `demo/deploy.ts`)
+
+```ts
+type GuardResult =
+  | { ok: true; highest: number }
+  | { ok: false; highest: number | null; reason: "stale" | "invalid" };
+
+/** Pure. `highest` is the highest fence accepted so far, or null. A fence equal to `highest` is accepted (the same holder acting again). */
+export function acceptFence(highest: number | null, fence: unknown): GuardResult;
+```
+
+`demo/deploy.ts` is an example of a deploy target: `node demo/deploy.ts --target web --fence 4 [--state <file>]`. Its logic is `deploy(args, io)` with `io = { read(): string | null; write(text: string): void }`, so a test uses an object and the script uses a file (default `dist/deploy-baton/<target>.fence`, not committed). It reads `highest`, calls `acceptFence`, and on `ok` writes the new `highest` and prints `deployed web with fence 4`. On a rejection it prints `refused: stale fence 3 (highest accepted 4)` (or `refused: invalid fence`) and exits 1 without writing.
+
+**What fencing gives, and what it does not** (Requirement 15.11):
+
+- The fence is the kit's hop version, so it only goes up, and each number belongs to exactly one holder. A holder who lost the baton (someone took it after the hold limit, or the token was passed on) holds an older number
+- The guard rejects the old number only after the target has seen a newer one. If the old holder acts before the new holder's first action reaches the target, the guard has nothing higher to compare with and accepts it. So the deploy also runs `baton check <token> --fence <n>` right before it acts: `check` is true only if the caller is the holder now and `n` is current. A small window between the check and the act remains, and the guard narrows it from the other side
+- The guard's state belongs to the target and must change atomically (read the highest, compare, write it). The example is single-process
+- With the memory store the numbers start again at 0 when the server restarts, and a guard that has seen higher numbers then rejects every new one until its `highest` is reset. It fails safe. A durable store (the DynamoDB store of the kit) keeps the numbers
 
 ## Data Models
 
@@ -160,7 +288,7 @@ There are no app records. The kit's token state, queue, hops, and idempotency re
 |---|---|
 | `state.holder` | `holder` |
 | `state.status` (`held`, `delivered` or `released`) | `state` |
-| `state.version` | `version` |
+| `state.version` | `version` and `fence` (the same number) |
 | `now − state.since` | `heldForMs` |
 | `max(0, since + MAX_HOLD_MS − now)` if held; `max(0, deliveryDeadline − now)` if delivered; 0 if released | `leftMs` |
 | `queue.map(w => w.participant)` | `queue` |
@@ -177,9 +305,9 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 
 ### Property 2: A resend gives the same answer and changes nothing
 
-*For any* sequence of takes and passes by any callers on one token, with the clock moving between them, if a request that was accepted (answered `received`, `already-holding`, `queued` or `handed`) is sent again with the same key at any later point (once or several times, with other requests and time passing in between), the answer is exactly the first answer, and `status` and the kit's history are the same before and after the resend. A take that created the token answers `received` on every resend, including after the token has moved on. A key reused for a different request is `key-reused` and changes nothing.
+*For any* sequence of takes and passes by any callers on one token, with the clock moving between them, if a request that was accepted (answered `received`, `already-holding`, `queued` or `handed`) is sent again with the same key at any later point (once or several times, with other requests and time passing in between), the answer is exactly the first answer, and `status` and the kit's history are the same before and after the resend. A take that created the token answers `received` (with fence 0) on every resend while its caller still holds the token. The one exception to "the first answer" is a recorded `received` or `already-holding`, which is judged against the token as it is now: while the caller is the holder in the state "held" it is the same word with the current fence (the number the caller holds now, which is the first one unless the caller has lost the token and got it back), and when the caller is not, it is answered `lost`, with no fence. Nothing changes either way. A key reused for a different request is `key-reused` and changes nothing.
 
-**Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5, 1.3**
+**Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5, 1.3, 15.4**
 
 ### Property 3: Always one holder, and the holder is never queued
 
@@ -201,15 +329,38 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 
 ### Property 6: The key derivation
 
-*For any* values of `GITHUB_RUN_ID`, command, token, and caller, `deriveKey` gives the same key for the same inputs, a different key when any of the run id, the command, the token, the caller or the named next holder (a release counts as none) differs, and changing only one of them is enough, `--key` over `BATON_KEY` over the derived key, a key that is always valid for the core (1 to 200 characters of the allowed set), and, without `GITHUB_RUN_ID` and without a given key, a key that differs between two runs.
+*For any* values of `GITHUB_RUN_ID`, command, token, and caller, `deriveKey` gives the same key for the same inputs, a different key when any of the run id, the attempt (not set counts as none), the command, the token, the caller or the named next holder (a release counts as none) differs, and changing only one of them is enough (so the same run and the same attempt always give the same key, and a re-run, a new attempt, gives a new one), `--key` over `BATON_KEY` over the derived key, a key that is always valid for the core (1 to 200 characters of the allowed set), and, without `GITHUB_RUN_ID` and without a given key, a key that differs between two runs.
 
-**Validates: Requirements 8.8, 8.13, 9.4, 5.3**
+**Validates: Requirements 8.8, 8.13, 8.14, 8.15, 9.4, 5.3**
 
 ### Property 7: Releasing
 
 *For any* sequence of takes, named passes, releases, resends and time passing, after every step the token has exactly one holder on record, the holder is not in the queue, and the core agrees with a model. A release by the holder with a non-empty queue gives the token to the head of the queue in the state "delivered" (one handover). A release with an empty queue changes the state to "released" and adds no handover, and a release of a released token changes nothing. A release by a non-holder answers `not-holder`, on an unknown token `no-such-token`, and changes nothing. A resend of a release gives its first answer and changes nothing. *For any* 2 to 20 callers (other than the releaser) who take a released token at the same moment, exactly one receives it, the others are queued with positions 1 to N−1 and no repeat, and the winner is the holder in the state "held". The releaser's own take on a released token answers `already-holding` and changes nothing. The hold limit and the delivery lease never apply to a released token (it can be taken after any time has passed, by the first caller).
 
 **Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.8, 13.9, 13.10, 4.1**
+
+### Property 8: The fencing number
+
+*For any* sequence of takes, named passes, releases, resends, checks and time passing:
+
+- `status.fence` equals `status.version`, never decreases, and goes up by exactly one at a step if and only if the holder changed at that step (a take that received with a handover, a named pass, a release to the head of the queue). A confirm, a release with an empty queue, a queued take, a refused request and a resend leave it as it was. The first holder has fence 0
+- Every answer that carries a fence (`received`, `already-holding`) is given to the caller who is the holder in the state "held" at that moment, and carries the current fence. Over the whole sequence, no fence is given to two different callers
+- A resent `received` or `already-holding` whose caller is no longer the holder in the state "held" is answered `lost`, with no fence
+- `check(token, who, n)` is `current` if and only if `who` is the holder, the state is "held", and `n` is the current fence. So a number given to a holder before the right changed hands is `stale` afterwards, and a released token is `stale` for every number and every caller
+
+**Validates: Requirements 15.1, 15.2, 15.3, 15.4, 15.5**
+
+### Property 9: The guard never accepts an older number
+
+*For any* sequence of values given one after the other to `acceptFence` (whole numbers, and also negative numbers, fractions, `NaN`, strings and nothing), passing on the `highest` it returns: every accepted value is a whole number from 0 up and not lower than the `highest` before it, so the accepted numbers never decrease and `highest` is the largest accepted so far. Every value lower than `highest` is rejected, and so is anything that is not a whole number from 0 up. A rejection gives back the same `highest`. An equal number is accepted. *For any* sequence of takes, passes, releases and time on the core, a guard that is given the fence of each holder's deploy rejects every earlier holder's number once a later holder's number has been accepted. The example deploy script, given a stale number, refuses it and leaves what it stored as it was.
+
+**Validates: Requirements 15.9, 15.10**
+
+### Property 10: Every kind of caller, one right
+
+*For any* 2 to 12 callers of the three kinds (MCP tool handlers, `run` of the CLI, and the core called directly on the same store) taking a token that does not exist at the same moment, exactly one answer is `received` with fence 0 (and `holding` is true for the MCP caller), all the others are `queued` with positions 1 to N−1 and no repeat, and `status` shows the winner as holder and the others in the queue in the order of their positions. *For any* sequence of takes, passes and releases made by callers of the three kinds in any order, some of them at the same moment, after every step the token has exactly one holder and the holder is not in the queue, every answer and every status is the same as in a run of the same sequence on the core alone (which Properties 2 to 5 and 7 check against their model), so the way in makes no difference, and an accepted call sent again with the same key by any kind gives the first answer (or `lost`) and never takes or queues twice. (A request that was refused recorded nothing, Requirement 5.2, so sending it again is a new request, decided against the token as it is then, and the same by every way in.) A name given in the arguments of an MCP tool, including `as`, never changes the name that is sent.
+
+**Validates: Requirements 14.2, 14.3, 14.6, 16.1, 16.2, 16.3, 16.4, 4.1**
 
 ## Error Handling
 
@@ -225,16 +376,25 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 | Take while someone else holds | `queued` | 200 | `queued (N)`, 1 |
 | Release by a non-holder | `not-holder` | 409 | `refused: not-holder`, 1 |
 | The releaser takes a token that is still released | `already-holding` | 200 | `lost: you released it`, 1 |
-| Resent take answers `received` but the token has moved | — | — | `lost: held by <name>`, 1 |
+| An old `received` or `already-holding` that is no longer true, or the releaser's take of a released token | `lost` | 409 | `lost: held by <name>` or `lost: you released it`, 1 |
+| `check` with a number that is not current, or by a caller who is not the holder in the state "held" | `stale` | 409 | `stale: held by <name>, fence <n>`, 1 |
+| MCP: an `at` more than 5 minutes ahead, an invalid `key`, `token` or `to` | `bad-input` (nothing sent) | — | tool result with `isError`, and the text `refused: bad-input` |
+| MCP: `BATON_AS` missing or invalid | — | — | the process exits 2 with the reason on stderr, before it serves |
+| MCP: the server cannot be reached | — | — | tool result with `isError` and the reason (after 3 tries with the same key) |
+| The deploy target's guard gets a number lower than the highest it accepted | — | — | `refused: stale fence <n> (highest accepted <m>)`, 1 |
 | Server not reachable | — | — | reason on stderr, 2 (after 3 tries with the same key) |
 | A resend of the take that created the token with a different key on a later `pass` | not detected: the creating key is not in the kit's key records | — | The derived key contains the command, so the CLI never does this. A hand-written client can |
 
 ## Testing Strategy
 
-- **PBT**: Properties 1 to 6 in `test/*.pbt.test.ts` (`baton.pbt.test.ts` for 1 to 5, `key.pbt.test.ts` for 6). `corepack pnpm --filter @one-baton/deploy-baton test`. The hook `deploy-baton-tests-on-save` runs it on every save under `apps/deploy-baton`. Properties 2 to 5 compare the core with a small model (holder, state, since, deadline, queue, recorded answers) that is rewritten in the test, not taken from the kit
+- **PBT**: Properties 1 to 10 in `test/*.pbt.test.ts` (`baton.pbt.test.ts` for 1 to 5 and 7, `key.pbt.test.ts` for 6, `fencing.pbt.test.ts` for 8 and 9, `mixed.pbt.test.ts` for 10). `corepack pnpm --filter @one-baton/deploy-baton test`. The hook `deploy-baton-tests-on-save` runs it on every save under `apps/deploy-baton`. Properties 2 to 5 compare the core with a small model (holder, state, since, deadline, queue, recorded answers) that is rewritten in the test, not taken from the kit
 - **Releases in every sequence**: the shared sequence runner of `test/baton.pbt.test.ts` has a `release` step, so Properties 2, 3 and 5 also run with releases mixed in. Property 7 adds the checks that are specific to a release (the head of the queue, the released state, one winner among simultaneous takers)
 - **Break it and check**: for each new property, break the code once on purpose and check that the test fails (task 3.5). Candidates: create the token without the creating-key check (Property 2), build the kit with the default `maxRetries` (Property 1), use `>` instead of `>=` at a limit (Property 4), let anyone take an expired hold (Property 4), drop the self-pass check (Property 5), leave the key out of the derived key's command part (Property 6)
 - **Examples**: `test/cli.test.ts` runs the CLI's `run` against a server started on port 0 with a set clock: exit codes for received, queued, lost, handed, refused, and unreachable (2); `--as` over `BATON_AS`; the same key on the three tries of a failed connection; no name taken from the machine. `test/server.test.ts`: the status codes of Requirement 7.5 and the rejection of a bad body. `test/action.test.ts` reads `action.yml` and checks the three inputs, that `BATON_AS` and `BATON_URL` come from `env`, and that no input is put in the script text
 - **Demo check**: run `demo/race.ts` in two processes against a server; exactly one prints `received` and the other `queued (1)`. Checked by hand, and once from a test that starts two `run` calls with `Promise.all`
-- **Not verified**: the action running on a real GitHub runner (the repository has no workflow that uses it; the file is checked only by reading it). Behavior across more than one server process (the store is memory). Authentication: a name is a label, and anyone who can reach the server can claim any name
-- **Decision for the owner**: a CI re-run reuses `GITHUB_RUN_ID`, and so reuses the key (Requirement 8.8). A job that was `queued` and is re-run gets the old `queued (1)` back, even if it has since been passed the token, and exits 1 again. It is safe (it never deploys without the token) but a re-run cannot get through. Adding `GITHUB_RUN_ATTEMPT` to the derived key would let a re-run decide afresh while the kit still queues a name only once and still answers `already-holding` to a holder. The spec follows the owner's request (run id only) until told otherwise
+- **Existing tests that change** (the spec changed, the checks are not weakened): `baton.pbt.test.ts` expects `received` and `already-holding` answers to carry a `fence`, and a resend of one whose caller no longer holds the token to be `lost`; the model gains the fence. `cli.test.ts` expects `received (fence N)` and `already holding (fence N)`, and `lost` to come from the core with no second request. `race.test.ts` expects the winner's line to start with `received`. `server.test.ts` has the new answers and the `check` route
+- **MCP examples** (`test/mcp-tools.test.ts`, no process, handlers called directly against a server on port 0): each tool's text line and structured answer; `holding`; `isError`; an `as` in the arguments never changes the name that is sent; the key is the given `key` or a made one, and a repeated call with it gives the first answer; `at` waits (with an injected clock and sleep), a past `at` sends at once, an `at` more than 5 minutes ahead is `bad-input` and sends nothing; `queued` and `lost` add the holder; an unreachable server gives `isError` after 3 tries with one key. `createTools` throws for an invalid name
+- **Config examples** (`test/config.test.ts`): `.kiro/settings/mcp.json` has the entry of Requirement 14.14 and only `baton_status` in `autoApprove`; `.kiro/steering/deploy-baton.md` has `inclusion: always` and names the four tools and the rules of Requirement 14.15; `action.yml` has the output `fence`
+- **Check and fence examples**: `baton check` exit codes, and `GITHUB_OUTPUT` getting `fence=<n>` (with an injected append function); `demo/deploy.ts` with an in-memory `io`
+- **Not verified**: the MCP server running inside Kiro with a real model (the handlers are tested; the SDK wiring in `bin/mcp.ts` is checked by hand, once, with Kiro's MCP panel and a three-way race). The action running on a real GitHub runner (the repository has no workflow that uses it; the file is checked only by reading it). Behavior across more than one server process (the store is memory). Authentication: a name is a label, and anyone who can reach the server can claim any name
+- **Decision made (was task 10)**: a CI re-run keeps `GITHUB_RUN_ID` and gets a new `GITHUB_RUN_ATTEMPT`. The owner decided to put the attempt in the derived key when it is set (Requirement 8.8). A job that was queued and is re-run after it has been passed the token now decides afresh and can get through. One attempt keeps one key, so it never takes or queues twice. Across attempts the kit queues a name only once and answers `already-holding` to a holder, so a re-run does not take or queue twice either. The key tests of Property 6 change only the attempt

@@ -10,6 +10,8 @@ Everything runs on localhost: a small HTTP server (`127.0.0.1`, port 5180), a CL
 
 The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`. It is TypeScript only, run directly by Node 24 with no build step.
 
+The theme of the whole project is one unique thing that humans and AI agents contend for. The Faceless Ghost is the entry point (humans against humans). Deploy Baton is the real case: a human at a CLI, a CI job, and a Kiro agent all want the same right to deploy, and exactly one gets it. The agent reaches the baton through an MCP server (Requirement 14) that is a thin client of the same local server as the CLI, so no kind of caller has a different rule. A **fencing number** (Requirement 15) lets a deploy target refuse a holder who lost the baton and acts late.
+
 ## Glossary
 
 - **Deploy Baton**: this app (the core module, the server, the CLI, the action, and the demo)
@@ -28,8 +30,14 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 - **Hold limit** (`maxHold`): 30 minutes. After it, the head of the queue may take a held token
 - **Delivery lease** (`deliveryLease`): 10 minutes. After it, whoever takes next may take a delivered token that was not confirmed
 - **Idempotency key**: a string that makes a resend of a request give the first answer and change nothing
-- **Core**: `apps/deploy-baton/src/baton.ts`, the module with `status`, `take` and `pass`
+- **Core**: `apps/deploy-baton/src/baton.ts`, the module with `status`, `take`, `pass` and `check`
 - **Clock**: a function that returns the time in milliseconds. It is a parameter of the core. Nothing in a decision reads the real time
+- **Agent**: an AI agent (for Kiro, the name `kiro-agent`) that calls the baton through the MCP server. To the core it is a caller like any other
+- **MCP server**: `apps/deploy-baton/bin/mcp.ts`, a Model Context Protocol server over stdio with the tools `baton_status`, `baton_take`, `baton_pass` and `baton_release`. It is a client of the local HTTP server
+- **Fence** (fencing number): the number that comes with the right to deploy. It is the kit's hop version, the number of handovers so far: it goes up by one every time the right changes hands and never otherwise. The first holder has fence 0
+- **Deploy target**: the thing that actually deploys (a script, a service). It may keep a guard
+- **Guard**: the pure function `acceptFence` (`apps/deploy-baton/src/fence.ts`) that a deploy target keeps. It accepts a fence only if it is not lower than the highest one it accepted before
+- **Attempt**: the number of a re-run of a GitHub Actions run. `GITHUB_RUN_ID` stays the same across re-runs, and `GITHUB_RUN_ATTEMPT` counts them
 
 ## Requirements
 
@@ -94,9 +102,9 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 #### Acceptance Criteria
 
 1. THE Core SHALL require an idempotency key on every take and every pass.
-2. WHEN a request that was accepted (`received`, `already-holding`, `queued` or `handed`) is sent again with the same key, THE Core SHALL return the answer the first send got and change nothing, whatever has happened to the token since. A refused request records nothing (Requirement 2.8), so the same key may be used again for a valid request.
+2. WHEN a request that was accepted (`received`, `already-holding`, `queued` or `handed`) is sent again with the same key, THE Core SHALL return the answer the first send got and change nothing, whatever has happened to the token since, with one exception: a recorded `received` or `already-holding` that is no longer true (the caller is not the holder in the state "held" now) is answered `lost` (Requirement 15.4), never with a fence. A refused request records nothing (Requirement 2.8), so the same key may be used again for a valid request.
 3. WHEN a key that was used for one request is used for a different request (a different token, caller, or target of a pass), THE Core SHALL refuse with `key-reused` and change nothing.
-4. THE Core SHALL give the same first answer to a resend of the take that created the token, including after the token has moved to someone else.
+4. THE Core SHALL give the same first answer (`received`, with fence 0) to a resend of the take that created the token, as long as its caller still holds the token. After the token has moved to someone else, the resend is answered `lost` (Requirements 5.2 and 15.4), because the first answer is no longer true.
 5. THE Core SHALL scope a key to one token. The same key on another token is a different request.
 
 ### Requirement 6: Status
@@ -105,7 +113,7 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 
 #### Acceptance Criteria
 
-1. WHEN status is asked for a token that exists, THE Core SHALL return the holder, the state ("held", "delivered" or "released"), the version (number of handovers), how long the current holder has had it, the time left before the hold limit or the delivery lease runs out (0 if it has), and the queue as a list of names in order.
+1. WHEN status is asked for a token that exists, THE Core SHALL return the holder, the state ("held", "delivered" or "released"), the version (number of handovers) and the fence (the same number, Requirement 15), how long the current holder has had it, the time left before the hold limit or the delivery lease runs out (0 if it has), and the queue as a list of names in order.
 2. THE Core SHALL read the holder and the queue in one read, so that they are consistent with each other.
 3. WHEN status is asked for a token that does not exist, THE Core SHALL answer `no-such-token`, and SHALL NOT create it.
 4. THE Core SHALL NOT change anything when status is asked.
@@ -118,9 +126,9 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 
 1. THE Server SHALL listen only on `127.0.0.1`, on port 5180 by default (the environment variable `PORT` sets another; port 0 picks a free one for tests).
 2. THE Server SHALL keep one in-memory store for its whole life, and one core on top of it.
-3. THE Server SHALL expose `GET /api/status?token=`, `POST /api/take` with `{ token, as, key }`, and `POST /api/pass` with `{ token, as, to, key }` (a named pass) or `{ token, as, key }` (a release, Requirement 13), all with JSON answers.
+3. THE Server SHALL expose `GET /api/status?token=`, `POST /api/take` with `{ token, as, key }`, and `POST /api/pass` with `{ token, as, to, key }` (a named pass) or `{ token, as, key }` (a release, Requirement 13), and `GET /api/check?token=&as=&fence=` (Requirement 15), all with JSON answers.
 4. THE Server SHALL reject a body that is not JSON, is larger than 4 KB, or has a missing, mistyped, or extra key, with 400 `bad-request`, and change nothing.
-5. THE Server SHALL answer 200 for `received`, `already-holding`, `queued`, `handed` and `released`, 404 for `no-such-token`, 409 for `not-holder`, `self-pass`, `key-reused` and `busy`, and 400 for `bad-input` and `bad-request`. The body of every answer has `result` or `error` (the same words as the core).
+5. THE Server SHALL answer 200 for `received`, `already-holding`, `queued`, `handed` and `released`, 404 for `no-such-token`, 409 for `not-holder`, `self-pass`, `key-reused`, `busy`, `lost` and `stale`, and 400 for `bad-input` and `bad-request`. (`lost` and `stale` are 409, so that a client that only tests for a 2xx status is never told it holds a token it does not hold.) The body of every answer has `result` or `error` (the same words as the core).
 6. THE Server SHALL read the real time only in one place, the clock it hands to the core.
 7. THE Server SHALL NOT store or log IP addresses, User-Agent strings, or anything other than the token id, the command, the name, and the answer.
 8. THE Server SHALL NOT call any other service.
@@ -133,17 +141,20 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 
 1. THE Cli SHALL provide `baton status <token>`, `baton take <token>`, `baton pass <token> @name` and `baton pass <token>` (release), in `apps/deploy-baton/bin/baton.ts`.
 2. THE Cli SHALL read the caller's name from `--as` or else from the environment variable `BATON_AS`, and the server from `BATON_URL` (default `http://127.0.0.1:5180`). `--as` wins over `BATON_AS`.
-3. WHEN `baton take` ends with `received` or `already-holding`, THE Cli SHALL print `received` or `already holding` and exit with code 0.
+3. WHEN `baton take` ends with `received` or `already-holding`, THE Cli SHALL print `received (fence N)` or `already holding (fence N)` with the fence, and exit with code 0.
 4. WHEN `baton take` ends with `queued`, THE Cli SHALL print `queued (N)` with the position and exit with code 1, so that a deploy script stops.
-5. WHEN `baton take` gets `received` or `already-holding`, THE Cli SHALL read the status once more before exiting 0. IF the status does not show the caller as the holder in the state "held", THEN it SHALL print `lost` with the current holder and exit with code 1. This is because a resend of an old take gives its old answer (Requirement 5.2), and a re-run must not deploy on an answer that is no longer true.
+5. WHEN `baton take` gets `lost`, THE Cli SHALL print `lost: held by <name>` (with `(not confirmed yet)` when the state is "delivered") and exit with code 1. The core, not the Cli, decides that an old `received` is no longer true (Requirement 15.4), so that a re-run never deploys on an answer that is no longer true, and every other client (the MCP server, a script) gets the same truth. The Cli SHALL NOT need a second request to find out.
 6. WHEN `baton pass` ends with `handed`, THE Cli SHALL print `passed to <name>` and exit with code 0. WHEN a release ends with `released`, it SHALL print `released` and exit with code 0. WHEN it is refused (`not-holder`, `self-pass`, `no-such-token`, `key-reused`, `busy`), it SHALL print the reason and exit with code 1.
 7. IF the arguments are wrong, the name is missing, or the server cannot be reached after 3 tries with the same key, THEN THE Cli SHALL print the reason on stderr and exit with code 2.
-8. THE Cli SHALL send an idempotency key with every take and pass. The key comes from `--key`, else from `BATON_KEY`, else, when `GITHUB_RUN_ID` is set, from a string derived from `GITHUB_RUN_ID`, the command, the token, and the caller's name, else from a random string made for that one run of the command.
+8. THE Cli SHALL send an idempotency key with every take and pass. The key comes from `--key`, else from `BATON_KEY`, else, when `GITHUB_RUN_ID` is set, from a string derived from `GITHUB_RUN_ID`, the attempt `GITHUB_RUN_ATTEMPT` (when it is also set), the command, the token, the caller's name, and the named next holder if there is one, else from a random string made for that one run of the command.
 9. WHEN the Cli sends the same request again because the connection failed, THE Cli SHALL use the same key.
 10. THE Cli SHALL print `status` as the holder, the state, how long they have had it, the time left, and the queue, and exit with code 0, or with code 1 and `no such token` when the token does not exist.
 11. THE Cli SHALL NOT read the caller's name from the machine's user name, host name, or IP address.
 12. WHEN `baton take` gets `already-holding` from a caller who released the token and the status shows the token as "released", THE Cli SHALL print `lost: you released it` and exit with code 1. A released token is not held by anyone, and another caller may receive it at any moment, so the releaser must not deploy (Requirement 13.4).
 13. THE derived key of Requirement 8.8 SHALL also differ between a release and a named pass, and between named passes to different callers, in one GitHub run.
+14. THE derived key SHALL be the same for the same run id and the same attempt, and different for a different attempt of the same run. So one attempt never takes or queues twice (the same key gives the first answer), and a re-run (a new attempt) decides afresh: a job that was queued can get through after it has been passed the token.
+15. WHEN a new attempt takes with a new key, THE Core SHALL still never put a caller in the queue twice and never let a holder take twice (Requirements 1.3 and 1.4 hold for any key). A re-run therefore cannot take or queue twice either.
+16. THE Cli SHALL provide `baton check <token> --fence <n>` (Requirement 15.7).
 
 ### Requirement 9: GitHub Actions action
 
@@ -157,6 +168,7 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 4. THE Action SHALL NOT set a key itself. The CLI derives it from `GITHUB_RUN_ID` (Requirement 8.8).
 5. THE App SHALL show in its README a short example workflow: take, deploy, and pass the token on in a final step that runs even when the deploy fails.
 6. THE Action SHALL NOT call any service other than the `url` given to it.
+7. THE Action SHALL expose the fence as its output `fence`, so that a later step can pass it to the deploy and to `baton check` (Requirement 15.8).
 
 ### Requirement 10: Demo for a split-terminal video
 
@@ -165,7 +177,7 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 #### Acceptance Criteria
 
 1. THE Demo SHALL be a script, `apps/deploy-baton/demo/race.ts`, that takes `--as <name>`, `--at <epoch ms>` and `--token <id>`, waits until the given instant, and then runs the same `baton take` as the CLI.
-2. WHEN two terminals run it with the same `--at` and `--token` and different names against a running server, THE Demo SHALL print `received` in one and `queued (1)` in the other.
+2. WHEN two terminals run it with the same `--at` and `--token` and different names against a running server, THE Demo SHALL print a line that starts with `received` (followed by the fence) in one and `queued (1)` in the other.
 3. THE Demo SHALL print only the answer line and the name, so that it reads well in a split-screen video.
 4. THE App SHALL show in its README the two commands to run in the two terminals.
 
@@ -188,7 +200,7 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 1. THE App SHALL NOT change any file under `packages/kit`. IF the kit seems to need a change, THEN the work SHALL stop and the reason SHALL be reported to the owner.
 2. THE App SHALL import the kit only through `@one-baton/kit`, and the kit SHALL NOT import the app.
 3. THE App SHALL use only erasable TypeScript syntax (no enums, no namespaces, no parameter properties) and relative imports that end in `.ts`.
-4. THE App SHALL NOT create or use any AWS resource, and SHALL NOT open any network connection except to the local server.
+4. THE App SHALL NOT create or use any AWS resource, and SHALL NOT open any network connection except to the local server. The MCP server talks to its client over stdio and to the local server over HTTP, and to nothing else.
 5. THE App SHALL treat a name as a label and not as authentication. Anyone who can reach the server can claim any name. This is a trade-off for a localhost demo, and the README SHALL say so.
 6. THE App SHALL keep the state in memory only. It does not survive a restart of the server.
 
@@ -209,3 +221,56 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 9. THE Core SHALL keep exactly one holder on record at every moment, including while the token is released, and the holder SHALL never be in the queue.
 10. WHEN status is asked for a released token, THE Core SHALL return the state "released" and `leftMs` of 0.
 11. THE Core SHALL NOT need a change to the kit: a pass without `to` is already part of the kit's `directed` policy.
+
+### Requirement 14: MCP server (an agent is a caller)
+
+**User Story:** As a user of Kiro (or any agent that speaks MCP), I want the agent to take, pass and release the same baton as my CLI and my CI job, under its own name, so that a human, a CI job and an agent contend for one right to deploy and exactly one gets it.
+
+#### Acceptance Criteria
+
+1. THE McpServer SHALL be `apps/deploy-baton/bin/mcp.ts`: a Model Context Protocol server over stdio, built with the official SDK package `@modelcontextprotocol/sdk`, with exactly four tools: `baton_status`, `baton_take`, `baton_pass` and `baton_release`.
+2. THE McpServer SHALL be a thin client of the same local HTTP server as the CLI: every tool sends its request to `BATON_URL` (default `http://127.0.0.1:5180`) with the same routes and bodies as the CLI, keeps no state of its own, and never opens the store or the core directly. So an agent, a human at the CLI, and a CI job contend for the same token under the same rules.
+3. THE McpServer SHALL take the caller's name only from the environment variable `BATON_AS` of the MCP process (for Kiro, `kiro-agent`). No tool has an argument that names the caller, and no argument, including one called `as`, can change the name that is sent. So an agent cannot act under someone else's name.
+4. IF `BATON_AS` is missing or is not a valid name, THEN THE McpServer SHALL write the reason on stderr and exit with code 2 before it serves anything.
+5. THE tools SHALL take these arguments and no others: `baton_status` `{ token }`; `baton_take` `{ token, key?, at? }`; `baton_pass` `{ token, to, key? }` (a named pass); `baton_release` `{ token, key? }` (a release, Requirement 13). `token`, `to` and `key` are strings; `at` is an integer (epoch ms).
+6. WHEN a tool takes, passes or releases, THE McpServer SHALL send an idempotency key: the `key` argument if the agent gave one, else a key made for that one call (`mcp:` and a random string). An invalid `key`, `token` or `to` is refused as `bad-input` without sending anything. The same key in a repeated call gives the first answer and never takes or queues twice (Requirement 5), and a failed connection is retried 3 times with the same key.
+7. WHEN `baton_take` is called with `at`, THE McpServer SHALL wait until that time before sending, so that an agent, a CLI and a CI job can start in the same instant in a demo. IF `at` is in the past it SHALL send at once. IF `at` is more than 5 minutes ahead, or is not a whole number, it SHALL refuse with `bad-input` without waiting or sending.
+8. THE McpServer SHALL return for every call one short plain-text line, the same line the CLI prints (for take: `received (fence 4)`, `already holding (fence 4)`, `queued (1)`, `lost: held by bob`; for pass and release: `passed to bob`, `released`, or `refused: <reason>`; for status: the lines of `baton status`), and the structured answer of the server as `structuredContent`.
+9. WHEN `baton_take` answers `queued` or `lost`, THE McpServer SHALL also read the status once and add `holder` and `state` to the structured answer and `, held by <name>` to the text line, so that the agent can tell the user who holds the token.
+10. THE structured answer of `baton_take` SHALL include `holding`: `true` only for `received` and `already-holding` (which carry a fence, Requirement 15.3), and `false` for anything else. The result SHALL be marked as an error (`isError`) whenever the call did not give what was asked: a take that does not hold, a refused pass or release, a status of an unknown token, an unreachable server.
+11. THE tool handlers SHALL be one function per tool in `apps/deploy-baton/src/mcp-tools.ts`, made by a function that takes its dependencies (the server address, the caller's name, `fetch`, the random source, the clock and the sleep), so that they are tested without spawning a process. `bin/mcp.ts` SHALL only register them with the SDK and start the stdio transport, and it SHALL be the only file that imports the SDK.
+12. THE McpServer SHALL write nothing to stdout except the protocol messages (stdout is the protocol channel). Diagnostics go to stderr.
+13. THE package SHALL list `@modelcontextprotocol/sdk` and `zod` in its dependencies. THE App SHALL NOT use the camera, a canvas, or any other word that `scripts/guard-privacy.sh` blocks.
+14. THE repository SHALL register the server for Kiro in `.kiro/settings/mcp.json` with the name `deploy-baton`, `command` `node`, `args` `["apps/deploy-baton/bin/mcp.ts"]`, the environment `BATON_URL` `http://127.0.0.1:5180` and `BATON_AS` `kiro-agent`, `disabled` `false`, and `autoApprove` `["baton_status"]` only. Take, pass and release stay behind the user's approval.
+15. THE repository SHALL contain a steering file `.kiro/steering/deploy-baton.md` with `inclusion: always` that tells an agent: before anything that deploys or releases, call `baton_take` for the target and continue only on `received` or `already-holding`; if `queued` or `lost`, stop and tell the user who holds it; when finished or on failure, call `baton_release` (or `baton_pass` to the person the user names); never deploy without holding the baton; never use the shell to bypass it. The text is in design.md.
+
+### Requirement 15: Fencing number
+
+**User Story:** As the owner of a deploy target, I want every grant of the right to carry a number that only goes up, so that a holder who lost the baton (the hold limit passed, someone else took it) cannot act late with an old number.
+
+#### Acceptance Criteria
+
+1. THE Fence SHALL be the kit's hop version of the token (the number of handovers so far; the first holder has 0). THE Core SHALL NOT keep a counter of its own and SHALL NOT change `packages/kit`: the kit raises the version by exactly one on every handover and on nothing else.
+2. THE Fence SHALL NOT change when a delivered holder confirms, when a holder releases with an empty queue, when anyone is queued, or when a request is refused or sent again. It SHALL go up by exactly one when the holder changes (a take that receives, a named pass, a release to the head of the queue).
+3. THE take answers `received` and `already-holding` SHALL carry `fence`: the current fence, given only to the caller who is the holder now in the state "held". THE status answer SHALL carry `fence` (the same number as `version`).
+4. WHEN a take is answered `received` or `already-holding` (new, or recorded and sent again) and the caller is not the holder in the state "held" now, THE Core SHALL answer `lost` with the current `holder` and `state` and no fence, and change nothing. A held token that has passed the hold limit is still held by its holder until someone else takes it (Requirement 3.4), so it is not `lost`. So the core never gives a caller a number that now belongs to another holder, and never answers `received` or `already-holding` with the same fence to two different callers.
+5. THE Core SHALL provide `check(token, who, fence)`: it answers `current` (with the fence) only if `who` is the holder now, in the state "held", and `fence` is the current fence; `stale` (with the holder, the state and the current fence) in every other case where the token exists; `no-such-token`; or `bad-input`. It SHALL change nothing and need no idempotency key. A released token is never `current`, even for the releaser, because the releaser has let go.
+6. THE Server SHALL expose `GET /api/check?token=&as=&fence=`: 200 `current`, 409 `stale`, 404 `no-such-token`, 400 `bad-input`. The log line has the command `check`, the token, the name, and the answer.
+7. THE Cli SHALL provide `baton check <token> --fence <n>` (the name from `--as` or `BATON_AS`): exit 0 and `current (fence N)`; exit 1 and `stale: held by <name>, fence <current>` (or `stale: <state>`); exit 2 for a missing name or a `--fence` that is not a whole number from 0 up. `baton status` SHALL print a `fence: N` line.
+8. WHEN `GITHUB_OUTPUT` is set and `baton take` holds the token, THE Cli SHALL append the line `fence=<n>` to that file. THE Action SHALL expose it as the output `fence`.
+9. THE Guard SHALL be the pure function `acceptFence(highest, fence)` in `apps/deploy-baton/src/fence.ts`. It accepts `fence` only if it is a whole number from 0 up and is not lower than `highest` (the highest number accepted before, or none), and then gives the new `highest`. It rejects anything lower, and anything that is not a whole number, and gives back the same `highest`. It never accepts a number lower than one it accepted before.
+10. THE App SHALL include an example deploy script, `apps/deploy-baton/demo/deploy.ts`, that keeps `highest` for a target in a local file, deploys only if the guard accepts the fence it was given (`--fence <n>`), and refuses a stale number with exit code 1 and the message `refused: stale fence <n> (highest accepted <m>)`. It is testable without the file system.
+11. THE README and the design SHALL say what fencing does and does not give: the guard rejects a stale holder only after the newer holder's number has reached the target, so the target SHOULD also run `baton check` right before it acts. The fence lives as long as the store: with the memory store it starts again at 0 after a restart of the server, and a guard that has seen higher numbers then rejects the new ones (it fails safe, and its `highest` has to be reset by hand). A real target SHALL make "read the highest, compare, write the highest" atomic. The example script is single-process.
+
+### Requirement 16: One right, every kind of caller
+
+**User Story:** As the owner of the project, I want a human at a CLI, a CI job and an AI agent to contend for the same right under the same rules, so that the theme (one unique thing that humans and AI agents contend for) is true of the running code.
+
+#### Acceptance Criteria
+
+1. THE Server and THE Core SHALL NOT know what kind of caller a name is. A request from the CLI, from the action, from an MCP tool, or from any other HTTP client is decided by the name and the key alone.
+2. WHEN callers of different kinds (MCP tool handlers, the CLI, the core directly) take a token that does not exist at the same moment, THE system SHALL answer `received` with fence 0 to exactly one of them and `queued` to all the others, with positions 1 to N−1 and no repeat.
+3. WHATEVER mix of callers goes through the MCP tool handlers, the CLI and the core at the same moment, the token SHALL have exactly one holder at every moment and the holder SHALL never be in the queue.
+4. WHEN a caller of any kind sends a request again with the same key, THE system SHALL NOT take or queue twice, and SHALL give the same answer, or `lost` when a `received` is no longer true (Requirement 5.2).
+5. THE README SHALL show a three-way race: a human CLI in one terminal, a CI-like name in another (both with `demo/race.ts` and the same `--at`), and the Kiro agent calling `baton_take` with the same `at`. Exactly one is `received`, the others `queued`. It SHALL give the prompt to say to the agent.
+6. THE names of the three kinds SHALL differ only by convention (`alice`, `ci:web-<run id>`, `kiro-agent`). Nothing checks the kind.

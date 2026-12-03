@@ -85,20 +85,78 @@ The hook `deploy-baton-tests-on-save` runs the package's tests on every save und
   - `git status` shows no change under `packages/kit`
     - _Requirements: 10.2, 12.1, 12.3_
 
-- [ ] 10. Open decision for the owner (not started)
-  - A CI re-run reuses `GITHUB_RUN_ID`, so a job that was `queued` gets `queued (1)` again after a re-run even if it has since been passed the token. Decide whether to add `GITHUB_RUN_ATTEMPT` to the derived key (see design.md, Testing Strategy). Do not change the key until the owner decides
-    - _Requirements: 8.8_
+- [x] 10. Decision for the owner: closed
+  - A CI re-run reuses `GITHUB_RUN_ID`, so a job that was `queued` got `queued (1)` again after a re-run even if it had since been passed the token. The owner decided: add `GITHUB_RUN_ATTEMPT` to the derived key when it is set. The change is written in Requirement 8.8, 8.14 and 8.15, and in Property 6, and is built in task 16
+    - _Requirements: 8.8, 8.14, 8.15_
 
-- [ ] 11. Release: `baton pass <token>` with no name (Requirement 13)
-  - [ ] 11.1 Property tests first (`test/baton.pbt.test.ts`): a `release` step in the shared sequence runner and its model (so Properties 2, 3 and 5 also run with releases), and **Property 7: Releasing** (head of the queue, released state, one winner among 2 to 20 simultaneous takers, the releaser's own take, no limits on a released token, `key-reused`)
+- [x] 11. Release: `baton pass <token>` with no name (Requirement 13)
+  - [x] 11.1 Property tests first (`test/baton.pbt.test.ts`): a `release` step in the shared sequence runner and its model (so Properties 2, 3 and 5 also run with releases), and **Property 7: Releasing** (head of the queue, released state, one winner among 2 to 20 simultaneous takers, the releaser's own take, no limits on a released token, `key-reused`)
     - **Validates: Requirements 13.1 to 13.10, 4.1**
-  - [ ] 11.2 Core (`src/baton.ts`): `pass(token, from, undefined, key)`; answer `released`; status state `"released"` with `leftMs` 0; no change under `packages/kit`
+  - [x] 11.2 Core (`src/baton.ts`): `pass(token, from, undefined, key)`; answer `released`; status state `"released"` with `leftMs` 0; no change under `packages/kit`
     - _Requirements: 13.1 to 13.11, 6.1_
-  - [ ] 11.3 Server (`server.ts`): `POST /api/pass` accepts `{ token, as, key }` as well as `{ token, as, to, key }` (nothing else). Update `test/server.test.ts`: a body without `to` is now a release and no longer a bad request; add release answers and status codes
+  - [x] 11.3 Server (`server.ts`): `POST /api/pass` accepts `{ token, as, key }` as well as `{ token, as, to, key }` (nothing else). Update `test/server.test.ts`: a body without `to` is now a release and no longer a bad request; add release answers and status codes
     - _Requirements: 7.3, 7.4, 7.5, 13.5_
-  - [ ] 11.4 CLI (`src/cli.ts`): `baton pass <token>`; output `released` or `passed to <name>`; `deriveKey` takes the named next holder, and key tests change only the next holder (`test/key.pbt.test.ts`, Property 6); `lost: you released it` for the releaser's take (8.12). Update `test/cli.test.ts`: a pass without a name is no longer wrong use (exit 2); add the release examples
+  - [x] 11.4 CLI (`src/cli.ts`): `baton pass <token>`; output `released` or `passed to <name>`; `deriveKey` takes the named next holder, and key tests change only the next holder (`test/key.pbt.test.ts`, Property 6); `lost: you released it` for the releaser's take (8.12). Update `test/cli.test.ts`: a pass without a name is no longer wrong use (exit 2); add the release examples
     - _Requirements: 8.1, 8.6, 8.8, 8.12, 8.13, 13.1 to 13.6_
-  - [ ] 11.5 README: the CI example ends with `baton pass deploy:web` (no name) under `if: always()`, and uses a name per run (`ci:web-<run id>`); the release rows in the tables; the limit of a name that released
+  - [x] 11.5 README: the CI example ends with `baton pass deploy:web` (no name) under `if: always()`, and uses a name per run (`ci:web-<run id>`); the release rows in the tables; the limit of a name that released
     - _Requirements: 9.5, 13.4_
-  - [ ] 11.6 Checkpoint: tests, `tsc --noEmit`, `PBT_RUNS=2000`, and `git status` shows no change under `packages/kit`
+  - [x] 11.6 Checkpoint: tests, `tsc --noEmit`, `PBT_RUNS=2000`, and `git status` shows no change under `packages/kit`
     - _Requirements: 12.1_
+
+## Humans and AI agents: the fence, the MCP server, and the re-run (Requirements 14 to 16, 8.8)
+
+The rule for every task below: write the tests first, never weaken one, keep `packages/kit` untouched, and run nothing on AWS. The order matters: the fence (12) changes the answers that the client (14), the MCP tools (15) and the demo depend on.
+
+- [x] 12. The fencing number and `lost` in the core (Requirements 15.1 to 15.6)
+  - [x] 12.1 Tests first. Update the existing expectations that change: in `test/baton.pbt.test.ts` the model gains the fence, `received` and `already-holding` answers carry `fence`, and a resend of one whose caller no longer holds the token is `lost`; in `test/server.test.ts` the new answers and `GET /api/check`. Add `test/fencing.pbt.test.ts` with **Property 8: The fencing number** (never decreases, up by one exactly when the holder changes, never the same fence for two callers, `lost` for a stale resend, `check` current if and only if holder, "held" and current)
+    - **Validates: Requirements 15.1, 15.2, 15.3, 15.4, 15.5**
+  - [x] 12.2 Core (`src/baton.ts`): `fence` in the status and take answers; step 4 of `take` (read the token again, `fence` or `lost`); `check`; the type `CheckAnswer`. No change under `packages/kit`
+    - _Requirements: 5.2, 5.4, 6.1, 15.1 to 15.5_
+  - [x] 12.3 Server (`server.ts`): `GET /api/check?token=&as=&fence=`; `lost` and `stale` are 409; the log line for `check` keeps only the command, token, name and answer
+    - _Requirements: 7.3, 7.5, 7.7, 15.6_
+
+- [x] 13. The guard and the example deploy (Requirements 15.9 to 15.11)
+  - [x] 13.1 `test/fencing.pbt.test.ts`: **Property 9: The guard never accepts an older number**, including the part that runs on real sequences from the core and the part that runs the example deploy with an in-memory `io`
+    - **Validates: Requirements 15.9, 15.10**
+  - [x] 13.2 `src/fence.ts`: `acceptFence(highest, fence)`, pure
+    - _Requirements: 15.9_
+  - [x] 13.3 `demo/deploy.ts`: `deploy(args, io)` and the script on a file (default `dist/deploy-baton/<target>.fence`); `refused: stale fence <n> (highest accepted <m>)` with exit 1
+    - _Requirements: 15.10_
+  - [x] 13.4 README: the stale-holder demo (alice takes, passes to bob, bob takes and deploys with his fence, alice's late deploy with her older fence is refused), and the limits of fencing (the guard sees the newer number only when it arrives; run `baton check` before acting; the memory store restarts at 0; the guard's update must be atomic)
+    - _Requirements: 15.11_
+
+- [x] 14. One HTTP client, and the CLI on top of it (Requirements 8.3, 8.5, 15.7, 15.8)
+  - [x] 14.1 Tests first (`test/cli.test.ts`): `received (fence N)`, `already holding (fence N)`, `lost` with no second request, `baton status` with a `fence:` line, `baton check` exit codes 0, 1 and 2, `GITHUB_OUTPUT` gets `fence=<n>` (with an injected append function), and the exact lines are the ones the MCP tools return (a shared `src/lines.ts`)
+    - _Requirements: 8.3, 8.5, 15.7, 15.8_
+  - [x] 14.2 `src/client.ts` (`createClient`: status, take, pass, check; 3 tries with the same body) and `src/lines.ts` (`formatTake`, `formatPass`, `formatStatus`, `formatCheck`). Move the HTTP code out of `src/cli.ts` without changing what the CLI does
+    - _Requirements: 8.7, 8.9, 14.2_
+  - [x] 14.3 `src/cli.ts`: use the client and the lines; add `baton check <token> --fence <n>`; remove the second status request; write `fence=<n>` to `GITHUB_OUTPUT`
+    - _Requirements: 8.1, 8.3, 8.5, 15.7, 15.8_
+  - [x] 14.4 Action: `id` on the step and `outputs: fence` in `action/action.yml`, and update `test/action.test.ts` (the three inputs are unchanged and still no input in the script text; the output exists)
+    - _Requirements: 9.7_
+  - [x] 14.5 Update `demo/race.ts` and `test/race.test.ts` for the new line (`alice: received (fence 0)`)
+    - _Requirements: 10.2_
+
+- [x] 15. The MCP server (Requirement 14)
+  - [x] 15.1 Tests first: `test/mcp-tools.test.ts` (the examples listed in design.md, Testing Strategy), including that an `as` in the arguments never changes the name sent, `at` with an injected clock and sleep, and `createTools` throwing for an invalid name; `test/config.test.ts` (the `mcp.json` entry and `autoApprove`, the steering file)
+    - _Requirements: 14.3, 14.5 to 14.11, 14.14, 14.15_
+  - [x] 15.2 `package.json`: add `@modelcontextprotocol/sdk` and `zod` to `dependencies` (the owner runs `pnpm install`)
+    - _Requirements: 14.13_
+  - [x] 15.3 `src/mcp-tools.ts`: `createTools(deps)` with the four handlers (arguments checked as `unknown`, the name always `deps.as`, the key, `at`, the extra status read for `queued` and `lost`, `holding`, `isError`)
+    - _Requirements: 14.2, 14.3, 14.5 to 14.11_
+  - [x] 15.4 `bin/mcp.ts`: the only file that imports the SDK; `BATON_AS` and `BATON_URL`; exit 2 on stderr if `BATON_AS` is invalid; register the four tools with `zod` shapes; stdio transport; nothing else on stdout. Confirm the SDK calls against the installed version
+    - _Requirements: 14.1, 14.4, 14.11, 14.12_
+  - [x] 15.5 Create `.kiro/settings/mcp.json` (the entry of Requirement 14.14) and `.kiro/steering/deploy-baton.md` (the text in design.md). The agent is not allowed to write under `.kiro/settings/`, so the owner created `mcp.json` from design.md ("Kiro registration"); the steering file was written by the agent
+    - _Requirements: 14.14, 14.15_
+
+- [ ] 16. Every kind of caller, and the re-run (Requirements 16 and 8.8)
+  - [x] 16.1 Tests first: `test/mixed.pbt.test.ts` with **Property 10: Every kind of caller, one right** (MCP handlers, `run` of the CLI, and the core directly, on one store, at the same moment and in mixed sequences), and in `test/key.pbt.test.ts` the attempt for **Property 6** (changing only `GITHUB_RUN_ATTEMPT` changes the key; the same run and attempt keep it; no attempt works as before)
+    - **Validates: Requirements 14.2, 14.3, 14.6, 16.1, 16.2, 16.3, 16.4, 4.1, 8.14, 8.15**
+  - [x] 16.2 `src/cli.ts` `deriveKey`: put `GITHUB_RUN_ATTEMPT` (when set) in the hashed JSON object; update the existing key tests only where the hash input changed
+    - _Requirements: 8.8, 8.14, 8.15_
+  - [ ] 16.3 README: the three-way race (a human CLI, a CI-like name, and the Kiro agent calling `baton_take` with `at`), with the prompt to say to the agent; how to register the MCP server in Kiro; the re-run now gets through
+    - _Requirements: 16.5, 8.14_
+  - [ ] 16.4 Break it and check, one way at a time, and put the result in a comment at the top of the test file as in task 3.5: give the fence from a recorded answer without reading the token (Property 8), count the fence by hand instead of the version (Property 8), accept a lower number in the guard (Property 9), let an `as` argument change the name (Property 10), leave the attempt out of the key (Property 6)
+    - _Requirements: 15.4, 15.9, 14.3, 8.14_
+  - [ ] 16.5 Checkpoint: `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing changed under `packages/kit`, and one three-way race run by hand with Kiro
+    - _Requirements: 12.1, 16.5_
