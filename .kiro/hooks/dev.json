@@ -2,77 +2,55 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "pbt-on-kit-save",
-      "description": "キットの判断・保存先を保存したら、不変条件の PBT を短く回す（numRuns=200）",
-      "trigger": "FileSave",
-      "matcher": "packages/kit/src/**/*.ts",
-      "action": {
-        "type": "command",
-        "command": "pnpm --filter @one-baton/kit test:pbt -- --reporter=dot"
-      },
-      "timeout": 60
+      "name": "kit-invariants-on-save",
+      "description": "After the agent saves kit code or its tests, run the kit's tests: the INV-1..8 property tests and the decide examples (200 runs per property, about half a second).",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)packages/kit/(src|test)/.*\\.ts$",
+      "action": { "type": "command", "command": "corepack pnpm --filter @one-baton/kit test" },
+      "timeout": 120
     },
     {
-      "name": "invariant-coverage-on-spec-save",
-      "description": "キットの requirements.md を保存したら、INV-1〜7 と各受け入れ基準に対応する PBT があるか確かめさせる",
-      "trigger": "FileSave",
-      "matcher": ".kiro/specs/one-baton-kit/requirements.md",
-      "action": {
-        "type": "agent",
-        "prompt": "requirements.md の不変条件 INV-* と、Requirement 4〜7 の受け入れ基準を読み、packages/kit/test/props/ に対応する性質がないものを列挙してください。足りない性質を1つだけ fast-check で追加し、回して結果を報告してください。不変条件の文言は変えないでください。"
-      }
+      "name": "noppera-tests-on-save",
+      "description": "After the agent saves the faceless-ghost app or its tests, run its tests: the score, the sliders, three tries, turned away, the ten-minute stand-in face.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/noppera/(src|test)/.*\\.ts$",
+      "action": { "type": "command", "command": "corepack pnpm --filter @one-baton/noppera test" },
+      "timeout": 120
     },
     {
-      "name": "privacy-guard-on-app-save",
-      "description": "画面や API を保存したら、正確な位置情報や個人情報の取得が入っていないか grep で止める",
-      "trigger": "FileSave",
-      "matcher": "{apps,services}/**/*.{ts,tsx}",
-      "action": {
-        "type": "command",
-        "command": "! grep -rnE 'navigator\\.geolocation|getCurrentPosition|watchPosition|x-forwarded-for|sourceIp' apps services --include=*.ts --include=*.tsx"
-      },
-      "timeout": 15
-    },
-    {
-      "name": "face-guard-on-app-save",
-      "description": "画面を保存したら、カメラの映像そのものを残す・送るコードが入っていないか grep で止める（顔は数字だけ）",
-      "trigger": "FileSave",
-      "matcher": "apps/**/*.{ts,tsx}",
-      "action": {
-        "type": "command",
-        "command": "! grep -rnE 'MediaRecorder|captureStream|toDataURL|toBlob|getImageData|drawImage\\(\\s*video' apps --include=*.ts --include=*.tsx"
-      },
+      "name": "privacy-guard-on-save",
+      "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/.*\\.(ts|tsx|html|mjs)$",
+      "action": { "type": "command", "command": "./scripts/guard-privacy.sh" },
       "timeout": 15
     },
     {
       "name": "voice-check-on-copy-save",
-      "description": "見本の文言を保存したら、voice.md の「しない」に当たる表現がないか見させる",
-      "trigger": "FileSave",
-      "matcher": "apps/noppera/src/copy/**",
+      "description": "After the agent saves the app's wording, check it against the voice rules and that Japanese and English have the same keys.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/noppera/src/copy/.*\\.ts$",
       "action": {
         "type": "agent",
-        "prompt": "保存された文言ファイルを voice.md と照らし、「しない」に当たる表現（実在の危害・死・病気・自傷、急かす表現、特定の集団への言及）を行番号つきで挙げ、言い換えを提案してください。ja と en で同じキーがそろっているかも確かめてください。直接の書き換えはしないでください。"
+        "prompt": "The wording in apps/noppera/src/copy was just saved. Compare it with .kiro/steering/voice.md. List, with line numbers, any phrase that breaks the \"do not\" rules (real harm, death, illness, self-harm, rushing the player, naming a group, a character or mascot) and suggest a replacement. Check that ja.ts and en.ts have the same keys and that en.ts contains no Japanese characters. Do not rewrite the files yourself."
       }
     },
     {
-      "name": "deep-pbt-after-task",
-      "description": "タスクが終わったら PBT を深く回す（numRuns=2000、故障注入あり）",
-      "trigger": "PostTaskExecution",
+      "name": "spec-coverage-on-requirements-save",
+      "description": "After the agent saves a requirements file, check that every invariant and correctness property still has a property test.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)\\.kiro/specs/[^/]+/(requirements|design)\\.md$",
       "action": {
-        "type": "command",
-        "command": "PBT_RUNS=2000 pnpm --filter @one-baton/kit test:pbt -- --reporter=dot"
-      },
-      "timeout": 300
+        "type": "agent",
+        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts for the kit; apps/noppera/test/*.pbt.test.ts and apps/noppera/test/copy.test.ts for the app). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
+      }
     },
     {
-      "name": "readme-api-table-after-task",
-      "description": "タスクが終わったら、公開 API の JSDoc から README の API 表を作り直す",
-      "trigger": "PostTaskExecution",
-      "action": {
-        "type": "command",
-        "command": "pnpm tsx scripts/api-table.ts --in packages/kit/src/index.ts --out README.md"
-      },
-      "timeout": 60
+      "name": "deep-tests-after-task",
+      "description": "After a spec task finishes, run every test in the workspace with 2,000 runs per property.",
+      "trigger": "PostTaskExec",
+      "action": { "type": "command", "command": "PBT_RUNS=2000 corepack pnpm -r test" },
+      "timeout": 300
     }
   ]
 }

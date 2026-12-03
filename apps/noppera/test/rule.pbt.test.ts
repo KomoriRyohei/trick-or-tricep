@@ -1,10 +1,10 @@
-import { faultyStore, InjectedCrash, memoryStore, type Fault } from "@one-baton/kit";
+import { createBatonKit, faultyStore, InjectedCrash, memoryStore, type BatonStore, type Fault } from "@one-baton/kit";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { encodePose, POSE_BYTES, CHANNELS } from "../src/face/pose.ts";
 import { sliderPose, sliderView } from "../src/face/sliders.ts";
 import { createGame } from "../src/game/game.ts";
-import { ARRANGE_MS, MAX_TRIES, type Face } from "../src/game/rule.ts";
+import { ARRANGE_MS, MAX_TRIES, type Face, type GhostPayload } from "../src/game/rule.ts";
 
 const numRuns = Number(process.env.PBT_RUNS ?? 200);
 const G = "ghost";
@@ -24,6 +24,8 @@ const camOnly = (() => {
   return p;
 })();
 const face = (pose: Uint8Array, src: "cam" | "slider" = "cam"): Face => ({ t: encodePose(pose), src });
+/** What is actually stored on the token, not what the game chooses to show. */
+const stored = async (store: BatonStore) => (await createBatonKit<GhostPayload>({ store, config: { policy: "pick" } }).peek(G))!.payload;
 
 type Step =
   | { t: "try"; p: string; good: boolean; src: "cam" | "slider" }
@@ -106,8 +108,11 @@ describe("three tries per holder, and a point for every challenger turned away",
               m.target = null;
               m.provisional = pose;
               m.holders++;
-              // The old face is gone at once; until the deadline there is nothing to copy.
+              // The old face is gone at once, from storage too; until the deadline there is nothing to copy.
               expect(after.face).toBeNull();
+              const kept = await stored(store);
+              expect(kept.target).toBeNull();
+              expect(kept.provisional).toEqual({ t: encodePose(pose), src: s.src });
             } else {
               expect(outcome).toMatchObject({ ok: true, result: { passed: false, triesLeft: MAX_TRIES - used - 1 } });
               m.tries.set(key, used + 1);
@@ -245,6 +250,36 @@ describe("a new holder who lends no face", () => {
     const view = (await game.view(G, "b"))!;
     expect(view.face).toEqual(face(FACES[1]!));
     expect(view.provisional).toBe(false);
+  });
+});
+
+describe("the previous holder's face", () => {
+  it("is nowhere in storage once the ghost is taken, even when the winning copy looks different", async () => {
+    const store = memoryStore();
+    const game = createGame({ store, now: () => 1000, threshold: 60 });
+    await game.start(G, "seed", null, face(FACES[0]!));
+    // A copy that passes but is not byte-for-byte the target.
+    const copy = Uint8Array.from(FACES[0]!, (v) => (v > 0 ? v - 10 : 0));
+    expect(await game.attempt(G, "a", { pose: copy, src: "cam", name: null }, "k1")).toMatchObject({ ok: true, result: { passed: true } });
+    const old = encodePose(FACES[0]!);
+    expect(JSON.stringify(await stored(store))).not.toContain(old);
+    const view = (await game.view(G, "seed"))!;
+    expect(JSON.stringify([view.reigns, view.notices])).not.toContain(old);
+  });
+});
+
+describe("notices", () => {
+  it("tell the holder who was turned away, with their best score, and who took the ghost", async () => {
+    const store = memoryStore();
+    const game = createGame({ store, now: () => 1000, threshold: 60 });
+    await game.start(G, "seed", "seed", face(FACES[0]!));
+    for (const k of [1, 2, 3]) await game.attempt(G, "a", { pose: blank, src: "cam", name: "handle:1" }, `a${k}`);
+    expect((await game.view(G, "seed"))!.notices).toMatchObject([{ kind: "turned", who: "handle:1", turnedAway: 1 }]);
+    await game.attempt(G, "b", { pose: FACES[0]!, src: "cam", name: "handle:2" }, "b1");
+    const notices = (await game.view(G, "seed"))!.notices;
+    expect(notices[0]).toMatchObject({ kind: "stolen", who: "handle:2", score: 100, turnedAway: 1 });
+    // No face numbers in a notice.
+    expect(Object.keys(notices[0]!).sort()).toEqual(["at", "kind", "score", "turnedAway", "who"]);
   });
 });
 

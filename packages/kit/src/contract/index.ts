@@ -312,6 +312,14 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
             }
           }
           await expect(kit.createToken({ tokenId: "other", firstHolder: who as string, payload: null }).then(() => real(who))).resolves.toBe(true).catch(() => expect(real(who)).toBe(false));
+          // The same goes for pick, arrange, and the idempotency key itself.
+          if (!real(who)) {
+            const before = await snapshot(store);
+            expect(await kit.pick(T, { participant: who as string, index: 0, expectVersion: before.state.rev, idempotencyKey: "k4" })).toEqual({ error: "INVALID_INPUT" });
+            expect(await kit.arrange(T, { from: who as string, payload: null, idempotencyKey: "k5" })).toEqual({ error: "INVALID_INPUT" });
+            expect(await kit.claim(T, { participant: "c", idempotencyKey: who as string })).toEqual({ error: "INVALID_INPUT" });
+            expect(await snapshot(store)).toEqual(before);
+          }
         }),
         { numRuns },
       );
@@ -536,6 +544,38 @@ export function runStoreContract(name: string, makeStore: () => BatonStore | Pro
         }),
         { numRuns },
       );
+    });
+
+    it("INV-7: a place with a country is kept, rounded; a place without one is not stored (11.1, 11.2, 11.4, 7.4)", async () => {
+      const store = await makeStore();
+      const kit = createBatonKit({ store, config: { policy: "queue" }, now: () => 1000 });
+      await kit.createToken({ tokenId: T, firstHolder: "a", place: { country: "JP", city: "Osaka", lat: 34.6937, lon: 135.5023, street: "x" }, payload: null });
+      expect((await snapshot(store)).state.holderPlace).toEqual({ country: "JP", city: "Osaka", lat: 34.7, lon: 135.5 });
+      await kit.pass(T, { from: "a", idempotencyKey: "k1" });
+      await kit.claim(T, { participant: "b", place: { country: "PT", lat: 38.7223, lon: -9.1393 }, idempotencyKey: "k2" });
+      const snap = await snapshot(store);
+      expect(snap.state.holderPlace).toEqual({ country: "PT", lat: 38.7, lon: -9.1 });
+      // Osaka to Lisbon is about 11,000 km.
+      expect(snap.hops.at(-1)!.km).toBeGreaterThan(10_000);
+      expect(snap.hops.at(-1)!.km).toBeLessThan(12_000);
+      await kit.pass(T, { from: "b", idempotencyKey: "k3" });
+      await kit.claim(T, { participant: "c", place: { country: "KR" }, idempotencyKey: "k4" });
+      await kit.pass(T, { from: "c", idempotencyKey: "k5" });
+      await kit.claim(T, { participant: "d", place: { city: "Nowhere", lat: 1, lon: 1 }, idempotencyKey: "k6" });
+      const end = await snapshot(store);
+      expect(end.hops.at(-2)!.toPlace).toEqual({ country: "KR" });
+      expect(end.state.holderPlace).toBeNull();
+      expect(end.hops.at(-1)!.km).toBe(0);
+    });
+
+    it("INV-2: a resend from another place is still the same request (5.5)", async () => {
+      const store = await makeStore();
+      const kit = createBatonKit({ store, config: { policy: "queue" }, now: () => 1000 });
+      await kit.createToken({ tokenId: T, firstHolder: "a", payload: null });
+      await kit.pass(T, { from: "a", idempotencyKey: "k1" });
+      const first = await kit.claim(T, { participant: "b", place: { country: "JP", city: "Osaka" }, idempotencyKey: "same" });
+      expect(await kit.claim(T, { participant: "b", place: { country: "JP", city: "Kyoto" }, idempotencyKey: "same" })).toEqual(first);
+      expect((await snapshot(store)).hops.length).toBe(2);
     });
 
     it("INV-4: a commit whose conditions do not hold writes nothing, whichever condition it is (6.3)", async () => {

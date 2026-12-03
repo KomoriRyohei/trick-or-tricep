@@ -2,6 +2,8 @@ import { matchScore, strength, type Part } from "../face/match.ts";
 import { channels, decodePose, encodePose, medianPose, toPose, type RawFace } from "../face/pose.ts";
 import { RESTING, SLIDER_KEYS, sliderPose, sliderView, type Sliders } from "../face/sliders.ts";
 import { averageFace, startCamera, type Camera } from "./camera.ts";
+import { copies, pickLang, type Copy } from "../copy/index.ts";
+import { whoText } from "../copy/who.ts";
 import { createMask } from "./mask.ts";
 
 type Src = "cam" | "slider";
@@ -24,8 +26,15 @@ const el = (tag: string, text: string, cls = "") => Object.assign(document.creat
 // Who am I: a random id kept in this browser. `?me=b` lets one Mac play two people in two windows.
 const params = new URLSearchParams(location.search);
 const me = params.get("me") ?? (localStorage.noppera ??= crypto.randomUUID());
-const PART_NAMES: Record<Part, string> = { brow: "眉", eye: "目", gaze: "視線", mouth: "口", cheek: "頬", head: "首の向き" };
-const SLIDER_LABELS: Record<keyof Sliders, string> = { brow: "眉", eye: "目", gaze: "視線", smile: "口角", lips: "結ぶ／すぼめる", jaw: "口の開き", turn: "首の向き" };
+
+// Language: `?lang=en|ja`, else the browser's. Names arrive as codes and become words here.
+const lang = pickLang(location.search, navigator.language);
+const t: Copy = copies[lang];
+const who = (code: string | null) => whoText(t.names, code);
+document.documentElement.lang = lang;
+document.title = t.page.title;
+for (const node of document.querySelectorAll<HTMLElement>("[data-i18n]")) node.textContent = t.page[node.dataset.i18n as keyof Copy["page"]];
+for (const node of document.querySelectorAll<HTMLElement>("[data-i18n-aria]")) node.setAttribute("aria-label", t.page[node.dataset.i18nAria as keyof Copy["page"]]);
 
 const drawGhost = createMask($("ghost") as unknown as SVGSVGElement);
 const drawMe = createMask($("me") as unknown as SVGSVGElement);
@@ -79,21 +88,21 @@ async function call<T>(path: string, body?: unknown): Promise<{ status: number; 
 async function refresh() {
   state = (await call<State>(`/api/state?me=${encodeURIComponent(me)}&token=${encodeURIComponent(token)}`)).data;
   target = decodePose(state.face?.t);
-  const who = state.isHolder ? "あなた" : (state.ownerName ?? "誰か");
-  $("world").replaceChildren(`世界に1体 ・ ${state.reign}代目の持ち主は `, el("b", who), ` ・ 追い返した人 `, el("b", `${state.turnedAway}人`));
+  const holderName = state.isHolder ? t.you : who(state.ownerName);
+  $("world").replaceChildren(t.world.before(state.reign), el("b", holderName), t.world.middle, el("b", t.world.people(state.turnedAway)));
   drawGhost(target ? channels(target) : null);
-  const made = state.face?.src === "slider" ? "・手で作った顔" : "";
-  $("ghostCap").textContent = !target ? "のっぺらぼう（まだ顔がない）" : state.isHolder ? `のっぺらぼう（あなたの顔${made}）` : state.provisional ? "のっぺらぼう（奪ったときの顔）" : `のっぺらぼう（${who}の顔${made}）`;
+  const byHandFace = state.face?.src === "slider";
+  $("ghostCap").textContent = !target ? t.ghostCap.none : state.isHolder ? t.ghostCap.mine(byHandFace) : state.provisional ? t.ghostCap.provisional : t.ghostCap.theirs(holderName, byHandFace);
   $("banner").hidden = !state.demo;
 
   $("notices").replaceChildren(...state.notices.map((n) =>
     n.kind === "turned"
-      ? el("li", `${n.who ?? "誰か"}：一致度${n.score}、追い返した（これで${n.turnedAway}人）`)
-      : el("li", `${n.who ?? "誰か"}に顔を奪われました（一致度${n.score}）。追い返した人 ${n.turnedAway}`, "hot")));
+      ? el("li", t.notice.turned(who(n.who), n.score, n.turnedAway))
+      : el("li", t.notice.stolen(who(n.who), n.score, n.turnedAway), "hot")));
   $("noNotices").hidden = state.notices.length > 0;
   $("reigns").replaceChildren(...state.reigns.map((r) => {
     const row = document.createElement("tr");
-    row.append(el("td", `${r.reign}`, "num"), el("td", r.who ?? "誰か"), el("td", `${r.turnedAway}人`, "num"), el("td", r.to === null ? "いまの持ち主" : `${r.stealScore}`, "num"));
+    row.append(el("td", `${r.reign}`, "num"), el("td", who(r.who)), el("td", t.world.people(r.turnedAway), "num"), el("td", r.to === null ? t.currentHolder : `${r.stealScore}`, "num"));
     return row;
   }));
 }
@@ -111,24 +120,24 @@ function stopInput() {
 async function openCamera(): Promise<boolean> {
   busy = true;
   buttons();
-  say("カメラを準備しています", "映像は表示も保存もしません。顔の動きの数字だけを使います");
+  say(t.camera.preparing, t.camera.preparingSub);
   const giveUp = (why: string) => {
     stopInput();
     busy = false;
     byHand = true;
-    say(why, "手で顔を作れます。スライダーに切り替えます");
+    say(why, t.camera.toSliders);
     return false;
   };
   try {
     camera = await startCamera($<HTMLVideoElement>("cam"));
   } catch (error) {
-    return giveUp((error as Error)?.name === "NotAllowedError" ? "カメラが許可されませんでした" : "カメラが使えませんでした");
+    return giveUp((error as Error)?.name === "NotAllowedError" ? t.camera.denied : t.camera.unavailable);
   }
   for (let i = 0; i < 60 && !camera.read(); i++) await wait(66);
   // For checking the flow with a still picture as the camera: `?rest=zero` measures from an empty face instead of the person's own.
   if (params.get("rest") === "zero") rest = { shapes: {}, yaw: 0, pitch: 0, roll: 0 };
   if (!rest) {
-    say("力を抜いて、正面を見てください", "あなたのふだんの顔を1秒だけ測ります。ここからの動きを比べます");
+    say(t.camera.relax, t.camera.relaxSub);
     await wait(700);
     const frames: RawFace[] = [];
     for (let i = 0; i < 15; i++) {
@@ -136,9 +145,9 @@ async function openCamera(): Promise<boolean> {
       if (face) frames.push(face);
       await wait(66);
     }
-    if (frames.length < 6) return giveUp("顔が見つかりませんでした");
+    if (frames.length < 6) return giveUp(t.camera.noFace);
     rest = averageFace(frames);
-  } else if (!camera.read()) return giveUp("顔が見つかりませんでした");
+  } else if (!camera.read()) return giveUp(t.camera.noFace);
   busy = false;
   $("meBox").hidden = false;
   return true;
@@ -182,7 +191,7 @@ function sliders(onPose: (pose: Uint8Array) => void) {
       update();
     };
     const label = document.createElement("label");
-    label.append(el("span", SLIDER_LABELS[key]), input);
+    label.append(el("span", t.sliders[key]), input);
     return label;
   }));
   update();
@@ -201,7 +210,7 @@ async function countdown(text: string): Promise<Uint8Array | null> {
 
 function debug(pose: Uint8Array) {
   const top = (p: Uint8Array) => Object.entries(channels(p)).filter(([, v]) => v > 0.15).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("  ");
-  $("debug").textContent = `me ${me}  token ${token}  tracker ${camera?.delegate ?? "-"}\nお題  ${target ? top(target) : "-"}\nあなた ${top(pose)}\n強さ ${strength(pose).toFixed(2)}`;
+  $("debug").textContent = `me ${me}  token ${token}  tracker ${camera?.delegate ?? "-"}\n${t.debug.target}  ${target ? top(target) : "-"}\n${t.debug.you} ${top(pose)}\n${t.debug.strength} ${strength(pose).toFixed(2)}`;
 }
 
 /* ---------- the screens ---------- */
@@ -214,20 +223,20 @@ async function look(): Promise<void> {
   if (state.isHolder && state.phase === "open") return holder();
   if (state.isHolder) {
     // The camera opens only on a tap, never by itself.
-    say("のっぺらぼうは、あなたのものです", "あなたの変顔をかぶせて送り出してください。10分たつと、奪ったときの顔がお題になります", "ok");
-    return buttons(["自分の顔を決める", lend, true]);
+    say(t.look.mineMsg, t.look.mineSub, "ok");
+    return buttons([t.button.chooseFace, lend, true]);
   }
   if (!target) {
     const minutes = Math.max(1, Math.ceil((state.arrangeInMs ?? 0) / 60_000));
-    say("いま新しい持ち主が顔を決めています", `あと${minutes}分たっても決まらなければ、その人が奪ったときの顔がお題になります`);
-    return buttons(["もう一度見る", look]);
+    say(t.look.arrangingMsg, t.look.arrangingSub(minutes));
+    return buttons([t.button.lookAgain, look]);
   }
   if (state.triesLeft <= 0) {
-    say("この持ち主にはもう挑めません", "3回とも届きませんでした。次の持ち主を待ちましょう", "red");
-    return buttons(["もう一度見る", look]);
+    say(t.look.noTriesMsg, t.look.noTriesSub, "red");
+    return buttons([t.button.lookAgain, look]);
   }
-  say("この顔を真似て、のっぺらぼうを奪え", `一致度 ${state.threshold} 以上で奪えます（手で作るときは ${state.sliderThreshold}）。挑めるのはあと${state.triesLeft}回`);
-  buttons(byHand ? ["真似する（手で作る）", imitate, true] : ["真似する（カメラ）", imitate, true], byHand ? ["カメラで真似る", () => { byHand = false; void imitate(); }] : ["カメラを使わない", () => { byHand = true; void imitate(); }], ["もう一度見る", look]);
+  say(t.look.inviteMsg, t.look.inviteSub(state.threshold, state.sliderThreshold, state.triesLeft));
+  buttons(byHand ? [t.button.imitateHand, imitate, true] : [t.button.imitateCam, imitate, true], byHand ? [t.button.useCamera, () => { byHand = false; void imitate(); }] : [t.button.noCamera, () => { byHand = true; void imitate(); }], [t.button.lookAgain, look]);
 }
 
 async function imitate(): Promise<void> {
@@ -238,52 +247,52 @@ async function imitate(): Promise<void> {
   if (!byHand && !(await openCamera())) await wait(1400);
   if (byHand) {
     const view = sliderView(goal);
-    say("スライダーで同じ顔を作ってください", `左がお題、右があなた。一致度 ${state.sliderThreshold} 以上で奪えます（あと${state.triesLeft}回）`);
-    sliders((pose) => gauge(matchScore(view, pose), state.sliderThreshold, 100, `/ 100（${state.sliderThreshold} 以上で成功）`));
-    return buttons(["これで勝負", () => judge(sliderPose(hand), "slider"), true], ["カメラで真似る", () => { byHand = false; void imitate(); }], ["やめる", look]);
+    say(t.imitate.handMsg, t.imitate.handSub(state.sliderThreshold, state.triesLeft));
+    sliders((pose) => gauge(matchScore(view, pose), state.sliderThreshold, 100, t.imitate.gaugeNote(state.sliderThreshold)));
+    return buttons([t.button.go, () => judge(sliderPose(hand), "slider"), true], [t.button.useCamera, () => { byHand = false; void imitate(); }], [t.button.quit, look]);
   }
-  say("同じ顔を作ってください", `左がお題、右があなた。そろったら「これで勝負」（あと${state.triesLeft}回）`);
-  live((pose) => gauge(matchScore(goal, pose), state.threshold, 100, `/ 100（${state.threshold} 以上で成功）`));
-  buttons(["これで勝負", async () => judge(await countdown("そのまま"), "cam"), true], ["カメラを使わない", () => { byHand = true; void imitate(); }], ["真顔を測り直す", () => { rest = null; void imitate(); }], ["やめる", look]);
+  say(t.imitate.camMsg, t.imitate.camSub(state.triesLeft));
+  live((pose) => gauge(matchScore(goal, pose), state.threshold, 100, t.imitate.gaugeNote(state.threshold)));
+  buttons([t.button.go, async () => judge(await countdown(t.camera.hold), "cam"), true], [t.button.noCamera, () => { byHand = true; void imitate(); }], [t.button.remeasure, () => { rest = null; void imitate(); }], [t.button.quit, look]);
 }
 
 async function judge(pose: Uint8Array | null, src: Src): Promise<void> {
   stopInput();
   if (!pose) {
-    say("顔が見つかりませんでした", "この回は数えません。もう一度どうぞ", "red");
-    return buttons(["もう一度", imitate, true], ["カメラを使わない", () => { byHand = true; void imitate(); }]);
+    say(t.judge.noFaceMsg, t.judge.noFaceSub, "red");
+    return buttons([t.button.again, imitate, true], [t.button.noCamera, () => { byHand = true; void imitate(); }]);
   }
   const { data } = await call<AttemptReply>("/api/attempt", { me, token, src, pose: encodePose(pose), key: crypto.randomUUID(), mimic: !$<HTMLInputElement>("notMimic").checked });
   await refresh();
   const result = data.result;
   if (!data.ok || !result) {
     const why: Record<string, [string, string]> = {
-      "no-face": ["一瞬差で別の人が奪いました", "のっぺらぼうは、もう別の誰かの手に渡っています"],
-      taken: ["一瞬差で別の人が奪いました", "のっぺらぼうは、もう別の誰かの手に渡っています"],
-      "no-tries": ["この持ち主にはもう挑めません", "次の持ち主を待ちましょう"],
-      cannot: ["この顔は手では真似できません", "スライダーで動かせない所だけでできた顔です。カメラで挑んでください"],
-      holder: ["いまの持ち主はあなたです", ""],
-      busy: ["混み合っています", "もう一度どうぞ"],
+      "no-face": [t.judge.takenMsg, t.judge.takenSub],
+      taken: [t.judge.takenMsg, t.judge.takenSub],
+      "no-tries": [t.judge.noTriesMsg, t.judge.noTriesSub],
+      cannot: [t.judge.cannotMsg, t.judge.cannotSub],
+      holder: [t.judge.holderMsg, t.judge.holderSub],
+      busy: [t.judge.busyMsg, t.judge.busySub],
     };
     say(...(why[data.reason ?? "busy"] ?? why.busy!), "red");
-    return buttons(["いまの顔を見る", look, true]);
+    return buttons([t.button.seeCurrent, look, true]);
   }
-  gauge(result.score, result.limit, 100, `/ 100（${result.limit} 以上で成功）`);
+  gauge(result.score, result.limit, 100, t.imitate.gaugeNote(result.limit));
   if (result.passed) {
     $("flash").classList.remove("on");
     void $("flash").offsetWidth;
     $("flash").classList.add("on");
     try { navigator.vibrate?.([60, 40, 160]); } catch { /* not every device vibrates */ }
-    say("奪い取った！", "のっぺらぼうは、あなたのものです。10分以内に、あなたの変顔をかぶせて送り出します", "ok");
-    return buttons(["自分の顔を決める", lend, true]);
+    say(t.judge.wonMsg, t.judge.wonSub, "ok");
+    return buttons([t.button.chooseFace, lend, true]);
   }
-  const hint = result.worst ? `${result.best ? PART_NAMES[result.best] + "はいい、" : ""}${PART_NAMES[result.worst]}がずれてる。` : "";
+  const hint = result.worst ? t.judge.hint(result.best ? t.parts[result.best] : null, t.parts[result.worst]) : "";
   if (result.triesLeft <= 0) {
-    say("追い返されました", `${hint}3回とも届きませんでした。この顔の持ち主に1点入ります。次の持ち主を待ちましょう`, "red");
-    return buttons(["もう一度見る", look, true]);
+    say(t.judge.turnedMsg, t.judge.turnedSub(hint), "red");
+    return buttons([t.button.lookAgain, look, true]);
   }
-  say("届かなかった", `${hint}あと${result.triesLeft}回挑めます`, "red");
-  buttons(["もう一度真似する", imitate, true], ["やめる", look]);
+  say(t.judge.missedMsg, t.judge.missedSub(hint, result.triesLeft), "red");
+  buttons([t.button.imitateAgain, imitate, true], [t.button.quit, look]);
 }
 
 async function lend(): Promise<void> {
@@ -293,32 +302,32 @@ async function lend(): Promise<void> {
   if (!state.isHolder) return look();
   if (!byHand && !(await openCamera())) await wait(1400);
   drawGhost(null);
-  const note = "顔の強さ（赤い線より右なら送り出せます）";
+  const note = t.lend.gaugeNote;
   if (byHand) {
-    say("スライダーで、あなたの変顔を作ってください", "次の誰かが真似しにきます。お題には「手で作った顔」と出ます");
+    say(t.lend.handMsg, t.lend.handSub);
     sliders((pose) => gauge(strength(pose), state.minStrength, state.minStrength * 4, note));
-    return buttons(["これで送り出す", () => wear(sliderPose(hand), "slider"), true], ["カメラで作る", () => { byHand = false; void lend(); }]);
+    return buttons([t.button.sendOff, () => wear(sliderPose(hand), "slider"), true], [t.button.makeWithCamera, () => { byHand = false; void lend(); }]);
   }
-  say("あなたの変顔を、のっぺらぼうにかぶせてください", "次の誰かが真似しにきます。3回とも追い返すたびに、あなたに1点");
+  say(t.lend.camMsg, t.lend.camSub);
   live((pose) => gauge(strength(pose), state.minStrength, state.minStrength * 4, note));
-  buttons(["これで送り出す", async () => wear(await countdown("その顔のまま"), "cam"), true], ["カメラを使わない", () => { byHand = true; void lend(); }]);
+  buttons([t.button.sendOff, async () => wear(await countdown(t.camera.holdFace), "cam"), true], [t.button.noCamera, () => { byHand = true; void lend(); }]);
 }
 
 async function wear(pose: Uint8Array | null, src: Src): Promise<void> {
   if (!pose || strength(pose) < state.minStrength) {
-    say("それは真顔です", "真似する所がありません。もっと大きく動かしてください", "red");
-    return buttons(["やり直す", lend, true]);
+    say(t.lend.plainMsg, t.lend.plainSub, "red");
+    return buttons([t.button.retry, lend, true]);
   }
   stopInput();
   const { status } = await call("/api/wear", { me, token, src, pose: encodePose(pose), key: crypto.randomUUID() });
   if (status !== 200) {
-    say(status === 422 ? "それは真顔です" : "送り出せませんでした", "もう一度どうぞ", "red");
-    return buttons(["やり直す", lend, true]);
+    say(status === 422 ? t.lend.plainMsg : t.lend.failedMsg, t.lend.failedSub, "red");
+    return buttons([t.button.retry, lend, true]);
   }
   await holder();
 }
 
-const holderText = () => say("のっぺらぼうは、あなたの顔をかぶっています", `追い返した人：${state.turnedAway}人。誰かが真似しきると、のっぺらぼうは去ります`);
+const holderText = () => say(t.holder.msg, t.holder.sub(state.turnedAway));
 
 async function holder(): Promise<void> {
   stopInput();
@@ -326,7 +335,7 @@ async function holder(): Promise<void> {
   $("gauge").hidden = true;
   await refresh();
   holderText();
-  buttons(state.demo ? null : ["早送りで見る（デモ）", startDemo, true], ["顔を決め直す", lend]);
+  buttons(state.demo ? null : [t.button.fastForward, startDemo, true], [t.button.redoFace, lend]);
 }
 
 /** A separate demo ghost that wears my face, on a fast clock: sample visitors come, fail, and at last one takes it. */
@@ -350,9 +359,9 @@ setInterval(async () => {
     if (state.isHolder) return holderText();
     mode = "look";
     const stolen = state.notices.find((n) => n.kind === "stolen");
-    say("のっぺらぼうを奪われました", stolen ? `${stolen.who ?? "誰か"}があなたの顔を真似しきりました（一致度${stolen.score}）。追い返した人 ${stolen.turnedAway}。歴代の持ち主の表に残ります` : "誰かがあなたの顔を真似しきりました", "red");
-    buttons(["もう一度奪いに行く", look, true]);
-  } else if (mode === "look" && $("controls").textContent?.includes("もう一度見る")) {
+    say(t.holder.lostMsg, stolen ? t.holder.lostSub(who(stolen.who), stolen.score, stolen.turnedAway) : t.holder.lostSubPlain, "red");
+    buttons([t.button.takeBack, look, true]);
+  } else if (mode === "look" && $("controls").textContent?.includes(t.button.lookAgain)) {
     const before = JSON.stringify([state?.face, state?.triesLeft, state?.isHolder]);
     await refresh();
     if (JSON.stringify([state.face, state.triesLeft, state.isHolder]) !== before) void look();

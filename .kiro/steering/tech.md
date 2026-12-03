@@ -3,19 +3,17 @@ inclusion: always
 ---
 # 技術
 
-- 言語：TypeScript だけ（キット、API、画面）。Go は使わない（1言語にして1.5日で終わらせる）
-- パッケージ：pnpm workspace。テストは vitest ＋ fast-check
-- キット：`packages/kit`。依存は最小（本体は依存ゼロ、DynamoDB 版だけ `@aws-sdk/client-dynamodb`）
-- 画面：Next.js（`output: "export"` の静的出力）。地図は Natural Earth 110m ＋ d3-geo。地図タイルや API キーは使わない
-- API：API Gateway HTTP API ＋ Lambda（Node 22）1本
-- 保存：DynamoDB 単一テーブル、オンデマンド。受け渡しは `TransactWriteItems` の条件付き書き込みだけで行う
-- 配信：S3 ＋ CloudFront。`/api/*` を HTTP API に流し、viewer 地理ヘッダ（都市まで）を付ける
-- リアルタイム：最初はポーリング 2 秒。余裕があれば AppSync Events
-- 通知：Web Push（VAPID）。iOS はホーム画面に追加したときだけ届く
-- 基盤：Terraform（`infra/`）。リージョン ap-northeast-1
+- 言語：TypeScript だけ（キット、サーバー、画面）。Node 24 以上（TypeScript を型を外すだけでそのまま実行する）
+- パッケージ：pnpm workspace。この Mac では `corepack pnpm …` で動かす。テストは vitest ＋ fast-check
+- キット：`packages/kit`。本体は依存ゼロ。DynamoDB 版だけ `@aws-sdk/lib-dynamodb` を使う（peer、任意）
+- のっぺらぼう：`apps/noppera`。ビルドなし。`node server.ts` が画面と API を出し、ブラウザには同じ `src/*.ts` を型だけ外して配る。だからブラウザに届くコードは「型を消すだけで動く構文」に限る（enum、namespace、パラメータプロパティは使わない。import は `.ts` 付きの相対パス）
+- 顔の解析：MediaPipe FaceLandmarker をブラウザで動かす。モデルと wasm は `scripts/build-site.sh` で一度だけ取り、自分の配信元から出す
+- 保存：いまはメモリ（`memoryStore`）。本番は DynamoDB 単一テーブルの `TransactWriteItems`（`dynamoStore`。書いてあるが実機では未確認）
+- 配信：いまは localhost だけ。S3＋CloudFront の Terraform は `infra/site` にある（未適用）。AWS のリソースは本人の OK が出るまで作らない
 
 ## 書き方
-- 判断は純粋関数（`decide`）に置き、時刻 `now` と設定は引数で受ける。`Date.now()` を判断の中で呼ばない
-- 保存先に触るのは `BatonStore` 経由だけ。アプリから DynamoDB を直接触らない
+- 判断は純粋関数（キットの `decide`、のっぺらぼうの `attemptRule`・`matchScore`）に置き、時刻 `now` は引数で受ける。判断の中で `Date.now()` を呼ばない
+- 保存先に触るのは `BatonStore` 経由だけ
 - 受け渡しの操作には必ず `idempotencyKey` を付ける。再送では同じキーを使う
-- 新しい性質を足したら、例のテストではなく PBT で書く
+- 新しい決まりを足したら、例のテストではなく PBT で書く。書いたら、わざと壊してテストが落ちることを一度確かめる
+- 採点（`matchScore`）と基準値（60、+10、強さ 1.5）は、本物の顔のデータで決め直すまで変えない

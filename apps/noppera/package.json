@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "node server.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/solo.mjs"
   },
   "dependencies": {
     "@one-baton/kit": "workspace:*"

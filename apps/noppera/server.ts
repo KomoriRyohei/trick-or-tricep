@@ -14,6 +14,7 @@ import { decodePose, encodePose } from "./src/face/pose.ts";
 import { sliderPose } from "./src/face/sliders.ts";
 import { createGame } from "./src/game/game.ts";
 import { DEFAULT_THRESHOLD } from "./src/game/rule.ts";
+import { handleWho, sampleWho, SEED_WHO } from "./src/copy/who.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteAssets = join(here, "..", "..", "dist", "site"); // MediaPipe wasm and the face model, built by scripts/build-site.sh
@@ -25,16 +26,19 @@ const REAL = "noppera";
 const fastForward = new Map<string, number>();
 const game = createGame({ store: memoryStore(), now: (token) => Date.now() + (fastForward.get(token) ?? 0), threshold: Number(process.env.NOPPERA_THRESHOLD ?? DEFAULT_THRESHOLD) });
 
-// Nicknames come from a fixed list, picked by the id. Nobody types a name.
-const HANDLES = ["傘を忘れた人", "徹夜明けの人", "猫舌の人", "二度寝した人", "寝癖の人", "夜ふかしの人", "眼鏡を頭にのせた人", "靴下が左右違う人", "しゃっくりが止まらない人", "終電を逃した人"];
-const nameOf = (id: string) => "どこかの" + HANDLES[[...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7) % HANDLES.length];
+// Nicknames are codes picked from a fixed list by the id (nobody types a name). The browser turns a code into words in its own language.
+const nameOf = handleWho;
 
 // The face the ghost starts with is made by hand and says so: wide eyes, raised brows, open mouth.
-await game.start(REAL, "seed", "最初の誰か", { t: encodePose(sliderPose({ jaw: 0.8, brow: 0.7, eye: 0.6 })), src: "slider" });
+await game.start(REAL, "seed", SEED_WHO, { t: encodePose(sliderPose({ jaw: 0.8, brow: 0.7, eye: 0.6 })), src: "slider" });
 
 /** Scores for choosing the threshold later: the number, whether it passed, and whether the person was really copying. No face numbers, no ids. */
 const attempts: { at: number; demo: boolean; src: string; score: number; limit: number; passed: boolean; triesLeft: number; mimic: boolean }[] = [];
-async function record(row: (typeof attempts)[number]) {
+const recorded = new Set<string>();
+async function record(row: (typeof attempts)[number], request: string) {
+  // A resend of the same request settles with the same answer; it is one try, so it is one line.
+  if (recorded.has(request)) return;
+  recorded.add(request);
   attempts.push(row);
   try {
     await mkdir(dirname(logFile), { recursive: true });
@@ -74,9 +78,9 @@ const scaled = (pose: Uint8Array, by: number) => pose.map((v) => Math.round(v * 
 async function runDemo(token: string, face: Uint8Array) {
   const skip = (minutes: number) => fastForward.set(token, (fastForward.get(token) ?? 0) + minutes * 60_000);
   const visitors: [id: string, name: string, effort: number][] = [
-    ["sample-1", "ナイロビの猫舌の人", 0.2],
-    ["sample-2", "リスボンの寝癖の人", 0.3],
-    ["sample-3", "トロントの夜ふかしの人", 0.35],
+    ["sample-1", sampleWho("nairobi", 2), 0.2],
+    ["sample-2", sampleWho("lisbon", 4), 0.3],
+    ["sample-3", sampleWho("toronto", 5), 0.35],
   ];
   for (const [id, name, effort] of visitors) {
     for (let k = 0; k < 3; k++) {
@@ -87,7 +91,7 @@ async function runDemo(token: string, face: Uint8Array) {
   }
   await sleep(1400);
   skip(9);
-  const thief = { id: "sample-4", name: "ソウルの二度寝した人" };
+  const thief = { id: "sample-4", name: sampleWho("seoul", 3) };
   const close = await game.attempt(token, thief.id, { pose: scaled(face, 0.8), src: "cam", name: thief.name }, crypto.randomUUID());
   if (!(close.ok && close.result.passed)) await game.attempt(token, thief.id, { pose: face, src: "cam", name: thief.name }, crypto.randomUUID());
   await sleep(1200);
@@ -124,7 +128,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   }
 
   if (url.pathname === "/api/attempt" || url.pathname === "/api/wear") {
-    const body = await readJson(req, ["me", "key", "pose", "src", "token", "mimic"]);
+    const body = await readJson(req, url.pathname === "/api/wear" ? ["me", "key", "pose", "src", "token"] : ["me", "key", "pose", "src", "token", "mimic"]);
     const pose = decodePose(body?.pose);
     if (!body || !isId(body.me) || !isId(body.key) || !pose || !isSrc(body.src)) return json(res, 400, { error: "bad request" });
     const token = await tokenFor(body.me, body.token);
@@ -136,7 +140,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     }
     const outcome = await game.attempt(token, body.me, { pose, src: body.src, name: nameOf(body.me) }, body.key);
     // The attempt's numbers are dropped here. Only the score is kept.
-    if (outcome.ok) await record({ at: Date.now(), demo: token !== REAL, src: body.src, score: outcome.result.score, limit: outcome.result.limit, passed: outcome.result.passed, triesLeft: outcome.result.triesLeft, mimic: body.mimic !== false });
+    if (outcome.ok) await record({ at: Date.now(), demo: token !== REAL, src: body.src, score: outcome.result.score, limit: outcome.result.limit, passed: outcome.result.passed, triesLeft: outcome.result.triesLeft, mimic: body.mimic !== false }, `${token}\n${body.key}`);
     return json(res, outcome.ok ? 200 : 409, outcome);
   }
   json(res, 404, { error: "not found" });

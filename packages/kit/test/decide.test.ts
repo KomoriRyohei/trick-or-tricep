@@ -54,6 +54,14 @@ describe("decide, one example per state", () => {
     expect(d.write?.next).toMatchObject({ holder: "z", status: "delivered", deliveryDeadline: 230 });
     expect(decide(state(), [], pass("a", "a"), 200, cfg)).toEqual({ outcome: { error: "SELF_PASS" }, write: null });
   });
+  it("the wrong policy is refused: claim and pass under pick, a named pass under queue, a pick under queue (2.8, 3.7)", () => {
+    const pickCfg: KitConfig = { policy: "pick", rule: { pick: (payload) => ({ handover: false, payload, drawn: null }) } };
+    const wrong = { outcome: { error: "WRONG_POLICY" }, write: null };
+    expect(decide(state(), [], claim("b"), 200, pickCfg)).toEqual(wrong);
+    expect(decide(state(), [], pass("a"), 200, pickCfg)).toEqual(wrong);
+    expect(decide(state(), [], pass("a", "b"), 200, queue)).toEqual(wrong);
+    expect(decide(state(), [], { kind: "pick", participant: "b", place: null, index: 0, expectVersion: 7, idempotencyKey: "k" }, 200, queue)).toEqual(wrong);
+  });
   it("someone who is not the holder cannot pass (3.4)", () => {
     expect(decide(state(), [], pass("b"), 200, queue)).toEqual({ outcome: { error: "NOT_HOLDER" }, write: null });
   });

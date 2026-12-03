@@ -4,26 +4,33 @@ inclusion: always
 # 構成
 
 ```
-packages/kit/
-  src/core/          # types.ts, decide.ts（純粋関数）, distance.ts, place.ts（丸め）
-  src/store/         # types.ts（BatonStore）, memory.ts, dynamodb.ts, faulty.ts（テスト用の故障注入）
-  src/realtime/      # polling.ts, appsync-events.ts
-  src/kit.ts         # createBatonKit（読む→決める→commit→やり直し→onArrive）
-  src/index.ts       # 公開 API。README の API 表はここの JSDoc から生成する
-  test/props/        # *.pbt.test.ts（不変条件）
-  test/contract/     # runStoreContract（公開する）
-apps/noppera/        # のっぺらぼう（Next.js 静的出力）
-  src/copy/          # ja.ts, en.ts（文言はここだけ。voice.md が効く）
-apps/deploy-baton/   # CLI, GitHub Actions のステップ, 状態ページ
-services/api/        # Lambda ハンドラ（両アプリ共通。tokenId で分ける）
-infra/               # Terraform
-scripts/api-table.ts # README の API 表を生成
-prototype/           # 別セッションの試作。触らない
+packages/kit/                 # @one-baton/kit
+  src/core/                   # types.ts, decide.ts（純粋関数）, place.ts（場所の丸めと距離）
+  src/store/                  # types.ts（BatonStore）, memory.ts, dynamodb.ts, faulty.ts（テスト用の故障注入）
+  src/kit.ts                  # createBatonKit（記録を引く→読む→決める→1回の commit→やり直し→知らせる）
+  src/contract/index.ts       # runStoreContract：INV-1〜8 の性質。保存先を引数に取る（公開）
+  src/index.ts                # 公開 API
+  test/props/                 # *.pbt.test.ts（契約テストを memoryStore に向ける）
+  test/decide.test.ts         # 状態ごとの例
+apps/noppera/                 # @one-baton/noppera（見本1）
+  server.ts                   # ローカルのサーバー：静的ファイルと API。保存はメモリ
+  index.html
+  src/face/                   # pose.ts（57個の数字）, match.ts（一致度・強さ・ずれた部位）, sliders.ts
+  src/game/                   # rule.ts（1回の挑戦の決まり）, game.ts（キットの上の進行）
+  src/client/                 # camera.ts, mask.ts, main.ts（画面）
+  src/copy/                   # ja.ts, en.ts（文言はここだけ。voice.md が効く）, who.ts（呼び名のコード）, index.ts（言語の選択）
+  test/                       # *.pbt.test.ts（性質）, copy.test.ts（文言）
+  e2e/                        # ヘッドレス Chrome での通しの確認
+infra/site/                   # Terraform（S3＋CloudFront。未適用）
+scripts/                      # build-site.sh, deploy-site.sh, guard-privacy.sh
+prototype/                    # 試作（1ファイルの HTML）。本番のコードではない
+archive/                      # 使わなくなった案と古い計画
 .kiro/
-  specs/one-baton-kit/   specs/curse-old-maid/
+  specs/one-baton-kit/        # requirements.md, design.md, tasks.md
+  specs/noppera/              # requirements.md, design.md, tasks.md
   steering/   hooks/
 ```
 
-- テストファイル名：不変条件は `*.pbt.test.ts`、それ以外は `*.test.ts`
+- テストファイル名：性質は `*.pbt.test.ts`、例は `*.test.ts`
 - `apps/*` は `packages/kit` を import してよいが、逆は禁止
-- `prototype/` は読んでもよいが、書き換えない
+- `dist/`（取ってきたモデル、点の記録）と `node_modules/` はコミットしない

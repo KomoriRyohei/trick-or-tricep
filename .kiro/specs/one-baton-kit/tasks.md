@@ -1,92 +1,88 @@
-# Tasks — One Baton Kit（＋サンプル2つ、動画、提出）
+# Implementation Plan: One Baton Kit
 
-締切：2026-12-05 07:00 JST。**提出は 06:00 までに終える**（1時間は予備）。
-前提：12/4 は丸一日使える。使えない場合は「切る線」から先に落とす。
-順番の原則：キットと PBT を先に緑にする → のっぺらぼう → Deploy Baton → 動画。見た目の作り込みは最後。
+## Overview
 
-## 12/3（木）午後〜夜
+締切は 2026-12-05 07:00 JST。順番の原則：キットと PBT を先に緑にする → 見本1（のっぺらぼう） → AWS への配信 → 見本2 → 動画。
+完了の印は、コードとテストがリポジトリにあり、`corepack pnpm -r test` が通っているものだけに付けている。見本1のタスクは `.kiro/specs/noppera/tasks.md`。
 
-- [ ] 0. 準備（14:00–15:00）
-  - pnpm workspace、TypeScript、vitest、fast-check を入れる。`packages/kit` `apps/noppera` `apps/deploy-baton` `services/api` `infra` を作る
-  - `.kiro/` をルートに置き、フックの trigger 名が Kiro で動くか、テスト用の保存で確かめる（hooks-plan.md の「確かめていない点」）
-  - Kiro の PBT 機能が requirements.md から性質を拾えるか1回試す。拾えなければ手書きの PBT だけでいく
+## Tasks
+
+- [x] 1. 作業場所を作る
+  - pnpm workspace、TypeScript、vitest、fast-check。`packages/kit` と `apps/noppera`
   - _Requirements: 10.1_
 
-- [ ] 1. 型と `decide()`（15:00–16:30）
-  - `core/types.ts`、`core/decide.ts`。claim / pass / ack / 期限切れ / directed をすべて純粋関数で
-  - 例ベースのテストを状態ごとに1本ずつ
-  - _Requirements: 2.1–2.7, 3.1–3.7, 12.1–12.3_
+- [x] 2. 型と判断の純粋関数
+  - [x] 2.1 `core/types.ts`、`core/decide.ts`：claim・pass・受け取りの確認・期限切れ・名指し
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 12.1, 12.2, 12.3_
+  - [x] 2.2 `core/place.ts`：場所の丸めと大圏距離
+    - _Requirements: 7.4, 11.1, 11.2, 11.4_
+  - [x] 2.3 状態ごとの例のテスト（`test/decide.test.ts`）
+    - _Requirements: 2.1, 2.2, 2.3, 2.5, 2.6, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 2. memoryStore と `createBatonKit`（16:30–17:30）
-  - 読む → 決める → commit → conflict ならやり直し（上限5回）、idempotency、onArrive
-  - _Requirements: 1.1–1.3, 4.3, 4.4, 5.1–5.3, 8.1–8.4, 9.1, 9.2_
+- [x] 3. 保存先とキット本体
+  - [x] 3.1 `BatonStore`、`memoryStore`、故障を入れる `faultyStore`
+    - _Requirements: 6.3, 10.1_
+  - [x] 3.2 `createBatonKit`：記録を引く → 読む → 決める → 1回の commit → やり直し（上限5回）
+    - _Requirements: 1.1, 1.2, 1.3, 4.3, 4.4, 5.1, 5.2, 5.4, 5.5, 9.1, 9.2, 7.3_
+  - [x] 3.3 届いた知らせ：未通知の印をホップと同じ commit で書き、知らせた後に消す
+    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
+  - [x] 3.4 入力の検証（空・null の ID を断る）
+    - _Requirements: 1.4, 14.1, 14.2_
 
-- [ ] 3. PBT で不変条件を証明する（17:30–19:00）
-  - モデルベース（INV-1〜5）、同時実行（INV-1, INV-6）、故障注入（INV-2, INV-4）、場所（INV-7）
-  - 保存フックで `numRuns=200` が 10 秒以内に終わることを確かめる
-  - 動画用：条件を外したブランチで反例が出る様子を録画しておく（ここで録るのが一番楽）
-  - _Requirements: 4.1, 4.2, 6.1–6.3, 7.1, 7.2, 11.1, 11.2_
+- [x] 4. pick と arrange、アプリの書き込み
+  - [x] 4.1 `pick`（`rule.pick` を判断の中で呼ぶ）、`arrange`、`appWrites` を同じ commit に入れる
+    - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7_
+  - [x] 4.2 読んだだけのアプリの記録も確定の条件に入れる。消した記録の `rev` を巻き戻さない
+    - _Requirements: 13.5, 13.8_
 
-- [ ] 4. dynamoStore と契約テスト（20:00–22:00）
-  - 単一テーブル、TransactWriteItems、`runStoreContract` を公開
-  - 開発用アカウントの使い捨てテーブルで契約テストを `numRuns` 小さめで1回通す
-  - _Requirements: 6.3, 10.2, 10.3_
+- [x] 5. 不変条件を PBT で確かめる（`src/contract/index.ts`、`runStoreContract`）
+  - [x] 5.1 Property 1〜4：モデルとの一致、期限、notBefore
+    - **Property 1, 2, 3, 4**
+    - **Validates: Requirements 2.1–2.7, 3.1–3.6, 12.1–12.3**
+  - [x] 5.2 Property 5, 6, 8：競合（fast-check の scheduler で割り込み順を決める）、同じ要求の重複
+    - **Property 5, 6, 8**
+    - **Validates: Requirements 1.3, 4.1, 4.2, 4.3, 5.2, 5.5, 5.6**
+  - [x] 5.3 Property 7, 9：クラッシュと再送、条件が外れた commit
+    - **Property 7, 9**
+    - **Validates: Requirements 5.1, 6.1, 6.2, 6.3**
+  - [x] 5.4 Property 10〜14：不正な ID、場所、pick、アプリの記録、届いた知らせ
+    - **Property 10, 11, 12, 13, 14**
+    - **Validates: Requirements 1.4, 4.4, 7.4, 8.1–8.5, 11.1, 11.2, 11.4, 13.2–13.8, 14.1**
+  - [x] 5.5 実装を12通りに壊して、PBT が全部検出することを確かめる
+    - _Requirements: 4.2, 6.3_
 
-- [ ] 5. API と基盤（22:00–24:00）
-  - Lambda 1本（claim / pass / peek / history）、HTTP API、CloudFront（静的サイト＋ `/api/*`）、DynamoDB を Terraform で
-  - CloudFront の viewer 地理ヘッダを API に渡す設定、丸めて `place` にする
-  - `the-noppera` を本番に作る（最初の持ち主は自分）
-  - _Requirements: 7.3, 7.4, 11.1–11.4_
+- [x] 6. Checkpoint：キットの核
+  - `corepack pnpm --filter @one-baton/kit test:pbt` が exit 0。`PBT_RUNS=3000` でも通る
+  - 別のエージェントに仕様とコードの食い違いを見させ、指摘10件を直した
 
-## 12/4（金）
+- [ ] 7. DynamoDB 版
+  - [x] 7.1 `dynamoStore`：単一テーブル、1回の `TransactWriteItems`
+    - _Requirements: 6.3, 10.2_
+  - [ ] 7.2 使い捨てのテーブルで契約テスト（`runStoreContract`）を通す
+    - AWS の利用が決まってから。それまで `dynamoStore` は実機で未確認
+    - _Requirements: 5.3, 10.2, 10.3_
 
-- [ ] 6. のっぺらぼう：顔の数字の決まりとキットの attempt（07:00–09:00）
-  - 顔の数字（12個）、基準、強さ、一致度、量子化の純粋関数と PBT（noppera のタスク A）
-  - キットに `attempt`（`pick` はその特別な場合）と `arrange`、`appWrites`、`APP_REJECTED` を足し、INV-8 の PBT を足す。`rule.attempt`（noppera のタスク B）
-  - _Requirements: 13, noppera 2〜5_
+- [ ] 8. HTTP API と基盤
+  - [x] 8.1 静的サイト用の Terraform（S3＋CloudFront、`infra/site`）。未適用
+  - [ ] 8.2 Lambda 1本と HTTP API、DynamoDB のテーブル。CloudFront の地理ヘッダから `place` を作る
+    - _Requirements: 7.3, 11.1, 11.3_
+  - [ ] 8.3 本番に配信し、別々の2台で受け渡しを確かめる
 
-- [ ] 7. のっぺらぼう：真似る・奪う・顔を決める画面（09:00–12:00）
-  - 真似る（1秒の基準、5秒の勝負、お題と自分の2つの仮面、リアルタイムの一致度、ずれた所を1つ、3回まで）、奪った瞬間の赤いフラッシュ、自分の変顔を1.5秒保って送り出す（「それは真顔です」）、カメラなしのスライダー
-  - 追い返した・奪われたの通知（まずポーリング）、「もう一度奪いに行く」。一瞬差で先を越されたときの出し直し
-  - _Requirements: noppera 1〜7_
+- [ ] 9. 見本2：Deploy Baton（`policy: "directed"`）
+  - CLI `baton status | take | pass <name>`、GitHub Actions の1ステップ、状態を見る1ページ。`second-sample.md`
+  - キット側を変えたくなったら、キットの設計の問題として記録する。参加者ごとの入力をそのまま受ける `attempt` への一般化は、ここで必要になったら行う
+  - _Requirements: 3.3, 4.1_
 
-- [ ] 8. 歴代の持ち主と英語モード（13:00–14:00）
-  - 歴代の持ち主の表（都市の誰か、追い返した人数、期間、奪った人の一致度。顔の数字は持たない）、上の表示（何代目か、旅した距離）。`?lang=en`
-  - _Requirements: noppera 1, 9, 10_
+- [ ]* 10. リアルタイムの更新（AppSync Events）
+  - いまは画面が数秒ごとに読み直している。余裕があれば
 
-- [ ] 9. 追い返した・奪われた知らせ（14:00–15:30）**← 15:30 で終わらなければ切る**
-  - 追い返したとき（都市の誰か、一致度）と奪われたとき（誰に、一致度、追い返した人数）に Web Push（本人が許可したときだけ）
-  - 切った場合：次に開いたときに届いていない知らせをまとめて出すだけにする
-  - _Requirements: 8.1–8.4, noppera 8_
+- [ ] 11. 動画と提出
+  - `storyboard.md` の順に撮る。字幕は英語。3分以内
+  - 動画の「増えない・消えない」の場面は、`rev` の条件を外して PBT が反例を出す様子から撮る
+  - Devpost の説明文（英語）、カテゴリ Skeleton Crew
 
-- [ ] 10. Deploy Baton（15:30–18:00）
-  - `policy: "directed"`。CLI `baton status | take | pass <name>`、GitHub Actions の1ステップ（バトンを持っていなければ失敗）、状態を見る1ページ
-  - 同じ API、別の `tokenId`（`deploy:<team>`）。キット側の変更はしない（変えたくなったらキットの設計ミスとして記録）
-  - _Requirements: 3.3, 4.1, second-sample.md_
+## Notes
 
-- [ ] 11. 本番に出して本物の旅を始める（18:00–19:00）
-  - 友人などにリンクを送って本物の受け渡しを集める（送るのは自分で）。**偽のホップは入れない**。テスト用は `demo-*` の別トークン
-  - スマホ2台、PC1台で受け渡しを通しで確認
-
-- [ ] 12. 動画（19:00–23:00）
-  - storyboard.md の順に撮る。字幕は英語、画面の日本語には英訳を添える
-  - 2:50 に収めて YouTube に公開（限定公開ではなく公開）
-
-- [ ] 13. 文書と仕上げ（23:00–01:00）
-  - README の API 表（フックが生成）、スクリーンショット、Devpost の説明文（英語）、「Kiro をどう使ったか」（spec / steering / hooks / PBT の実例）
-  - ライセンス（MIT）、`.kiro/` がルートにあることを確認してリポジトリを公開
-
-## 12/5（土）
-
-- [ ] 14. 提出（05:00–06:00）
-  - 本番の受け渡しをもう一度確認、動画リンク、リポジトリ URL、カテゴリ Skeleton Crew で Devpost に提出
-  - 提出画面のスクリーンショットを残す
-
-## 切る線（遅れたらこの順で落とす）
-
-1. AppSync Events（ポーリングのまま）
-2. Web Push（画面での「戻ってきました」だけ）
-3. Deploy Baton のページ（CLI と GitHub Actions だけ）
-4. dynamoStore の契約テストの自動化（手動で1回通した記録だけ）
-
-落とさないもの：PBT と不変条件、のっぺらぼうの真似る・奪う・顔を決める、英語字幕つきの動画。
+- `*` の付いたタスクは任意
+- 性質のテストは design.md の Correctness Properties と1対1で対応する
+- 不変条件そのものを変えたいときは、コードより先に requirements.md を変える（`.kiro/steering/invariants.md`）
