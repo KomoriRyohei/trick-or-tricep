@@ -2,7 +2,7 @@
 
 One right to deploy per target, held by one party at a time. Only the holder deploys. When the holder is done, they pass it to a named teammate.
 
-This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. Everything runs on localhost, and the state is in memory.
+This is sample 2 of One Baton Kit. It uses the same kit as the Faceless Ghost with `policy: "directed"` (hand over by naming the next holder), a hold time of 10 minutes (a setting, see "The holder's lease"), and a delivery lease of 10 minutes. It runs locally (the server below, state in memory) and on the public Worker (`apps/edge`, one Durable Object per baton). On the public address, `/baton` is a read-only board: the holder, the fence, the time left on the hold and the queue, re-read every 5 seconds (add `?token=deploy:api` for another target). The board never takes or passes: a name is a label, not an account.
 
 ## Run it
 

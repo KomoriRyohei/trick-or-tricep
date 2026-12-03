@@ -87,6 +87,8 @@ import { myStore } from "./my-store.ts";
 runStoreContract("my store", () => myStore());
 ```
 
+(INV-7, the rounding of `place`, is optional in use: `place` is optional, and the kit never stores where a holder is more precisely than about 11 km, so it cannot become a tracker. An app that passes no `place` never meets it.)
+
 That runs the property tests for INV-1 to INV-8: one holder, no lost or repeated handover, nothing left behind by a failed commit, and racing operations that end as if they had run one at a time. `faultyStore(inner, nextFault)` injects crashes before and after a commit.
 
 ## Tests

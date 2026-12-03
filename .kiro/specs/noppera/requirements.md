@@ -6,7 +6,7 @@ The Faceless Ghost (Noppera) is sample 1 of One Baton Kit. There is only one gho
 
 The ghost is a single token of the kit (`policy: "pick"`). The holder's face lives in the token's `payload`. The try counts, the number of people turned away, the past holders, and the notices live in app records, and the kit's `appWrites` puts them into the same transaction as the try.
 
-This document matches the implementation (`apps/noppera`, the localhost demo). Whatever is not built yet (delivery to production, showing the city, re-deciding the threshold with real faces) is left unchecked in tasks.md. The threshold values (60, 70 for sliders, strength 1.5, 3 tries, 10 minutes) are all provisional, and have been tried only with a fake camera.
+This document matches the implementation (`apps/noppera`, which runs locally and on the public Worker in `apps/edge`). Whatever is not built yet (delivery to production, showing the city, re-deciding the threshold with real faces) is left unchecked in tasks.md. The threshold values (60, 70 for sliders, strength 1.5, 3 tries, 10 minutes) are all provisional, and have been tried only with a fake camera.
 
 ## Glossary
 

@@ -1,8 +1,10 @@
 # One Baton Kit
 
-**Try it:** <https://one-baton-kit.one-baton-edge.workers.dev> · the ghost at `/`, Deploy Baton at [`/baton`](https://one-baton-kit.one-baton-edge.workers.dev/baton) (`BATON_URL=https://one-baton-kit.one-baton-edge.workers.dev/baton node apps/deploy-baton/bin/baton.ts take deploy:web --as you`). Runs on Cloudflare Workers and Durable Objects, one object per baton.
-
 **Two CI jobs deploy at once. A lock is left behind and nobody can release it. A "limited to one" item is handed out twice.** All three are the same bug: one unique thing, passed along without a guarantee.
+
+**Try it:** <https://one-baton-kit.one-baton-edge.workers.dev> · the ghost at `/`, the Deploy Baton board at [`/baton`](https://one-baton-kit.one-baton-edge.workers.dev/baton).
+
+[![ci](https://github.com/KomoriRyohei/one-baton-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/KomoriRyohei/one-baton-kit/actions/workflows/ci.yml)
 
 One Baton Kit is a zero-dependency TypeScript starter for exactly that: **always exactly one holder, each handover exactly once**, under races, resends and crashes, **whether the callers are people or AI agents**. The guarantee is eight invariants checked by property-based tests, which you can run against your own storage.
 
@@ -20,7 +22,7 @@ The theme is **one unique thing that humans and AI agents contend for**. Two sam
 | Handover | `pick`: copy the face well enough and it is yours | `directed`: the holder names the next one |
 | Who | Strangers, on a phone | A person at a CLI, a CI job, and an AI agent through MCP |
 
-`git log --oneline -- packages/kit` shows no commit for the second sample: not one line of the kit changed for it.
+The kit did not change for the second sample, the two hosts or the lease. You can check it: `git diff --stat f5b1502^ HEAD -- packages/kit/src packages/kit/test` prints nothing.
 
 Kiroween 2026, category **Skeleton Crew**. Requires Node.js 24 or later (it runs the TypeScript sources directly) and pnpm through corepack.
 
@@ -40,7 +42,7 @@ No camera? Seven sliders make a face by hand (and need 70 points).
 corepack pnpm --filter @one-baton/noppera dev     # http://localhost:5173/
 ```
 
-English or Japanese follows your browser (`?lang=en`, `?lang=ja`). Two players on one machine: `?me=a` and `?me=b` in two windows. Start without a camera: `?nocam`.
+English or Japanese follows your browser (`?lang=en`, `?lang=ja`). Two players on one machine: `?me=a` and `?me=b` in two windows. Start without a camera: `?nocam`. The panel with the raw numbers, for tuning the threshold, shows only with `?debug`.
 
 **One person, three minutes:** copy the first face and take the ghost, lend it your own face, then press **Fast-forward (demo)**. A separate demo ghost wears your face on a fast clock: three sample visitors fail three times each and are turned away, a fourth takes it, and your row appears under *Past holders*. Press **Go take it back**. The real ghost never receives a fake try.
 
@@ -49,6 +51,15 @@ English or Japanese follows your browser (`?lang=en`, `?lang=ja`). Two players o
 ## Sample 2: Deploy Baton
 
 A team has exactly one right to deploy to production per target. Only the holder may deploy: a person, a CI job, or an AI agent.
+
+**Look, then try it against the public address.** Open [`/baton`](https://one-baton-kit.one-baton-edge.workers.dev/baton): a read-only board with the holder, the fence number, the time left on the hold (a line of ink that drains) and the queue, re-read every 5 seconds while the tab is in use. It has no take or pass button, because a name is a label and not an account. Then, from a clone:
+
+```sh
+export BATON_URL=https://one-baton-kit.one-baton-edge.workers.dev/baton
+node apps/deploy-baton/bin/baton.ts take deploy:web --as you      # received (fence 0), and the board shows you
+```
+
+Or run your own server:
 
 ```sh
 corepack pnpm --filter @one-baton/deploy-baton dev      # the server, http://127.0.0.1:5180
@@ -68,6 +79,8 @@ In GitHub Actions, one step keeps a job from deploying unless it holds the baton
 - uses: ./apps/deploy-baton/action
   with: { token: "deploy:web", as: "ci:web", url: "${{ vars.BATON_URL }}" }
 ```
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs this action once on a GitHub runner, against a server started on the runner's own localhost: the first take must be received (fence 0), a second one must fail.
 
 - **An AI agent is a caller like any other.** An MCP server (`bin/mcp.ts`: `baton_status`, `baton_take`, `baton_pass`, `baton_release`) is registered for Kiro in `.kiro/settings/mcp.json`, and a steering file tells the agent: take the baton before anything that deploys, stop if you are only queued, release it when done. The agent's name comes from the MCP process, not from a tool argument, so it cannot act as someone else.
 - **Fencing.** Every take returns a number that only goes up when the right changes hands. `baton check --fence N`, the action's `fence` output and a small guard for the deploy target (`src/fence.ts`) refuse an older number, so a holder who lost the baton cannot act late.
@@ -112,6 +125,8 @@ Resend any request with the same `idempotencyKey` and you get the first answer b
 | INV-7 | A stored place has only country, city, lat, lon, rounded to one decimal. |
 | INV-8 | A `pick` changes hands only when the rule says so; a stale or refused pick writes nothing; app writes commit with it. |
 
+INV-7 is optional in use: `place` is an optional field, and the reason for the rule is that the kit never stores where a holder is more precisely than about 11 km, so it cannot become a tracker. Neither sample stores a place.
+
 These are property-based tests (fast-check). Races are explored with fast-check's scheduler, which chooses the interleaving; crashes and lost responses are injected. The same contract runs against any store: `runStoreContract("my store", () => myStore())`.
 
 A property test that never fails proves nothing, so the code was also **broken on purpose in 47 ways**, one at a time (drop the version condition, ignore a deadline, count a point on every miss, keep the old face after a handover …). Every break made a test fail; four did not at first, and each of those led to a new test. The list: [`docs/break-it.md`](docs/break-it.md).
@@ -124,29 +139,34 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 |---|---|
 | `.kiro/specs/one-baton-kit/` | `requirements.md` (14 requirements in EARS form, INV-1…8), `design.md` (14 correctness properties, each with the requirements it validates), `tasks.md` |
 | `.kiro/specs/noppera/` | The same three files for sample 1 |
-| `.kiro/specs/deploy-baton/` | The same three files for sample 2, written by Kiro's agent |
-| `.kiro/steering/` | `product`, `tech`, `structure`, `privacy`, `invariants`, `deploy-baton` (always included); `voice` (included for the app's wording); `run-checks` (manual: type `/run-checks`) |
-| `.kiro/hooks/dev.json` | Seven hooks |
+| `.kiro/specs/deploy-baton/` | The same three files for sample 2 (requirements 1 to 17, correctness properties 1 to 12), written by Kiro's agent |
+| `.kiro/specs/hosting/` | The same three files for the two hosts: the container (`apps/host`) and Cloudflare Workers + Durable Objects (`apps/edge`) |
+| `.kiro/steering/` | Eight files. Always included: `product`, `tech`, `structure`, `privacy`, `invariants`, `deploy-baton`. Included when a file that matches is read: `voice` (`apps/noppera/src/copy/**`). Manual: `run-checks` (type `/run-checks`) |
+| `.kiro/hooks/dev.json` | Nine hooks (below) |
 | `.kiro/settings/mcp.json` | The Deploy Baton MCP server, so that Kiro's agent takes and releases the baton itself |
 
 ### How Kiro was used
 
-**Deploy Baton was built in Kiro end to end** (Kiro IDE 1.4.121, December 3, 2026): the spec, every task, and every test run, which was triggered by a hook and never by a shell command.
+**1. Which Kiro surfaces.** Only the Kiro IDE (1.4.121): agent chat in Autopilot mode, the Specs panel, hooks, steering and MCP. The Kiro CLI was not used, and there are no custom agents (there is no `.kiro/agents`).
 
-1. **Spec.** Kiro's agent was given a one-page brief and wrote `requirements.md`, `design.md` and `tasks.md`, with the steering files included. While reading the kit it found four behaviours that shaped the design (for example: creating a token records no idempotency key, so a resent first take needs its own check) and left one decision open for the owner as a task.
-2. **Hooks while writing the spec.** Saving the spec fired `spec-coverage-on-requirements-save`; the agent listed which correctness properties had no test yet and scheduled them as tasks.
-3. **Implementation, task by task.** Core and property tests, then the server, the CLI, the GitHub Actions action and the demo. Every save fired `deploy-baton-tests-on-save`, and the agent fixed the code from what the hook reported.
-4. **What went wrong.** Twice the tests showed that Kiro's spec disagreed with how the kit really behaves (a refused request leaves no idempotency record; the kit checks "not the holder" before "pass to yourself"). The spec was corrected, not the test.
-5. **The agent became a caller.** The owner set the theme, humans and AI agents contending for one thing, and Kiro extended its own spec: an MCP server, a fencing number, and the re-run key. It judged that the kit's hop version already is a fencing number (so the kit did not change), and found a hole on its own: a resent old `received` would have handed a stale caller the new holder's number, so the core answers `lost` instead. Then, in a new chat, Kiro's agent followed the steering file: it called `baton_take` through MCP at the same instant as a CLI and a CI job, won, and released the baton to the next in line when told the deploy was done.
-6. **Checked from outside.** The type check and the break-it run were done from a terminal. Six of seven breaks were caught; the seventh (a derived key that ignored the caller's name) was sent back to Kiro, which added the missing property. A reviewer then asked for a way to let go of the baton without naming anyone; that went back through the spec too. One file was written by hand: Kiro's own permission rules stop its agent from writing under `.kiro/settings`, so `mcp.json` was created from the text in the spec.
+**2. Spec or chat.** Anything with an invariant went through a spec; wording, screens and small fixes went through chat.
 
-**The kit and the first sample** were implemented against the specs in `.kiro/specs` with a terminal coding agent. Kiro then verified them, and its hooks now guard every change to them:
+- *A spec, end to end: the holder's lease.* Requirement 17 ("a dead holder must not block a target forever") in `deploy-baton/requirements.md`, then Correctness Property 11 in `design.md`, then `apps/deploy-baton/test/lease.pbt.test.ts`: fast-check tests that Kiro's agent wrote from the spec, then the code (`holdMs`, `isExpired`, the release of an expired hold). Saving each file ran its hooks, and the agent fixed the code from what the hooks reported.
+- *A chat, no spec: a type error in the Worker.* `tsc -p tsconfig.worker.json` in `apps/edge` failed with `TS2591: Cannot find name 'node:crypto'` (the kit imports it; Workers provide it at run time through `nodejs_compat`). One chat message with the error text was enough: Kiro added a four-line type declaration under `apps/edge/types-worker` and changed nothing else.
+- *What the spec bought.* Twice the tests showed that Kiro's first spec disagreed with how the kit really behaves (a refused request leaves no idempotency record; the kit checks "not the holder" before "pass to yourself"), and the spec was corrected, not the test. Property 10 (every kind of caller, one right) was flaky at first, and the requirement it validates (5.2: a refused request records nothing) showed that the test was wrong, not the code. The rule "only `bin/mcp.ts` imports the SDK" (Requirement 14.11, checked by `test/config.test.ts`) later stopped a stray file: a demo script written by hand for the video imported the SDK from `demo/`, the test failed on the next run, and the script was moved out of the repository.
+- *The agent became a caller.* The owner set the theme, humans and AI agents contending for one thing, and Kiro extended its own spec: an MCP server, a fencing number, and the re-run key. It judged that the kit's hop version already is a fencing number (so the kit did not change), and found a hole on its own: a resent old `received` would have handed a stale caller the new holder's number, so the core answers `lost` instead.
+- *Checked from outside.* The type check and the break-it run were done from a terminal. Six of seven breaks were caught; the seventh (a derived key that ignored the caller's name) was sent back to Kiro, which added the missing property.
 
-- An agent edit of `apps/noppera/src/game/rule.ts` ran `noppera-tests-on-save` and `privacy-guard-on-save`, and nothing else.
-- An agent edit that removed the `rev` condition from the memory store ran `kit-invariants-on-save`, which failed.
-- The five always-on steering files were included in the chat.
+**3. Hooks.** Nine hooks in `.kiro/hooks/dev.json`, of two kinds (table below).
 
-**Spec or chat.** Anything with an invariant went through a spec: the kit, the rule for one try at the ghost, the deploy core. Wording and screens were iterated in chat, with `voice.md` as steering.
+- *Command hooks* run a package's tests when the agent saves a file in it (`scripts/hook-test.sh`), run the privacy guard on app code, and, after a spec task finishes, run every test with 2,000 runs per property.
+- *Agent hooks* give the agent a prompt: check the wording against `voice.md` when the copy is saved, and, when a spec file is saved, list each correctness property that has no test.
+- Honest limit: Kiro hands a hook's stdout to the agent only when the hook exits 0. A failing hook's text reaches the agent only through stderr, so `hook-test.sh` prints the failing property, its shrunk counterexample and the last lines of the run to stderr, so the agent sees a short excerpt, not the whole log. Kiro's file hooks fire when the agent saves a file, not when you save by hand.
+- What it did, for example: an agent edit of `apps/noppera/src/game/rule.ts` ran `noppera-tests-on-save` and `privacy-guard-on-save`, and nothing else. An agent edit that removed the `rev` condition from the memory store ran `kit-invariants-on-save`, which failed.
+
+**4. Steering and MCP.** Six steering files are always included (`product`, `tech`, `structure`, `privacy`, `invariants`, `deploy-baton`), `voice` is included when the app's wording is read, and `run-checks` is manual. `.kiro/settings/mcp.json` registers the Deploy Baton MCP server under the name `kiro-agent`; only `baton_status` is auto-approved. Under `deploy-baton.md` Kiro's own agent takes the deploy baton through that server, before anything that deploys: in the three-way race above it called `baton_take` at the same instant as a CLI and a CI job, won, and released the baton to the next in line when told the deploy was done. One file was written by hand: Kiro's own permission rules stop its agent from writing under `.kiro/settings`, so `mcp.json` was created from the text in the spec.
+
+**What was not written in Kiro.** The kit core and the first sample (the ghost) were written on December 3 with a terminal coding agent, from Kiro-format specs kept in `.kiro/specs`. Kiro then checked them (see the screenshots below), and its hooks now guard every change to them. Everything from sample 2 on was specified and written by Kiro's agent: Deploy Baton, the MCP server, the fencing number, the lease, both hosts (`apps/host`, `apps/edge`), and the ghost's sound and ink redesign. By hand since then: a few one-line fixes (a comment, a test's arrow body, a wait in the e2e script) and the scripts under `infra/aws` and `docs/tapes`.
 
 | | |
 |---|---|
@@ -162,6 +182,8 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 | `kit-invariants-on-save` | The agent saves kit code or tests | Runs the kit's property tests |
 | `noppera-tests-on-save` | The agent saves sample 1 or its tests | Runs its tests |
 | `deploy-baton-tests-on-save` | The agent saves sample 2 or its tests | Runs its tests |
+| `host-tests-on-save` | The agent saves a file under `apps/host` | Runs the host tests (both samples through one server) |
+| `edge-tests-on-save` | The agent saves a file under `apps/edge` | Runs the edge tests (store contract, routing, alarm hand-over) |
 | `privacy-guard-on-save` | The agent saves app code | Fails if an image could be kept or sent |
 | `voice-check-on-copy-save` | The agent saves the wording | Asks the agent to check it against the voice rules, and that English and Japanese have the same keys |
 | `spec-coverage-on-requirements-save` | The agent saves a spec file | Asks the agent to find properties without a test |
@@ -173,7 +195,7 @@ When tests fail, the hook hands the agent the failing property and its shrunk co
 
 ### Open it in Kiro and check
 
-1. Open this folder in Kiro. The **Specs** panel shows the three specs; the **Agent Hooks** panel shows the seven hooks.
+1. Open this folder in Kiro. The **Specs** panel shows the four specs; the **Agent Hooks** panel shows the nine hooks.
 2. Type `/run-checks` in the chat. The agent runs the tests, the deeper run, the privacy guard and the type checks, then walks through the correctness properties and reports any without a test.
 3. Ask the agent to break a promise: *"In `packages/kit/src/store/memory.ts`, remove the condition on `rev` in `commit`."* When it saves, `kit-invariants-on-save` fails with a counterexample. Undo the change.
 
@@ -184,32 +206,33 @@ Kiro's file hooks fire when the agent saves a file, not when you save by hand.
 ```
 packages/kit/        the kit: decide (pure), stores (memory, DynamoDB, fault injection), the store contract
 apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local server, the screens, e2e (the e2e takes the real ghost, so it runs only against localhost unless `--allow-remote` is given)
-apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, demos
+apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, the read-only board, demos
+apps/edge/           the public demo: both samples on Cloudflare Workers + Durable Objects (one object per baton, alarms for the end of a hold)
+apps/host/           one Node process that serves both samples (ghost at /, Deploy Baton at /baton)
 .kiro/               specs, steering, hooks
+.github/workflows/   ci.yml: tests, type checks, and the action run once on a runner
 docs/                break-it.md (the 47 breaks), kiro/ (screenshots), tapes/ (vhs scripts that record the terminal demos)
-apps/edge/           both samples on Cloudflare Workers + Durable Objects (one object per baton, alarms for the end of a hold)
-apps/host/           one process that serves both samples (ghost at /, Deploy Baton at /baton)
-Dockerfile           one container for apps/host (the fallback to apps/edge)
-scripts/             build-site.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh
-infra/aws/           deploy script for the public demo (Amazon ECS Express Mode)
+Dockerfile           one container for apps/host (a fallback to apps/edge, never deployed)
+scripts/             build-site.sh, build-edge.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh
+infra/aws/           a fallback container deploy script (Amazon ECS Express Mode), never run
 ```
 
 ## Status
 
-Works today: the kit with its property tests, and both samples end to end, on localhost and on the public address above (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)). The ghost's end-to-end run and the baton's two-callers race passed against the public address. Note that the ghost's run (`apps/noppera/e2e/solo.mjs`) takes the real ghost on the server it is pointed at, so it now refuses any base that is not localhost / 127.0.0.1 unless you add `--allow-remote`.
-
-Both samples also run as one container (the ghost at `/`, Deploy Baton at `/baton`), checked locally:
+**Has run:** the kit with its property tests, and both samples end to end on localhost. On the public Worker (Cloudflare Workers and Durable Objects, `apps/edge`, [why Durable Objects](docs/why-durable-objects.md)): both samples, the baton's two-callers race, the smoke test with the alarm part skipped (`SMOKE_SKIP_ALARM=1`), and the ghost's end-to-end run. The alarm hand-over was checked on `wrangler dev` with a short hold. Note that the ghost's run (`apps/noppera/e2e/solo.mjs`) takes the real ghost on the server it is pointed at, so it refuses any base that is not localhost / 127.0.0.1 unless you add `--allow-remote`. The container (`apps/host`) was built and run locally:
 
 ```sh
 docker build -t one-baton . && docker run --rm -p 8080:8080 one-baton
 BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take prod/web --as you
 ```
 
-Not done yet:
+**Not yet:**
 
-- The alarm hand-over on the deployed Worker (the hold there is 10 minutes; it was checked on `wrangler dev` with a short hold), and how the free plan's daily limits hold up under real visitors.
-- Hosting in a container. The container has not been deployed yet; the script for it is in [`infra/aws`](infra/aws) (one instance, because both samples keep state in memory). The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
+- The alarm hand-over on the deployed Worker with its real 10-minute hold, and how the free plan's daily limits hold up under real visitors.
+- The DynamoDB store: it is written, and it has not run against DynamoDB.
+- The GitHub Action on a runner: `.github/workflows/ci.yml` now does that, and it has not run on GitHub yet.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
+- The container has never been deployed, and `infra/aws` has never been run. The public demo does not use them.
 - Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.
 
 ## License
@@ -218,4 +241,4 @@ MIT. See [`LICENSE`](LICENSE).
 
 ---
 
-日本語の要約：世界に1つしかないものを、増やさず・なくさずに人や AI エージェントのあいだで渡すためのキットです。同時アクセス・再送・クラッシュがあっても「持ち主は常に1人」「受け渡しはちょうど1回」を守り、それをプロパティベースのテストで確かめています。見本は2つ：世界に1体の「のっぺらぼう」を変顔の真似で奪い合うゲームと、チームに1本の「本番デプロイ権」を、人（CLI）・CI・Kiro のエージェント（MCP）が取り合う Deploy Baton です。顔は57個の数字だけで扱い、映像は表示も保存も送信もしません。いま動くのは localhost のデモです。
+日本語の要約：世界に1つしかないものを、増やさず・なくさずに人や AI エージェントのあいだで渡すためのキットです。同時アクセス・再送・クラッシュがあっても「持ち主は常に1人」「受け渡しはちょうど1回」を守り、それをプロパティベースのテストで確かめています。見本は2つ：世界に1体の「のっぺらぼう」を変顔の真似で奪い合うゲームと、チームに1本の「本番デプロイ権」を、人（CLI）・CI・Kiro のエージェント（MCP）が取り合う Deploy Baton です。顔は57個の数字だけで扱い、映像は表示も保存も送信もしません。Cloudflare Workers と Durable Objects で公開しており（https://one-baton-kit.one-baton-edge.workers.dev 、のっぺらぼうは `/`、Deploy Baton の閲覧専用ボードは `/baton`）、手元でも動かせます。

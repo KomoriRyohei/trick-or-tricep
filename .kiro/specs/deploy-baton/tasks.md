@@ -17,7 +17,7 @@ The hook `deploy-baton-tests-on-save` runs the package's tests on every save und
 - [x] 2. Core (`src/baton.ts`)
   - [x] 2.1 `normalizeName`, the token id and key checks, `describe` (the pure status mapping, with `leftMs`)
     - _Requirements: 1.6, 2.7, 6.1_
-  - [x] 2.2 `createBaton({ now, store })`: the kit with `policy: "directed"`, `maxHold` 30 min, `deliveryLease` 10 min, `maxRetries: 64`, `memoryStore`
+  - [x] 2.2 `createBaton({ now, store })`: the kit with `policy: "directed"`, `maxHold` the configurable hold time (`holdMs`, default 10 min, Requirement 17), `deliveryLease` 10 min, `maxRetries: 64`, `memoryStore`
     - _Requirements: 3.5, 4.3, 4.5, 12.1_
   - [x] 2.3 `take`: create the token with `payload: { createdBy, createdKey }`, answer `received` to the creating take, otherwise `kit.claim`; map every outcome and error
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 4.2, 4.4, 5.4_
@@ -33,7 +33,7 @@ The hook `deploy-baton-tests-on-save` runs the package's tests on every save und
     - **Validates: Requirements 1.1, 1.2, 4.1, 4.2, 4.4, 4.5**
   - [x] 3.3 **Property 2: A resend gives the same answer and changes nothing**, and **Property 3: Always one holder, and the holder is never queued**
     - **Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5, 1.3, 4.1, 2.1, 2.2, 6.1, 6.2, 6.4**
-  - [x] 3.4 **Property 4: The hold limit and the delivery lease** (exact at 30 min and 10 min, minus 1 ms), and **Property 5: Only the holder passes, and a refusal changes nothing**
+  - [x] 3.4 **Property 4: The hold limit and the delivery lease** (exact at the hold time and at 10 min, minus 1 ms; the tests set the hold time explicitly, and the default is 10 min), and **Property 5: Only the holder passes, and a refusal changes nothing**
     - **Validates: Requirements 1.5, 1.7, 3.1, 3.2, 3.3, 3.4, 3.5, 2.1 to 2.9, 1.6**
   - [x] 3.5 Break the code on purpose, one way at a time, and check that the matching test fails: no creating-key check (Property 2), the kit's default `maxRetries` (Property 1), `>` instead of `>=` at a limit (Property 4), anyone takes an expired hold (Property 4), no self-pass check (Property 5), the holder left in the queue after a pass (Property 3). Put the result in a comment at the top of the test file, then restore the code
 
@@ -71,11 +71,14 @@ The hook `deploy-baton-tests-on-save` runs the package's tests on every save und
   - [x] 7.3 The two commands for the two terminals in the README (`AT=$(( ($(date +%s) + 5) * 1000 ))`)
     - _Requirements: 10.4_
 
-- [ ] 8. (Optional) Status page
-  - [ ] 8.1 `index.html` and `src/page.ts` served at `GET /`: holder, state, time left, queue, re-read every 3 seconds, read only. Erasable syntax only, relative imports with `.ts`
-    - _Requirements: 11.1, 11.2, 11.3_
-  - [ ] 8.2 An example test that `GET /` returns the page and that the page's script contains no call to `take` or `pass`
-    - _Requirements: 11.2_
+- [x] 8. Board at `/baton` (was the optional status page; read only, on both hosts). Written and tests added; the tests have not been seen to run yet, and the page has not been looked at in a browser (owner)
+  - [x] 8.1 `src/board.ts` (`boardView`, `pollDue`, `spanText`), `src/board-client.ts`, `src/board-page.ts` (`boardPage`): holder or free, fence, time held, time left as draining ink, queue in order, re-read every 5 seconds while visible, stop when hidden and after 10 minutes without a touch. Erasable syntax only, relative imports with `.ts`
+    - _Requirements: 11.1 to 11.6_
+  - [x] 8.2 Serving: `apps/edge/src/router.ts` and `apps/host/server.ts` return the page for `/baton` and `/baton/` (with or without `?token=`); the script as `/board/*.js` (`apps/edge/build/assets.ts` for the edge, stripped on request on the host). The JSON API is unchanged
+    - _Requirements: 11.1, 11.2_
+  - [x] 8.3 **Property 12: The board shows what the baton says** (`test/board.pbt.test.ts`), the routing examples in `apps/edge/test/router.test.ts` and `apps/host/test/host.test.ts`: the page has no control that writes
+    - **Validates: Requirements 11.1 to 11.6**
+  - [ ] 8.4 Break it and check (the owner): show the holder of a released token, drop the age from `leftMs`, add a button to the page. Each must make `board.pbt.test.ts` fail
 
 - [x] 9. Checkpoint
   - `corepack pnpm -r test` passes, and `PBT_RUNS=2000 corepack pnpm -r test` passes (the kit's tests are untouched)
@@ -149,16 +152,16 @@ The rule for every task below: write the tests first, never weaken one, keep `pa
   - [x] 15.5 Create `.kiro/settings/mcp.json` (the entry of Requirement 14.14) and `.kiro/steering/deploy-baton.md` (the text in design.md). The agent is not allowed to write under `.kiro/settings/`, so the owner created `mcp.json` from design.md ("Kiro registration"); the steering file was written by the agent
     - _Requirements: 14.14, 14.15_
 
-- [ ] 16. Every kind of caller, and the re-run (Requirements 16 and 8.8)
+- [ ] 16. Every kind of caller, and the re-run (Requirements 16 and 8.8). Open: 16.4 is not finished
   - [x] 16.1 Tests first: `test/mixed.pbt.test.ts` with **Property 10: Every kind of caller, one right** (MCP handlers, `run` of the CLI, and the core directly, on one store, at the same moment and in mixed sequences), and in `test/key.pbt.test.ts` the attempt for **Property 6** (changing only `GITHUB_RUN_ATTEMPT` changes the key; the same run and attempt keep it; no attempt works as before)
     - **Validates: Requirements 14.2, 14.3, 14.6, 16.1, 16.2, 16.3, 16.4, 4.1, 8.14, 8.15**
   - [x] 16.2 `src/cli.ts` `deriveKey`: put `GITHUB_RUN_ATTEMPT` (when set) in the hashed JSON object; update the existing key tests only where the hash input changed
     - _Requirements: 8.8, 8.14, 8.15_
-  - [ ] 16.3 README: the three-way race (a human CLI, a CI-like name, and the Kiro agent calling `baton_take` with `at`), with the prompt to say to the agent; how to register the MCP server in Kiro; the re-run now gets through
+  - [x] 16.3 README: the three-way race (a human CLI, a CI-like name, and the Kiro agent calling `baton_take` with `at`), with the prompt to say to the agent; how to register the MCP server in Kiro; the re-run now gets through
     - _Requirements: 16.5, 8.14_
-  - [ ] 16.4 Break it and check, one way at a time, and put the result in a comment at the top of the test file as in task 3.5: give the fence from a recorded answer without reading the token (Property 8), count the fence by hand instead of the version (Property 8), accept a lower number in the guard (Property 9), let an `as` argument change the name (Property 10), leave the attempt out of the key (Property 6)
+  - [ ] 16.4 *Not finished: `docs/break-it.md` records the breaks of the stale resent `received`, `check` (who, number), the guard (older number, forgotten number) and the attempt in the key, and they were caught. Not recorded: the fence counted by hand instead of the version, and an `as` argument changing the name (Property 10). No comment about this is at the top of the test files.* Break it and check, one way at a time, and put the result in a comment at the top of the test file as in task 3.5: give the fence from a recorded answer without reading the token (Property 8), count the fence by hand instead of the version (Property 8), accept a lower number in the guard (Property 9), let an `as` argument change the name (Property 10), leave the attempt out of the key (Property 6)
     - _Requirements: 15.4, 15.9, 14.3, 8.14_
-  - [ ] 16.5 Checkpoint: `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing changed under `packages/kit`, and one three-way race run by hand with Kiro
+  - [x] 16.5 Checkpoint (ticked on the owner's word; the three-way race with Kiro is `docs/kiro/06-three-way-race-kiro-agent-wins.png`): `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing changed under `packages/kit`, and one three-way race run by hand with Kiro
     - _Requirements: 12.1, 16.5_
 
 ## The holder's lease (Requirement 17)
@@ -176,7 +179,7 @@ The rule for every task below: no change under `packages/kit`. The expiry is the
     - _Requirements: 17.7_
   - [x] 17.5 `scripts/demo-lease-expiry.sh` and the README of the app (the setting, the table of answers after an expiry, the demo)
     - _Requirements: 17.5, 17.6_
-  - [ ] 17.6 Break it and check, one way at a time, and put the result in a comment at the top of `test/lease.pbt.test.ts`: judge `expired` with `>` instead of `>=` (Property 11 and `lease.test.ts`), leave the expired test out of `check` (Property 11), let the expired holder's `take` answer `already-holding` (Property 11), skip the release of an expired hold for an empty queue (`lease.test.ts`)
+  - [ ] 17.6 *Not finished: no result comment is at the top of `test/lease.pbt.test.ts`, and `docs/break-it.md` has no row for these four breaks.* Break it and check, one way at a time, and put the result in a comment at the top of `test/lease.pbt.test.ts`: judge `expired` with `>` instead of `>=` (Property 11 and `lease.test.ts`), leave the expired test out of `check` (Property 11), let the expired holder's `take` answer `already-holding` (Property 11), skip the release of an expired hold for an empty queue (`lease.test.ts`)
     - _Requirements: 17.2, 17.3_
-  - [ ] 17.7 Checkpoint (the owner runs it): `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing under `packages/kit`, and `./scripts/demo-lease-expiry.sh` by hand
+  - [x] 17.7 Checkpoint (ticked on the owner's word; the lease demo is `docs/demo-lease-expiry.gif`): `corepack pnpm -r test`, `PBT_RUNS=2000`, `tsc --noEmit`, `./scripts/guard-privacy.sh`, `git status` shows nothing under `packages/kit`, and `./scripts/demo-lease-expiry.sh` by hand
     - _Requirements: 12.1, 17.1 to 17.8_

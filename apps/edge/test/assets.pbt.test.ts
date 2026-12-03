@@ -49,7 +49,7 @@ describe("dist/edge from the real sources", () => {
   it("has the page, the modules the page loads, the model and the wasm, and no import points at a file that is not there", () => {
     expect(checkEntries(entries)).toEqual([]);
     const paths = entries.map((e) => e.path);
-    for (const p of ["index.html", "src/client/main.js", "src/face/pose.js", "src/copy/index.js", "models/face_landmarker.task", "mediapipe/wasm/vision_wasm_internal.wasm", "_headers"]) expect(paths).toContain(p);
+    for (const p of ["index.html", "src/client/main.js", "src/face/pose.js", "src/copy/index.js", "board/board.js", "board/board-client.js", "models/face_landmarker.task", "mediapipe/wasm/vision_wasm_internal.wasm", "_headers"]) expect(paths).toContain(p);
   });
 
   it("emits no .ts file, loads the .js entry, and sends none of the server-side code", () => {

@@ -2,11 +2,11 @@
 
 ## Overview
 
-- One target = one token of the kit (`tokenId` such as `"deploy:web"`). The kit is built with `policy: "directed"`, `maxHold` 30 minutes, `deliveryLease` 10 minutes, and `memoryStore`. That there is always exactly one holder, that a handover is one conditional write, and that a resend returns the first answer, are guaranteed by the kit as it is. This app adds names, a thin core, a server, a CLI, and an action
+- One target = one token of the kit (`tokenId` such as `"deploy:web"`). The kit is built with `policy: "directed"`, `maxHold` the hold time (a setting, `holdMs`, 10 minutes by default; Requirement 17), `deliveryLease` 10 minutes, and `memoryStore` (on the public Worker, a store over one Durable Object per baton). That there is always exactly one holder, that a handover is one conditional write, and that a resend returns the first answer, are guaranteed by the kit as it is. This app adds names, a thin core, a server, a CLI, and an action
 - Nothing under `packages/kit` changes. The kit does everything this sample needs. Three places where the kit's behavior shapes the design are written down below ("How the kit's behavior shapes the core")
 - The core is a small module of four operations, `status`, `take`, `pass` and `check`. The clock is a parameter. The server, the CLI, the MCP server, and the tests all use the same core (the MCP server and the CLI through the HTTP server)
 - The theme is one unique thing that humans and AI agents contend for. A human at a CLI, a CI job and a Kiro agent (through an MCP server) take the same token under the same rules, and a fencing number (the kit's hop version) lets a deploy target refuse a holder who lost the baton and acts late
-- Everything runs on localhost. The state is memory and vanishes when the server stops
+- It runs in two places with the same request logic (`src/api.ts`): locally (`server.ts`, `127.0.0.1`, state in memory that vanishes when the server stops; `apps/host` serves both samples in one process), and on the public Worker (`apps/edge`, one Durable Object per baton; see `.kiro/specs/hosting`)
 
 ## Architecture
 
@@ -158,7 +158,7 @@ The core reads the time only through `options.now`, and each operation reads it 
 | POST | `/api/pass` | `{ token, as, to, key }`, or `{ token, as, key }` for a release | 200 `handed` / `released`, 404 `no-such-token`, 409 `not-holder` / `self-pass` / `key-reused` / `busy` |
 | GET | `/api/check?token=&as=&fence=` | — | 200 `current`, 409 `stale`, 404 `no-such-token`, 400 `bad-input` |
 
-Every answer is JSON. A body that is not an object of exactly those string keys, or is larger than 4 KB, is 400 `bad-request`. The server logs one line per request with the command, the token, the name, and the answer, and nothing else (no address, no User-Agent). It binds `127.0.0.1` only. `GET /` is the optional status page.
+Every answer is JSON. A body that is not an object of exactly those string keys, or is larger than 4 KB, is 400 `bad-request`. The server logs one line per request with the command, the token, the name, and the answer, and nothing else (no address, no User-Agent). It binds `127.0.0.1` only. This server has no page; the board (Requirement 11) is served by the two hosts, at `/baton`.
 
 ### CLI (`bin/baton.ts`, `src/cli.ts`)
 
@@ -211,9 +211,15 @@ Inputs go through `env`, never into the script text, so a value cannot inject a 
 
 `node demo/race.ts --as alice --at <epoch ms> --token deploy:demo`: sleeps until `--at`, then calls `run(["take", token], …)` of the CLI with the key derived as for any run. It prints `alice: received (fence 0)` or `bob: queued (1)` and exits with the CLI's code. The README gives the two commands, with `AT=$(( ($(date +%s) + 5) * 1000 ))` shared between the two terminals. Both requests leave in the same millisecond, and the kit decides who wins.
 
-### Status page (optional)
+### Board (`/baton`, read only; Requirement 11)
 
-One `index.html` and `src/page.ts`, served at `/`. It polls `/api/status` every 3 seconds and shows the holder, the state, the time left, and the queue. It only reads.
+Four files in `apps/deploy-baton/src`, and no change to the JSON API:
+
+- `board.ts`: pure, no import, no DOM, so the tests and the browser run the same file. `boardView(answer, ageMs)` turns one answer of `/api/status` (any status code; any value at all) into the board's view: `held`, `delivered`, `free` (a token that does not exist yet, or one that was let go, is free and not an error), `invalid` or `unreadable`, with the holder, the fence, the time held and left (counted on between two reads by `ageMs`), `fraction` (the length of the ink line), `expired`, and the queue in order. `pollDue(state, now)` is the ghost's polling rule (`apps/noppera/src/client/poll.ts`) with an interval of 5 seconds: never while the tab is hidden, never after 10 minutes without a touch. `spanText` writes a time for people.
+- `board-client.ts`: the script. It reads `<page address>/api/status?token=` (default `deploy:web`, `?token=` changes it), paints with `textContent` only, and checks `pollDue` once a second. It has no `POST` and no control.
+- `board-page.ts`: `boardPage(batonUrl)`, the HTML as a string with no import (so the Worker can use it): the ghost page's paper, ink and serif; no cards; red only for a hold that ran out, a refusal and the queue's numbers. Under the board: the CLI commands with this address filled in, and one line saying that an agent can hold the baton through the MCP server. The address is escaped.
+- Serving: `GET /baton` and `GET /baton/` (any query) return the page, on the edge Worker (`apps/edge/src/router.ts`, no Durable Object is woken) and on `apps/host`. The script is `/board/board-client.js` and `/board/board.js`: the edge build writes them into `dist/edge` with the types stripped (`build/assets.ts`), and `apps/host` strips them on request. The standalone server (`server.ts`) has no page.
+- The board never writes. Names are labels, not accounts, so a public take or pass button would let anyone block a deploy.
 
 ### MCP server (`bin/mcp.ts`, `src/mcp-tools.ts`)
 
@@ -395,6 +401,12 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 
 **Validates: Requirements 17.1 to 17.5, 4.1, 15.2, 15.9, 3.1, 1.7**
 
+### Property 12: The board shows what the baton says
+
+*For any* status answer of the real baton (a token held for any time with any queue, a hold that ran out, a token let go with nobody waiting, a token that does not exist), `boardView` shows the same holder, the same queue in the same order, and the time left and held that the answer has, counted on by the time since it was read; a token that does not exist is `free` and not an error; the time left never goes below 0 or up with time, the ink fraction stays from 0 to 1, and `expired` is true exactly when no time is left. *For any* value at all, `boardView` does not throw. `pollDue` is false while the tab is hidden and after 10 minutes without a touch, and otherwise true exactly when 5 seconds have passed. The page has no control that writes, and the address it is given never becomes markup.
+
+**Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5, 11.6**
+
 ## Error Handling
 
 | Situation | Core answer | Server | CLI output and exit |
@@ -432,5 +444,6 @@ The properties are in `apps/deploy-baton/test/*.pbt.test.ts`. fast-check, and th
 - **MCP examples** (`test/mcp-tools.test.ts`, no process, handlers called directly against a server on port 0): each tool's text line and structured answer; `holding`; `isError`; an `as` in the arguments never changes the name that is sent; the key is the given `key` or a made one, and a repeated call with it gives the first answer; `at` waits (with an injected clock and sleep), a past `at` sends at once, an `at` more than 5 minutes ahead is `bad-input` and sends nothing; `queued` and `lost` add the holder; an unreachable server gives `isError` after 3 tries with one key. `createTools` throws for an invalid name
 - **Config examples** (`test/config.test.ts`): `.kiro/settings/mcp.json` has the entry of Requirement 14.14 and only `baton_status` in `autoApprove`; `.kiro/steering/deploy-baton.md` has `inclusion: always` and names the four tools and the rules of Requirement 14.15; `action.yml` has the output `fence`
 - **Check and fence examples**: `baton check` exit codes, and `GITHUB_OUTPUT` getting `fence=<n>` (with an injected append function); `demo/deploy.ts` with an in-memory `io`
-- **Not verified**: the MCP server running inside Kiro with a real model (the handlers are tested; the SDK wiring in `bin/mcp.ts` is checked by hand, once, with Kiro's MCP panel and a three-way race). The action running on a real GitHub runner (the repository has no workflow that uses it; the file is checked only by reading it). Behavior across more than one server process (the store is memory). Authentication: a name is a label, and anyone who can reach the server can claim any name
+- **Not verified**: the MCP server running inside Kiro with a real model (the handlers are tested; the SDK wiring in `bin/mcp.ts` is checked by hand, once, with Kiro's MCP panel and a three-way race). The action running on a real GitHub runner (`.github/workflows/ci.yml` starts the server on the runner's localhost and uses the action against it once; until that workflow has run on GitHub, the action has been checked only by reading it and by `test/action.test.ts`).
+- **Board examples and property** (`test/board.pbt.test.ts`, `apps/edge/test/router.test.ts`, `apps/host/test/host.test.ts`): `boardView` of the real baton's status (holder, queue order, time left, expired, released, a token that does not exist is free, a bad token is invalid, any value never throws, counting on between reads never goes out of range), `pollDue`, `spanText`, the page has no control that writes and escapes its address; both hosts return the page for `/baton`, `/baton/` and either with a token, and the script files; `/baton/api/status` of an unknown token keeps answering 404 `no-such-token`. Not checked: the page in a real browser (the owner looks at it) Behavior across more than one server process (the store is memory). Authentication: a name is a label, and anyone who can reach the server can claim any name
 - **Decision made (was task 10)**: a CI re-run keeps `GITHUB_RUN_ID` and gets a new `GITHUB_RUN_ATTEMPT`. The owner decided to put the attempt in the derived key when it is set (Requirement 8.8). A job that was queued and is re-run after it has been passed the token now decides afresh and can get through. One attempt keeps one key, so it never takes or queues twice. Across attempts the kit queues a name only once and answers `already-holding` to a holder, so a re-run does not take or queue twice either. The key tests of Property 6 change only the attempt

@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join, relative } from "node:path";
+import { BOARD_FILES } from "../../deploy-baton/src/board-page.ts";
 
 /** Static Assets: the largest file a Worker version may hold (25 MiB, Workers Free and Paid). */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
@@ -60,6 +61,12 @@ export function collectEntries(repoRoot: string, siteDir: string): Entry[] {
     }
   }
 
+  // The script of Deploy Baton's board (/baton): board.ts and board-client.ts, served as /board/*.js.
+  for (const name of BOARD_FILES) {
+    const source = readFileSync(join(repoRoot, "apps", "deploy-baton", "src", `${name}.ts`), "utf8");
+    entries.push({ path: `board/${name}.js`, text: stripAndRewrite(source) });
+  }
+
   for (const file of walk(siteDir)) {
     entries.push({ path: relative(siteDir, file).split(/[\\/]/).join("/"), from: file });
   }
@@ -74,14 +81,14 @@ export function checkEntries(entries: readonly Entry[]): string[] {
   for (const e of entries) {
     const size = "text" in e ? Buffer.byteLength(e.text) : statSync(e.from).size;
     if (size > MAX_ASSET_BYTES) problems.push(`${e.path} is ${size} bytes, over the Static Assets limit of ${MAX_ASSET_BYTES}`);
-    if ("text" in e && e.path.startsWith("src/")) {
+    if ("text" in e && (e.path.startsWith("src/") || e.path.startsWith("board/"))) {
       for (const spec of relativeImports(e.text)) {
         const target = new URL(spec, `https://x/${e.path}`).pathname.slice(1);
         if (!paths.has(target)) problems.push(`${e.path} imports ${spec}, which is not in the build (${target})`);
       }
     }
   }
-  for (const needed of ["index.html", "src/client/main.js", "models/face_landmarker.task", "mediapipe/vision_bundle.mjs"]) {
+  for (const needed of ["index.html", "src/client/main.js", "board/board-client.js", "board/board.js", "models/face_landmarker.task", "mediapipe/vision_bundle.mjs"]) {
     if (!paths.has(needed)) problems.push(`${needed} is missing`);
   }
   return problems;

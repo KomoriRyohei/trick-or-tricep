@@ -84,11 +84,15 @@ describe("routing", () => {
     expect([b.status, await b.json()]).toEqual([400, { error: "bad-input" }]);
     const c = await send(env, "/baton/nothing-here");
     expect([c.status, await c.json()]).toEqual([404, { error: "not-found" }]);
-    // /baton itself, opened in a browser, is a help page with this address in it. It needs no state either.
-    for (const path of ["/baton", "/baton/"]) {
+    // /baton itself, opened in a browser, is the read-only board with this address in its commands. It needs no state either,
+    // with or without a token in the query (the page's script asks /baton/api/status for it).
+    for (const path of ["/baton", "/baton/", "/baton?token=deploy:api", "/baton/?token=deploy:api"]) {
       const page = await send(env, path);
       expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
-      expect(await page.text()).toContain("export BATON_URL=");
+      const body = await page.text();
+      expect(body).toContain("export BATON_URL=https://example.test/baton\n");
+      expect(body).toContain('src="/board/board-client.js"');
+      expect(body).not.toMatch(/<(button|form|input)\b/); // the board never writes
     }
     const d = await post(env, "/baton/api/take", "x".repeat(5000));
     expect([d.status, await d.json()]).toEqual([400, { error: "bad-request" }]);

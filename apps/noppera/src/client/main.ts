@@ -48,6 +48,8 @@ document.documentElement.lang = lang;
 document.title = t.page.title;
 for (const node of document.querySelectorAll<HTMLElement>("[data-i18n]")) node.textContent = t.page[node.dataset.i18n as keyof Copy["page"]];
 for (const node of document.querySelectorAll<HTMLElement>("[data-i18n-aria]")) node.setAttribute("aria-label", t.page[node.dataset.i18nAria as keyof Copy["page"]]);
+// The tuning panel (the numbers, the "not copying" mark) is for whoever sets the threshold: `?debug` only.
+$("tuning").hidden = !params.has("debug");
 
 // Sound: Web Audio only, played and never recorded. The first tap on the page unlocks it (iOS plays nothing before one).
 const sound = createSound((() => { try { return localStorage; } catch { return undefined; } })());
@@ -103,6 +105,8 @@ const say = (message: string, sub = "", tone: "" | "red" | "ok" = "") => {
   $("msg").textContent = message;
   $("msg").className = "msg " + tone;
   $("sub").textContent = sub;
+  // The line for first-timers sits under the main instruction, and only while that instruction is on the screen.
+  $("how").hidden = message !== t.look.inviteMsg;
 };
 
 function buttons(...list: ([label: string, action: () => void, main?: boolean] | null)[]) {

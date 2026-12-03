@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Tests (the kit's invariants, both samples, the hosts)
+        run: corepack pnpm -r test
+      - name: Type checks
+        run: corepack pnpm -r typecheck
+      - name: Privacy guard
+        run: bash ./scripts/guard-privacy.sh
+
+      # The action, once, on a real runner, against a Deploy Baton server on the runner's own localhost.
+      # The public site is not touched.
+      - name: Start a Deploy Baton server on localhost
+        run: |
+          nohup node apps/deploy-baton/server.ts > baton-server.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -s -o /dev/null "http://127.0.0.1:5180/api/status?token=deploy:ci" && exit 0
+            sleep 0.5
+          done
+          cat baton-server.log
+          exit 1
+      - name: Take the baton with the action (must be received)
+        id: first
+        uses: ./apps/deploy-baton/action
+        with:
+          token: deploy:ci
+          as: ci:first
+          url: http://127.0.0.1:5180
+      - name: The first caller got fence 0
+        env:
+          FENCE: ${{ steps.first.outputs.fence }}
+        run: test "$FENCE" = "0"
+      - name: Take it again as someone else (must be refused or queued)
+        id: second
+        continue-on-error: true
+        uses: ./apps/deploy-baton/action
+        with:
+          token: deploy:ci
+          as: ci:second
+          url: http://127.0.0.1:5180
+      - name: The second caller did not get the right to deploy
+        env:
+          OUTCOME: ${{ steps.second.outcome }}
+        run: |
+          echo "second take: $OUTCOME"
+          test "$OUTCOME" = "failure"

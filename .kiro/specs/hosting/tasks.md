@@ -32,9 +32,10 @@ Puts both samples behind one address from one container (`apps/host`). No file u
   - [x] 4.2 `apps/host/README.md`: how to run it, the environment variables, the proxy, and that exactly one instance must run
     - _Requirements: 6.5, 6.6_
 
-- [ ] 5. Checkpoint (owner)
-  - [ ] 5.1 Run `corepack pnpm --filter @one-baton/host test`, and `corepack pnpm -r test` to confirm the apps are unchanged
-  - [ ] 5.2 Build and run the image once, then check `/healthz`, the ghost page and `BATON_URL=…/baton baton status`
+- [x] 5. Checkpoint (owner)
+  - [x] 5.1 Run `corepack pnpm --filter @one-baton/host test`, and `corepack pnpm -r test` to confirm the apps are unchanged
+  - [x] 5.2 Build and run the image once, then check `/healthz`, the ghost page and `BATON_URL=…/baton baton status` (done on December 3: built, run on port 18080, the ghost's e2e and a two-callers race passed against it)
+  - The container has never been deployed anywhere (`infra/aws` is a fallback script that was never run)
 
 ---
 
@@ -81,9 +82,10 @@ A task is marked done only when its code and its test are in the repository. The
     - _Requirements: 17.4_
 
 - [ ] 12. Checkpoint (owner)
-  - [ ] 12.1 `corepack pnpm install`, then `corepack pnpm -r test`
-  - [ ] 12.2 `./scripts/build-site.sh`, then `bash scripts/build-edge.sh`
-  - [ ] 12.3 In `apps/edge`: `corepack pnpm dev -- --var BATON_HOLD_MS:3000`, then `node smoke.mjs http://127.0.0.1:8787`
-  - [ ] 12.4 `corepack pnpm typecheck` in `apps/edge`, and the ghost's e2e (`apps/noppera/e2e/solo.mjs`) against `wrangler dev`
-  - [ ] 12.5 `corepack pnpm deploy` (when the owner says OK), then `SMOKE_SKIP_ALARM=1 node smoke.mjs <workers.dev URL>`
+  - [x] 12.1 `corepack pnpm install`, then `corepack pnpm -r test`
+  - [x] 12.2 `./scripts/build-site.sh`, then `bash scripts/build-edge.sh` (the public Worker serves the built files)
+  - [x] 12.3 In `apps/edge`: `corepack pnpm dev -- --var BATON_HOLD_MS:3000`, then `node smoke.mjs http://127.0.0.1:8787` (the root README: the alarm hand-over was checked on `wrangler dev` with a short hold)
+  - [x] 12.4 `corepack pnpm typecheck` in `apps/edge`, and the ghost's e2e (`apps/noppera/e2e/solo.mjs`) against `wrangler dev`. Both typechecks pass, and the e2e passes in English and Japanese against `wrangler dev`
+  - [x] 12.5 `corepack pnpm deploy` (when the owner says OK), then `SMOKE_SKIP_ALARM=1 node smoke.mjs <workers.dev URL>` (https://one-baton-kit.one-baton-edge.workers.dev; the alarm part has NOT run on the deployed Worker with its 10-minute hold)
   - [ ] 12.6 Break each of E1, E3, E5, E7, E8 once on purpose and see its test fail (not done)
+  - [ ] 12.7 After the board change: `bash scripts/build-edge.sh` and deploy again, then open `/baton` on the public address (owner). The board's routing is tested, but the page has not been looked at in a browser

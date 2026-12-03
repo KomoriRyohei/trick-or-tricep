@@ -24,7 +24,7 @@ apps/noppera/                 # @one-baton/noppera (sample 1)
   test/                       # *.pbt.test.ts (properties), copy.test.ts (wording)
   e2e/                        # end-to-end checks in headless Chrome
 apps/deploy-baton/            # @one-baton/deploy-baton (sample 2)
-  src/                        # api.ts (the request logic, shared with apps/edge), baton.ts (status, take, pass, expire on the kit), cli.ts (the CLI and the key derivation), names.ts
+  src/                        # api.ts (the request logic, shared with apps/edge), baton.ts (status, take, pass, expire on the kit), cli.ts (the CLI and the key derivation), names.ts, board.ts + board-client.ts + board-page.ts (the read-only board at /baton, served by apps/edge and apps/host)
   bin/baton.ts  server.ts     # the CLI entry, and the local server (state in memory)
   action/action.yml           # GitHub Actions composite action: fail the job unless it holds the token
   demo/race.ts                # two terminals take at the same instant
@@ -36,7 +36,7 @@ apps/edge/                    # @one-baton/edge: both samples on Cloudflare Work
   build/                      # assets.ts, build.ts: dist/edge (browser TS stripped to .js)
   test/                       # store contract, routing, alarm hand-over, objects, assets (vitest in Node, no workerd)
 Dockerfile                    # one container for apps/host (the fallback to apps/edge)
-infra/aws/                    # deploy script for the public demo (ECS Express Mode)
+infra/aws/                    # a fallback container deploy script (ECS Express Mode), never run. The public demo is apps/edge on Cloudflare
 scripts/                      # build-site.sh, build-edge.sh, hook-test.sh, guard-privacy.sh, demo scripts
 .kiro/
   specs/one-baton-kit/        # requirements.md, design.md, tasks.md

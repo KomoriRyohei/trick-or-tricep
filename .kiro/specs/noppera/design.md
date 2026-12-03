@@ -5,7 +5,8 @@
 - One ghost = one token of the kit (`tokenId: "noppera"`, `policy: "pick"`). That there is always one holder, and that only one person can take it even when a scramble happens at the same time, is guaranteed by the kit core as it is
 - A face is 57 numbers. Scoring, strength, and the sliders are pure functions, and the server and the browser use the same code
 - The rule for one try (up to 3 tries, turned away, take, the 10-minute stand-in face) is the pure function `attemptRule`, called inside the kit's decision. The counts, points, notices, and the record of past holders are committed in the same single write as the try
-- What runs now is a localhost demo. The store is memory, and it vanishes when the server stops
+- It runs locally (`server.ts`, store in memory, gone when the server stops) and on the public Worker (`apps/edge`: one Durable Object per ghost token, see `.kiro/specs/hosting`). The request logic is `src/http/api.ts` on both
+- The page for a public address: the footnote says the ghost is one for everyone who opens the page and that only numbers leave the device (no statement about a local demo); one line under the main instruction tells a first-timer what "Copy it" does (the camera opens, the picture stays on the device, a tone rises with the score, 60 held for one second takes it); the tuning panel ("Show the numbers" and the "not copying" mark) is hidden unless the address has `?debug`; a footer says "Built on One Baton Kit" and links to `/baton` (the other sample)
 
 ## Architecture
 

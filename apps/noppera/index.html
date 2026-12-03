@@ -89,6 +89,8 @@ td.num{font-variant-numeric:tabular-nums}
 .empty{color:var(--mute);font-size:14px;margin:0}
 .note{color:var(--mute);font-size:13px;line-height:1.7;margin:28px 0 0;max-width:62ch}
 details{color:var(--mute);font-size:13px;margin-top:14px}
+.foot{margin-top:36px;padding-top:10px;border-top:1px solid var(--hair);color:var(--mute);font-size:13px}
+.foot a{color:var(--ink);text-underline-offset:.2em}
 pre{white-space:pre-wrap;margin:6px 0 0;font:11px/1.45 ui-monospace,Menlo,monospace}
 
 /* the moment of a take: one slow dip of ink over the page */
@@ -112,6 +114,7 @@ pre{white-space:pre-wrap;margin:6px 0 0;font:11px/1.45 ui-monospace,Menlo,monosp
     <div class="say">
       <p class="msg" id="msg" role="status" aria-live="polite"></p>
       <p class="sub" id="sub"></p>
+      <p class="sub" id="how" data-i18n="firstTime" hidden></p>
       <div id="gauge" hidden>
         <div class="score" id="scoreBox"><span id="score">0</span><small id="scoreNote"></small></div>
         <div class="meter"><i id="bar"></i><b id="line"></b></div>
@@ -131,9 +134,11 @@ pre{white-space:pre-wrap;margin:6px 0 0;font:11px/1.45 ui-monospace,Menlo,monosp
     <div class="tablewrap"><table><thead><tr><th data-i18n="thTerm"></th><th data-i18n="thHolder"></th><th data-i18n="thTurned"></th><th data-i18n="thScore"></th></tr></thead><tbody id="reigns"></tbody></table></div>
   </section>
   <p class="note" data-i18n="note"></p>
-  <details><summary data-i18n="debugSummary"></summary>
+  <!-- The tuning panel is for whoever sets the threshold: it shows only with ?debug in the address. -->
+  <details id="tuning" hidden><summary data-i18n="debugSummary"></summary>
     <label><input type="checkbox" id="notMimic"> <span data-i18n="notMimic"></span></label>
     <pre id="debug"></pre></details>
+  <footer class="foot"><span data-i18n="footerBuilt"></span> · <a href="/baton" data-i18n="footerOther"></a></footer>
 </div>
 <video id="cam" playsinline muted autoplay></video>
 <div id="flash"></div>

@@ -60,8 +60,8 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
   - `node e2e/solo.mjs --lang=ja` and `--lang=en` pass (no Japanese characters appear in English)
   - A two-window scramble was checked with a fake camera
 
-- [ ] 7.1 Name the taker when a try is refused with `no-face` / `taken`
-  - `copy/ja.ts` and `en.ts`: `judge.takenMsg` becomes a function of the nickname. `client/main.ts` passes `who(state.ownerName)` from the refreshed state. `test/copy.test.ts` gets a sample argument if needed
+- [x] 7.1 Name the taker when a try is refused with `no-face` / `taken`
+  - `copy/ja.ts` and `en.ts`: `judge.takenMsg` is a function of the nickname, and `client/main.ts` passes `who(state.ownerName)` from the refreshed state (read in the code; `test/copy.test.ts` calls it with sample arguments)
   - _Requirements: 4.6_
 
 - [ ] 8. Put it in production (after the use of AWS is decided)
@@ -99,12 +99,17 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
   - [x] 13.1 `index.html`: paper, ink, system serif, the stage with the face, ink-bordered buttons, 390 px and 1440 px, focus, contrast, reduced motion
   - [x] 13.2 `client/mask.ts`: the face in ink; `client/ink.ts`: `inkFor`
     - [x] 13.2.1 Property test (`test/ink.pbt.test.ts`): **Property 17**. **Validates: Requirements 14.7**
-  - [x] 13.3 `/baton` help page (`apps/edge/src/router.ts`) in the same paper, ink and type, content unchanged
+  - [x] 13.3 `/baton` page in the same paper, ink and type (first a help page in `apps/edge/src/router.ts`; now the read-only board of Deploy Baton, `apps/deploy-baton/src/board-page.ts`, task 8 of that spec)
 
 - [x] 14. The check script (Requirement 15)
   - [x] 14.1 `e2e/guard.ts` `isLocalBase`, used by `e2e/solo.mjs` with `--allow-remote`; a no-sideways-scroll step at 390 px and 1440 px
     - [x] 14.1.1 Property test (`test/e2e-guard.pbt.test.ts`): **Property 18**. **Validates: Requirements 15.1**
   - [x] 14.2 READMEs: `apps/noppera`, `apps/edge`, the root
+
+- [x] 14a. The page on a public address (copy keys `page.note`, `page.firstTime`, `page.footerBuilt`, `page.footerOther`, in `ja.ts` and `en.ts`; `index.html`; `client/main.ts`). Written; the tests and `e2e/solo.mjs` in both languages have not been seen to run on it (owner)
+  - [x] 14a.1 The footnote no longer says "local demo": one ghost for everyone who opens the page, only numbers leave the device
+  - [x] 14a.2 The tuning panel is hidden unless the address has `?debug`
+  - [x] 14a.3 One line under the main instruction for first-timers (shown only with the invitation), and a footer with the link to `/baton`
 
 - [ ] 15. Break each new rule once on purpose and see its test fail (holds that fire twice, a tone that falls, a step at the wrong score, a remote host let through)
 

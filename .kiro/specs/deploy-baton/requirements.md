@@ -6,7 +6,7 @@ Deploy Baton is sample 2 of One Baton Kit. A team has exactly one "right to depl
 
 It uses the same kit as the Faceless Ghost, in a very different way: the handover is by name instead of by trying, the users are a team instead of the public, and the interface is a CLI and a CI job instead of a phone. The kit is used as it is: `createBatonKit` with `policy: "directed"`, `maxHold` (the hold time, 10 minutes by default and a setting, Requirement 17), `deliveryLease` 10 minutes, and `memoryStore`. Nothing under `packages/kit` changes. The app writes no records of its own; the one thing it needs beyond the kit (remembering who created a token) goes in the token's `payload` (see design.md).
 
-Everything runs on localhost: a small HTTP server (`127.0.0.1`, port 5180), a CLI, a GitHub Actions composite action that calls the CLI, and a demo script. There is no AWS resource and no network service. The store is memory, so the state vanishes when the server stops.
+It runs locally and on the public Worker. Locally: a small HTTP server (`127.0.0.1`, port 5180, state in memory that vanishes when the server stops), a CLI, a GitHub Actions composite action that calls the CLI, an MCP server, and a demo script. Publicly: the same request logic on Cloudflare Workers with one Durable Object per baton (`apps/edge`, see `.kiro/specs/hosting`), with a read-only board at `/baton` (Requirement 11). This sample creates no AWS resource.
 
 The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`. It is TypeScript only, run directly by Node 24 with no build step.
 
@@ -182,15 +182,18 @@ The theme of the whole project is one unique thing that humans and AI agents con
 3. THE Demo SHALL print only the answer line and the name, so that it reads well in a split-screen video.
 4. THE App SHALL show in its README the two commands to run in the two terminals.
 
-### Requirement 11: Status page (optional)
+### Requirement 11: Board (read only)
 
-**User Story:** As a team member, I want to see the holder and the queue in a browser without the CLI.
+**User Story:** As a team member, or a visitor who only has the address, I want to see in a browser who holds the baton, since when, for how long still, and who is waiting, without the CLI and without a clone.
 
 #### Acceptance Criteria
 
-1. WHERE the status page is built, THE Server SHALL serve one HTML page at `GET /` that shows a token's holder, state, time left, and queue, and re-reads every few seconds.
-2. WHERE the status page is built, THE page SHALL only read the status. It SHALL NOT take or pass.
-3. WHERE the status page is built, THE page SHALL use only syntax that runs once the types are erased, and relative imports with `.ts`.
+1. THE edge Worker (`apps/edge`) and the Node host (`apps/host`) SHALL each answer `GET /baton` and `GET /baton/` (with or without `?token=<id>`, default `deploy:web`) with one HTML page in the same paper-and-ink look as the ghost's page: one ink, a serif face, thin rules, no cards, and no colour except the existing red for a hold that ran out, a refusal and the queue.
+2. THE page SHALL show, for the token: the holder (or "Free: nobody holds it"), the fence number, the time held, the time left on the hold as a line of ink that drains, and the queue in order. A token that does not exist yet SHALL be shown as free, not as an error. THE JSON API (`/baton/api/status` and the rest) SHALL NOT change; the board handles an unknown token's `no-such-token` itself.
+3. THE page SHALL read `/baton/api/status` again every 5 seconds while the tab is visible, SHALL stop while it is hidden, and SHALL stop after 10 minutes without a touch (the polling rule of the ghost's page, with a shorter interval), and SHALL say so when it has stopped or cannot reach the server.
+4. THE page SHALL only read. It SHALL NOT have a control that takes, passes or releases, because a name is a label and not an account, and a public button would let anyone block a deploy.
+5. UNDER the board THE page SHALL show the CLI commands with the page's own address filled in, and one line saying that an AI agent can hold the baton too, through the MCP server.
+6. THE page's script SHALL use only syntax that runs once the types are erased, relative imports with `.ts` (the hosts send `.js`), and SHALL put every value it shows into the page as text, never as markup. THE working-out of what to show (`boardView`) SHALL be a pure function with no DOM and no import.
 
 ### Requirement 12: Limits of this sample
 
@@ -201,9 +204,9 @@ The theme of the whole project is one unique thing that humans and AI agents con
 1. THE App SHALL NOT change any file under `packages/kit`. IF the kit seems to need a change, THEN the work SHALL stop and the reason SHALL be reported to the owner.
 2. THE App SHALL import the kit only through `@one-baton/kit`, and the kit SHALL NOT import the app.
 3. THE App SHALL use only erasable TypeScript syntax (no enums, no namespaces, no parameter properties) and relative imports that end in `.ts`.
-4. THE App SHALL NOT create or use any AWS resource, and SHALL NOT open any network connection except to the local server. The MCP server talks to its client over stdio and to the local server over HTTP, and to nothing else.
-5. THE App SHALL treat a name as a label and not as authentication. Anyone who can reach the server can claim any name. This is a trade-off for a localhost demo, and the README SHALL say so.
-6. THE App SHALL keep the state in memory only. It does not survive a restart of the server.
+4. THE App SHALL NOT create or use any AWS resource, and SHALL NOT open any network connection except to the Deploy Baton server it is pointed at (`BATON_URL`: the local server by default, or the public one). The MCP server talks to its client over stdio and to that server over HTTP, and to nothing else.
+5. THE App SHALL treat a name as a label and not as authentication. Anyone who can reach the server can claim any name. This is a trade-off for a demo, and the README SHALL say so.
+6. THE local server SHALL keep the state in memory only. It does not survive a restart of the server. (On the public Worker the state is in Durable Object storage.)
 
 ### Requirement 13: Release (pass without a name)
 

@@ -12,8 +12,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pathToFileURL } from "node:url";
+import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { readHoldMs } from "../deploy-baton/src/baton.ts";
+import { BOARD_FILES, boardPage } from "../deploy-baton/src/board-page.ts";
 import { createRequestHandler } from "../deploy-baton/server.ts";
+import { rewriteSpecifiers } from "../edge/build/assets.ts";
 import { handleRequest as ghost } from "../noppera/server.ts";
 
 export const BATON_PREFIX = "/baton";
@@ -30,6 +36,26 @@ export interface HostOptions {
 /** The pathname of a request target, without the query. */
 const pathOf = (target: string) => target.split(/[?#]/, 1)[0]!;
 
+const boardSources = join(dirname(fileURLToPath(import.meta.url)), "..", "deploy-baton", "src");
+
+/** `/board/board.js` and `/board/board-client.js`: the board's two modules, types stripped, as the edge build writes them. */
+async function sendBoardScript(name: string, res: ServerResponse): Promise<void> {
+  try {
+    const source = await readFile(join(boardSources, `${name}.ts`), "utf8");
+    res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+    res.end(rewriteSpecifiers(stripTypeScriptTypes(source)));
+  } catch {
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    res.end("not found");
+  }
+}
+
+/** The address a browser used, for the commands on the board. Behind a TLS-terminating proxy, `x-forwarded-proto` says https. */
+function originOf(req: IncomingMessage): string {
+  const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
+  return `${proto}://${req.headers.host ?? "localhost"}`;
+}
+
 export function createHostHandler(options: { holdMs?: number } = {}): (req: IncomingMessage, res: ServerResponse) => void {
   // One handler, so one baton and one store, for as long as the process lives. No request log line carries an address.
   const baton = createRequestHandler(options.holdMs === undefined ? {} : { holdMs: options.holdMs });
@@ -39,6 +65,17 @@ export function createHostHandler(options: { holdMs?: number } = {}): (req: Inco
     if (req.method === "GET" && path === "/healthz") {
       res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
       res.end("ok");
+      return;
+    }
+    // The read-only board of Deploy Baton (the same page as the edge Worker serves) and its script.
+    if (req.method === "GET" && (path === BATON_PREFIX || path === BATON_PREFIX + "/")) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(boardPage(originOf(req) + BATON_PREFIX));
+      return;
+    }
+    const board = /^\/board\/([a-z-]+)\.js$/.exec(path);
+    if (req.method === "GET" && board && (BOARD_FILES as readonly string[]).includes(board[1]!)) {
+      void sendBoardScript(board[1]!, res);
       return;
     }
     if (path === BATON_PREFIX || path.startsWith(BATON_PREFIX + "/")) {

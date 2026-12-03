@@ -50,7 +50,8 @@ startHost({ host?, port? }): Promise<{ url, close }>
 Routing by the pathname of `req.url` (the query is ignored for routing only):
 
 1. `GET` and `/healthz`: `200 ok`, `text/plain`, `no-store`. Neither app is called.
-2. `/baton` or begins with `/baton/`: set `req.url` to the rest, with `"/"` put in front when the rest is empty or is only a query, and call the Baton handler. (`/baton/api/take?x=1` becomes `/api/take?x=1`; `/baton` becomes `/`; `/batonx` does not match.)
+2a. `GET /baton` and `GET /baton/` (with any query): the read-only board of Deploy Baton (`boardPage` in `apps/deploy-baton/src/board-page.ts`, `text/html`, `no-store`), with this request's address in its commands; `GET /board/board.js` and `/board/board-client.js`: the board's script with the types stripped and `.ts` specifiers rewritten to `.js`. The Baton handler is not called for these. The edge Worker answers the same page and Static Assets hold the script (Part B).
+2. Any other `/baton` or path that begins with `/baton/`: set `req.url` to the rest, with `"/"` put in front when the rest is empty or is only a query, and call the Baton handler. (`/baton/api/take?x=1` becomes `/api/take?x=1`; `/baton` becomes `/`; `/batonx` does not match.)
 3. Otherwise: the Ghost handler.
 
 Rewriting `req.url` is the usual way to mount a handler under a prefix. The Baton handler reads only `req.url` and `req.method`, so nothing else needs to change.
@@ -90,7 +91,7 @@ ENV HOST=0.0.0.0 PORT=8080 · EXPOSE 8080 · CMD ["node", "apps/host/server.ts"]
 | race | two takes by two names sent with `Promise.all`: results sorted are `["queued", "received"]` |
 | health | `/healthz` is 200 `ok` |
 | unknown | `/nothing-here`, `/baton/nothing-here`, `/batonx/…` are 404 |
-| separation | `POST /api/take` is 404 in the Ghost's wording and creates nothing in the Baton; `/baton/` is 404 in the Baton's JSON; `/baton/api/state` and `/api/status` are 404 |
+| separation | `POST /api/take` is 404 in the Ghost's wording and creates nothing in the Baton; `/baton/` is the board page and not a JSON answer; `/baton/api/state` and `/api/status` are 404 |
 
 These are example tests, because no new rule of the kit is added. The routing rule is small and the cases above are its edges. Since the tests share one server (as in production), each uses its own token id.
 
@@ -157,7 +158,7 @@ SQLite rows (Free: 5 million read and 100,000 written a day). A handover writes 
 
 - **E1 (Requirement 10.2).** For any sequence of claims, passes and resends, any crash or lost response, and any interleaving, `doStore` keeps INV-1 to INV-8. Test: `apps/edge/test/store.pbt.test.ts` (`runStoreContract` on the fake storage).
 - **E2 (10.3, 10.4).** A commit that fails at any one write leaves the storage as it was; tokens whose ids start alike never see each other's rows. Test: the same file, "all or nothing" and "start alike".
-- **E3 (8.1 to 8.6).** Each valid token reaches the Object of exactly that name, once; refusals wake no Object; the forwarded request has only a content type; `/_internal` is never routed; `/batonx` is not Deploy Baton. Test: `apps/edge/test/router.test.ts` (one property over tokens, the rest examples with fake Object stubs).
+- **E3 (8.1 to 8.6).** Each valid token reaches the Object of exactly that name, once; refusals wake no Object; the forwarded request has only a content type; `/_internal` is never routed; `/batonx` is not Deploy Baton; `/baton` and `/baton/` (with or without `?token=`) are the board page and wake no Object. Test: `apps/edge/test/router.test.ts` (one property over tokens, the rest examples with fake Object stubs).
 - **E4 (11.1, 11.2).** The shared logic answers as the Node servers did. Tests: the existing `apps/deploy-baton/test/server.test.ts` and `apps/host/test/host.test.ts` run unchanged through the shared functions; `apps/edge/test/objects.test.ts` runs them in an Object.
 - **E5 (15.2 to 15.4).** After any sequence of takes, releases, passes, clock moves and alarms: one holder; hop versions without a gap; a fence belongs to one holder for good; an old fence is stale; no hold is left expired when every alarm rang on time; a delivered holder's take is `received` with the fence `status` showed. Test: `apps/edge/test/lease.pbt.test.ts` (fake clock, `createBaton` on `memoryStore`).
 - **E6 (15.1, 15.5).** The alarm time is `since + holdMs` for `held` and none otherwise; an early or repeated ring changes nothing. Tests: `lease.pbt.test.ts` (pure functions) and `objects.test.ts` (the Object).

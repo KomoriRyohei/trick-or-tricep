@@ -58,6 +58,30 @@ describe("one server, two apps", () => {
     expect([a.result, b.result].sort()).toEqual(["queued", "received"]);
   });
 
+  it("serves the read-only board at /baton and /baton/?token=..., with this address in its commands, and its script", async () => {
+    for (const path of ["/baton", "/baton/", "/baton?token=deploy:api", "/baton/?token=deploy:api"]) {
+      const page = await fetch(base + path);
+      expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
+      const body = await page.text();
+      expect(body).toContain(`export BATON_URL=${base}/baton\n`);
+      expect(body).toContain('src="/board/board-client.js"');
+      expect(body).not.toMatch(/<(button|form|input)\b/); // the board never writes
+    }
+    // The script and the module it imports arrive with the types stripped and the specifier rewritten to .js.
+    const client = await fetch(base + "/board/board-client.js");
+    expect([client.status, client.headers.get("content-type")]).toEqual([200, "text/javascript; charset=utf-8"]);
+    const code = await client.text();
+    expect(code).toContain('from "./board.js"');
+    expect(code).not.toContain("PollState,"); // no type import is left
+    const view = await fetch(base + "/board/board.js");
+    expect(view.status).toBe(200);
+    expect(await view.text()).toContain("export function boardView");
+    expect((await fetch(base + "/board/other.js")).status).toBe(404);
+    // An unknown token stays what it was for the API; the board is what shows it as free.
+    const status = await fetch(`${base}/baton/api/status?token=deploy:never-made`);
+    expect([status.status, await status.json()]).toEqual([404, { error: "no-such-token" }]);
+  });
+
   it("answers /healthz with 200 ok", async () => {
     const res = await fetch(base + "/healthz");
     expect(res.status).toBe(200);
@@ -78,11 +102,11 @@ describe("one server, two apps", () => {
     const after = await fetch(`${base}/baton/api/status?token=${encodeURIComponent("deploy:apart")}`);
     expect(after.status).toBe(404); // nothing was created in the baton
 
-    // /baton/ is the baton's root, not the ghost's page.
+    // /baton/ is the baton's board, not the ghost's page and not a JSON answer.
     const root = await fetch(base + "/baton/");
-    expect(root.status).toBe(404);
-    expect(root.headers.get("content-type")).toMatch(/json/);
-    expect(await root.json()).toEqual({ error: "not-found" });
+    expect(root.status).toBe(200);
+    expect(root.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await root.text()).toContain("Deploy Baton");
 
     // The ghost's state is not under /baton, and the baton's status is not at the root.
     expect((await fetch(`${base}/baton/api/state?me=x`)).status).toBe(404);

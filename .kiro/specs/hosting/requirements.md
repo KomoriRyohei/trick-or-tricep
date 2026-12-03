@@ -41,7 +41,7 @@ The host is a `@one-baton/host` workspace package in `apps/host`. It is TypeScri
 #### Acceptance Criteria
 
 1. THE Host SHALL serve the Ghost for every path that is not `/healthz` and not under the Prefix: its pages, `/api/*`, `/src/*`, `/mediapipe/*` and `/models/*`.
-2. THE Host SHALL serve the Baton for the path `/baton` and for every path that begins with `/baton/`, with the Prefix removed and the query string kept. `/baton/api/take` reaches the Baton's `/api/take`.
+2. THE Host SHALL answer `GET /baton` and `GET /baton/` with the read-only board page of the Baton (deploy-baton Requirement 11) and serve its script under `/board/`. THE Host SHALL serve the Baton for every other path that begins with `/baton/`, with the Prefix removed and the query string kept. `/baton/api/take` reaches the Baton's `/api/take`.
 3. THE Host SHALL NOT treat a path that only begins with the same letters, such as `/batonx`, as under the Prefix.
 4. THE two apps SHALL NOT see each other's paths: `/api/take` on the host is the Ghost's (an unknown path, so 404), and `/baton/` is the Baton's (404 in its own JSON), never the Ghost's page.
 5. A path that no app knows SHALL be answered 404 by the app that was routed to.

@@ -203,3 +203,5 @@ Note: an app whose rule needs per-participant input (for example, the numbers of
 | INV-6 | For any sequence of operations, the result is the same as running them one at a time in some serial order (linearizable) | 4.2 |
 | INV-7 | A stored `place` has only the four fields, and latitude and longitude are at one decimal place | 11.1, 11.2 |
 | INV-8 | When `handover` is false in `pick`, neither the holder nor the hops change; only when it is true does exactly one hop get added. A `pick` with a stale `expectVersion`, and a `pick` the rule turned down, change nothing. `appWrites` are committed together with the token update in either outcome | 13.2, 13.3, 13.5, 13.6 |
+
+*Why INV-7 is in a general kit.* `place` is optional. A kit that passes a one-of-a-kind thing between people can be asked to show where it is, and a kit that stores a holder's position must not become a tracker. So the kit never stores where a holder is more precisely than about 11 km (one decimal place of latitude and longitude, `sanitizePlace`), whatever the app passes in. An app that does not use `place` is not affected, and neither sample of this repository stores one.

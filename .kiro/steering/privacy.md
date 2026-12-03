@@ -7,7 +7,7 @@ Participants stay anonymous. A face is kept only as numbers. Every app follows t
 
 - A participant ID is a random string made in the browser (in the demo, it can also be set with `?me=` so one machine can try two participants). Real names, emails, phone numbers, IP addresses, and User-Agent strings are not stored. They are not logged either
 - A nickname is picked by ID from a fixed set of candidates. There is no free-text name
-- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). The current localhost demo has no place
+- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). Neither sample stores a place
 - The real token (`noppera`) never gets fake tries or fake holders. The fast-forward demo runs on a separate `demo-*` token
 
 ## Faces (The Faceless Ghost)

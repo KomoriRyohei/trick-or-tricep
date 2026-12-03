@@ -1,4 +1,6 @@
-# Lend your face to the faceless ghost (local demo)
+# Lend your face to the faceless ghost
+
+It runs locally (below) and on the public Worker (`apps/edge`, one Durable Object for the ghost).
 
 There is one ghost in the world, and it has no face of its own. It wears the funny face of the last person who caught it.
 Copy that face well enough and the ghost is yours: lend it your own funny face and send it on.
