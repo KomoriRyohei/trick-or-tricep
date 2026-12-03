@@ -2,21 +2,21 @@
 
 **Two CI jobs deploy at once. A lock is left behind and nobody can release it. A "limited to one" item is handed out twice.** All three are the same bug: one unique thing, passed along without a guarantee.
 
-One Baton Kit is a zero-dependency TypeScript starter for exactly that: **always exactly one holder, each handover exactly once**, under races, resends and crashes. The guarantee is eight invariants checked by property-based tests, which you can run against your own storage.
+One Baton Kit is a zero-dependency TypeScript starter for exactly that: **always exactly one holder, each handover exactly once**, under races, resends and crashes, **whether the callers are people or AI agents**. The guarantee is eight invariants checked by property-based tests, which you can run against your own storage.
 
 ```sh
 corepack pnpm install
-./scripts/demo-deploy-race.sh      # two callers, the same instant: one "received", one "queued (1)"
+./scripts/demo-deploy-race.sh      # two callers, the same instant: one "received (fence 0)", one "queued (1)"
 corepack pnpm -r test              # the invariants, and both samples
 ```
 
-Two samples are built on the same, unchanged kit, as different from each other as we could make them:
+The theme is **one unique thing that humans and AI agents contend for**. Two samples are built on the same, unchanged kit, as different from each other as we could make them. The first is the way in: people against people. The second is the real case: a person at a CLI, a CI job and a Kiro agent all want the same right to deploy, and exactly one gets it.
 
 | | [The Faceless Ghost](apps/noppera) | [Deploy Baton](apps/deploy-baton) |
 |---|---|---|
 | The one thing | One ghost in the world, wearing a stranger's face | One right to deploy to production per target |
 | Handover | `pick`: copy the face well enough and it is yours | `directed`: the holder names the next one |
-| Who | Strangers, on a phone | A team, from a CLI and CI |
+| Who | Strangers, on a phone | A person at a CLI, a CI job, and an AI agent through MCP |
 
 `git log --oneline -- packages/kit` shows no commit for the second sample: not one line of the kit changed for it.
 
@@ -46,16 +46,18 @@ English or Japanese follows your browser (`?lang=en`, `?lang=ja`). Two players o
 
 ## Sample 2: Deploy Baton
 
-A team has exactly one right to deploy to production per target. Only the holder, a person or a CI job, may deploy.
+A team has exactly one right to deploy to production per target. Only the holder may deploy: a person, a CI job, or an AI agent.
 
 ```sh
 corepack pnpm --filter @one-baton/deploy-baton dev      # the server, http://127.0.0.1:5180
 
 cd apps/deploy-baton
-node bin/baton.ts take deploy:web --as ana              # received       (exit 0)
-node bin/baton.ts take deploy:web --as ben              # queued (1)     (exit 1: do not deploy)
+node bin/baton.ts take deploy:web --as ana              # received (fence 0)   exit 0
+node bin/baton.ts take deploy:web --as ben              # queued (1)           exit 1: do not deploy
 node bin/baton.ts pass deploy:web @ben --as ana         # passed to ben
-node bin/baton.ts status deploy:web
+node bin/baton.ts take deploy:web --as ben              # received (fence 1)
+node bin/baton.ts check deploy:web --fence 0 --as ana   # stale: held by ben, fence 1   exit 1
+node bin/baton.ts pass deploy:web --as ben              # no name: to the head of the queue, or released
 ```
 
 In GitHub Actions, one step keeps a job from deploying unless it holds the baton:
@@ -65,9 +67,15 @@ In GitHub Actions, one step keeps a job from deploying unless it holds the baton
   with: { token: "deploy:web", as: "ci:web", url: "${{ vars.BATON_URL }}" }
 ```
 
+- **An AI agent is a caller like any other.** An MCP server (`bin/mcp.ts`: `baton_status`, `baton_take`, `baton_pass`, `baton_release`) is registered for Kiro in `.kiro/settings/mcp.json`, and a steering file tells the agent: take the baton before anything that deploys, stop if you are only queued, release it when done. The agent's name comes from the MCP process, not from a tool argument, so it cannot act as someone else.
+- **Fencing.** Every take returns a number that only goes up when the right changes hands. `baton check --fence N`, the action's `fence` output and a small guard for the deploy target (`src/fence.ts`) refuse an older number, so a holder who lost the baton cannot act late.
 - A holder who disappears does not block the team: after 30 minutes the head of the queue can take the baton, and a hand-over nobody confirms can be taken after 10 minutes.
-- Re-running a CI job does not take or queue twice: the idempotency key is derived from the run.
-- Two callers at the same instant: exactly one gets it.
+- Re-running a CI job does not take or queue twice: the idempotency key is derived from the run and its attempt.
+- Three callers at the same instant, a person, a CI job and a Kiro agent: exactly one gets it. `./scripts/demo-three-way.sh` sets it up.
+
+![A Kiro agent, a person at the CLI and a CI job ask at the same instant; the agent received the baton](docs/kiro/06-three-way-race-kiro-agent-wins.png)
+
+*The same instant, three callers. Here the Kiro agent got it (`received (fence 0)`); the CI job and the person were queued. When the agent was told the deploy was done, it released the baton, and the CI job received it with fence 1.*
 
 More in [`apps/deploy-baton/README.md`](apps/deploy-baton/README.md).
 
@@ -101,7 +109,7 @@ Resend any request with the same `idempotencyKey` and you get the first answer b
 
 These are property-based tests (fast-check). Races are explored with fast-check's scheduler, which chooses the interleaving; crashes and lost responses are injected. The same contract runs against any store: `runStoreContract("my store", () => myStore())`.
 
-A property test that never fails proves nothing, so the code was also **broken on purpose in 41 ways**, one at a time (drop the version condition, ignore a deadline, count a point on every miss, keep the old face after a handover …). Every break made a test fail; four did not at first, and each of those led to a new test. The list: [`docs/break-it.md`](docs/break-it.md).
+A property test that never fails proves nothing, so the code was also **broken on purpose in 47 ways**, one at a time (drop the version condition, ignore a deadline, count a point on every miss, keep the old face after a handover …). Every break made a test fail; four did not at first, and each of those led to a new test. The list: [`docs/break-it.md`](docs/break-it.md).
 
 ## Kiro
 
@@ -112,8 +120,9 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 | `.kiro/specs/one-baton-kit/` | `requirements.md` (14 requirements in EARS form, INV-1…8), `design.md` (14 correctness properties, each with the requirements it validates), `tasks.md` |
 | `.kiro/specs/noppera/` | The same three files for sample 1 |
 | `.kiro/specs/deploy-baton/` | The same three files for sample 2, written by Kiro's agent |
-| `.kiro/steering/` | `product`, `tech`, `structure`, `privacy`, `invariants` (always included); `voice` (included for the app's wording); `run-checks` (manual: type `/run-checks`) |
+| `.kiro/steering/` | `product`, `tech`, `structure`, `privacy`, `invariants`, `deploy-baton` (always included); `voice` (included for the app's wording); `run-checks` (manual: type `/run-checks`) |
 | `.kiro/hooks/dev.json` | Seven hooks |
+| `.kiro/settings/mcp.json` | The Deploy Baton MCP server, so that Kiro's agent takes and releases the baton itself |
 
 ### How Kiro was used
 
@@ -123,7 +132,8 @@ Everything Kiro needs is in `.kiro/` at the repository root.
 2. **Hooks while writing the spec.** Saving the spec fired `spec-coverage-on-requirements-save`; the agent listed which correctness properties had no test yet and scheduled them as tasks.
 3. **Implementation, task by task.** Core and property tests, then the server, the CLI, the GitHub Actions action and the demo. Every save fired `deploy-baton-tests-on-save`, and the agent fixed the code from what the hook reported.
 4. **What went wrong.** Twice the tests showed that Kiro's spec disagreed with how the kit really behaves (a refused request leaves no idempotency record; the kit checks "not the holder" before "pass to yourself"). The spec was corrected, not the test.
-5. **Checked from outside.** The type check and the break-it run were done from a terminal. Six of seven breaks were caught; the seventh (a derived key that ignored the caller's name) was sent back to Kiro, which added the missing property. A reviewer then asked for a way to let go of the baton without naming anyone; that went back through the spec too.
+5. **The agent became a caller.** The owner set the theme, humans and AI agents contending for one thing, and Kiro extended its own spec: an MCP server, a fencing number, and the re-run key. It judged that the kit's hop version already is a fencing number (so the kit did not change), and found a hole on its own: a resent old `received` would have handed a stale caller the new holder's number, so the core answers `lost` instead. Then, in a new chat, Kiro's agent followed the steering file: it called `baton_take` through MCP at the same instant as a CLI and a CI job, won, and released the baton to the next in line when told the deploy was done.
+6. **Checked from outside.** The type check and the break-it run were done from a terminal. Six of seven breaks were caught; the seventh (a derived key that ignored the caller's name) was sent back to Kiro, which added the missing property. A reviewer then asked for a way to let go of the baton without naming anyone; that went back through the spec too. One file was written by hand: Kiro's own permission rules stop its agent from writing under `.kiro/settings`, so `mcp.json` was created from the text in the spec.
 
 **The kit and the first sample** were implemented against the specs in `.kiro/specs` with a terminal coding agent. Kiro then verified them, and its hooks now guard every change to them:
 
@@ -169,10 +179,10 @@ Kiro's file hooks fire when the agent saves a file, not when you save by hand.
 ```
 packages/kit/        the kit: decide (pure), stores (memory, DynamoDB, fault injection), the store contract
 apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local server, the screens, e2e
-apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, a GitHub Actions action, a race demo
+apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, demos
 .kiro/               specs, steering, hooks
-docs/                break-it.md (the 41 breaks), kiro/ (screenshots)
-scripts/             build-site.sh, demo-deploy-race.sh, hook-test.sh, guard-privacy.sh, deploy-site.sh
+docs/                break-it.md (the 47 breaks), kiro/ (screenshots)
+scripts/             build-site.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh, deploy-site.sh
 infra/site/          Terraform for static hosting (S3 + CloudFront). Not applied yet
 prototype/ archive/  early prototypes and earlier plans. Not the product code
 ```
@@ -185,7 +195,7 @@ Not done yet:
 
 - Hosting. Both samples keep state in memory. The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
-- Names are labels, not accounts: anyone who can reach a server can use any name.
+- Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.
 
 ## License
 
@@ -193,4 +203,4 @@ MIT. See [`LICENSE`](LICENSE).
 
 ---
 
-日本語の要約：世界に1つしかないものを、増やさず・なくさずに人から人へ渡すためのキットです。同時アクセス・再送・クラッシュがあっても「持ち主は常に1人」「受け渡しはちょうど1回」を守り、それをプロパティベースのテストで確かめています。見本は2つ：世界に1体の「のっぺらぼう」を変顔の真似で奪い合うゲームと、チームに1本の「本番デプロイ権」を CLI と CI で受け渡す Deploy Baton です。顔は57個の数字だけで扱い、映像は表示も保存も送信もしません。いま動くのは localhost のデモです。
+日本語の要約：世界に1つしかないものを、増やさず・なくさずに人や AI エージェントのあいだで渡すためのキットです。同時アクセス・再送・クラッシュがあっても「持ち主は常に1人」「受け渡しはちょうど1回」を守り、それをプロパティベースのテストで確かめています。見本は2つ：世界に1体の「のっぺらぼう」を変顔の真似で奪い合うゲームと、チームに1本の「本番デプロイ権」を、人（CLI）・CI・Kiro のエージェント（MCP）が取り合う Deploy Baton です。顔は57個の数字だけで扱い、映像は表示も保存も送信もしません。いま動くのは localhost のデモです。

@@ -2,7 +2,7 @@
 
 A property test that never fails proves nothing. So each rule below was broken in the code, one at a time, the tests were run, and the code was restored. "Caught" means at least one property or example test failed.
 
-41 breaks, 41 caught. Four were not caught at first; each led to a new test, listed at the end.
+47 breaks, 47 caught. Four were not caught at first; each led to a new test, listed at the end.
 
 ## The kit (`packages/kit`) — 22
 
@@ -48,7 +48,7 @@ A property test that never fails proves nothing. So each rule below was broken i
 | A slider sets its two sides to different values | the slider properties |
 | No notice when someone is turned away | the notice example |
 
-## Deploy Baton (`apps/deploy-baton`) — 7
+## Deploy Baton (`apps/deploy-baton`) — 13
 
 | Break | Caught by |
 |---|---|
@@ -59,6 +59,12 @@ A property test that never fails proves nothing. So each rule below was broken i
 | A pass goes to the wrong name | Properties 3 and 5 |
 | A random part in the derived key (a CI re-run would take twice) | Property 6 |
 | The derived key ignores the caller's name | Property 6 |
+| A resent old `received` is given the current fence instead of `lost` | Properties 2, 8 and 10 |
+| `check` does not look at who is asking | Property 8 |
+| `check` does not look at the number | Property 8 |
+| The deploy guard accepts an older number | Property 9 |
+| The deploy guard forgets the number it accepted | Property 9 |
+| The derived key ignores the attempt of a CI re-run | Property 6 |
 
 ## Not caught at first
 

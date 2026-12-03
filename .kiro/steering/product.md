@@ -3,6 +3,8 @@ inclusion: always
 ---
 # Product
 
+Theme: one unique thing that humans and AI agents contend for. The Faceless Ghost is the way in (people against people). Deploy Baton is the real case (a person at a CLI, a CI job and a Kiro agent through MCP want the same right to deploy).
+
 One Baton Kit is a starter kit for passing around something that exists only once in the world, without duplicating it or losing it, from person to person.
 The kit is the product, and the game is a sample. The first priority is that the judges (people who build developer tools) think "I could use this myself".
 
