@@ -15,10 +15,11 @@ export type StatusAnswer =
   | {
       result: "status";
       holder: string;
-      state: "held" | "delivered";
+      /** `released`: the holder let go with nobody waiting. Still the holder on record, but any other caller who takes it receives it. */
+      state: "held" | "delivered" | "released";
       version: number;
       heldForMs: number;
-      /** Time until the hold limit (held) or the delivery lease (delivered). 0 once it has passed. */
+      /** Time until the hold limit (held) or the delivery lease (delivered). 0 once it has passed, and always 0 when released. */
       leftMs: number;
       queue: string[];
     }
@@ -32,6 +33,7 @@ export type TakeAnswer =
 
 export type PassAnswer =
   | { result: "handed"; to: string; version: number }
+  | { result: "released" }
   | { error: "not-holder" | "self-pass" | "no-such-token" | "bad-input" | "key-reused" | "busy" };
 
 /** Written once, when the token is created, and never changed. It lets a resend of the creating take get its first answer. */
@@ -48,12 +50,13 @@ export function describe(
   queue: readonly { participant: string }[],
   now: number,
 ): Extract<StatusAnswer, { result: "status" }> {
-  const delivered = state.status === "delivered";
-  const limit = delivered ? (state.deliveryDeadline ?? now) : state.since + MAX_HOLD_MS;
+  const kind = state.status === "delivered" ? "delivered" : state.status === "released" ? "released" : "held";
+  // A released token has nothing to expire: any other caller may take it now.
+  const limit = kind === "delivered" ? (state.deliveryDeadline ?? now) : kind === "held" ? state.since + MAX_HOLD_MS : now;
   return {
     result: "status",
     holder: state.holder,
-    state: delivered ? "delivered" : "held",
+    state: kind,
     version: state.version,
     heldForMs: now - state.since,
     leftMs: Math.max(0, limit - now),
@@ -101,12 +104,16 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
       throw unexpected(outcome);
     },
 
-    async pass(token: string, from: string, to: string, key: string): Promise<PassAnswer> {
+    /**
+     * Name the next holder, or leave `to` undefined to release: the token goes to the head of the queue if someone
+     * waits, and otherwise is let go, so that the next take receives it. Only the holder may do either.
+     */
+    async pass(token: string, from: string, to: string | undefined, key: string): Promise<PassAnswer> {
       const a = normalizeName(from);
-      const b = normalizeName(to);
-      if (!a || !b || !validToken(token) || !validKey(key)) return { error: "bad-input" };
+      const b = to === undefined ? undefined : normalizeName(to);
+      if (!a || b === null || !validToken(token) || !validKey(key)) return { error: "bad-input" };
 
-      const outcome = await kit.pass(token, { from: a, to: b, idempotencyKey: key });
+      const outcome = await kit.pass(token, { from: a, idempotencyKey: key, ...(b === undefined ? {} : { to: b }) });
       if ("error" in outcome) {
         switch (outcome.error) {
           case "NOT_HOLDER": return { error: "not-holder" };
@@ -118,7 +125,9 @@ export function createBaton(options: { now: () => number; store?: BatonStore }) 
           default: throw unexpected(outcome);
         }
       }
-      if (outcome.result === "handed") return { result: "handed", to: b, version: outcome.hop.version };
+      if (outcome.result === "handed") return { result: "handed", to: outcome.hop.to, version: outcome.hop.version };
+      // The kit's name for "nobody to hand to, so the holder keeps it": a release.
+      if (outcome.result === "waiting") return { result: "released" };
       throw unexpected(outcome);
     },
   };

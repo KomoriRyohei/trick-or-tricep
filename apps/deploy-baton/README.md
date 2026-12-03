@@ -21,6 +21,7 @@ export BATON_AS=alice                     # or pass --as alice
 node bin/baton.ts take deploy:web         # exit 0 if you hold it, 1 if you are only queued
 node bin/baton.ts status deploy:web
 node bin/baton.ts pass deploy:web @bob    # the holder names the next holder
+node bin/baton.ts pass deploy:web         # or just lets go (see "Letting go" below)
 ```
 
 | Command | Output | Exit |
@@ -29,11 +30,23 @@ node bin/baton.ts pass deploy:web @bob    # the holder names the next holder
 | `take` and someone else holds it | `queued (N)` | 1 |
 | `take` answered `received`, but the token has since moved on | `lost: held by <name>` | 1 |
 | `pass` done | `passed to <name>` | 0 |
+| `pass` with no name, someone is in the queue | `passed to <name>` (the head of the queue) | 0 |
+| `pass` with no name, nobody is waiting | `released` | 0 |
+| `take` by the caller who released the token, while it is still released | `lost: you released it` | 1 |
 | `pass` refused (`not-holder`, `self-pass`, `no-such-token`, ...) | `refused: <reason>` | 1 |
 | `status` | holder, state, time held, time left, queue | 0 (1 if no such token) |
 | wrong arguments, no name, server unreachable | the reason | 2 |
 
 The first `take` of an unknown token creates it, and the taker holds it. A holder who was handed the token by name confirms it with `take`. After 30 minutes the head of the queue can take a held token (a newcomer is queued first and takes it on the next `take`). After 10 minutes anyone can take a delivery that was not confirmed.
+
+### Letting go
+
+`baton pass <token>` with no name is for a holder who does not know who is next, such as a CI job. Only the holder can do it.
+
+- If someone is in the queue, the token goes to the one at the head, as a delivery, exactly like a named pass.
+- If nobody is waiting, the token is **released**. The caller is still the holder on record (a token never has no holder), but the next caller to take it receives it at once, with no waiting for any limit.
+
+A caller who released the token cannot take it back while it is still released: their `take` exits 1 with `lost: you released it`, because someone else may receive it at any moment. Once another caller has held it, they can take it like anyone. So a job that releases at the end should use a name of its own for each run, such as `ci:web-<run id>` in the example below.
 
 ### Keys
 
@@ -48,7 +61,7 @@ name: deploy-web
 on: workflow_dispatch
 env:
   BATON_URL: http://127.0.0.1:5180
-  BATON_AS: ci:web
+  BATON_AS: ci:web-${{ github.run_id }}   # one name per run: a name that released the token cannot take it back
 jobs:
   deploy:
     runs-on: self-hosted
@@ -61,13 +74,15 @@ jobs:
         uses: ./.baton/apps/deploy-baton/action
         with:
           token: deploy:web
-          as: ci:web
+          as: ${{ env.BATON_AS }}
           url: ${{ env.BATON_URL }}
       - run: ./deploy.sh
-      - name: Pass it on, even if the deploy failed
+      - name: Let go of it, even if the deploy failed
         if: always()
-        run: node .baton/apps/deploy-baton/bin/baton.ts pass deploy:web @alice
+        run: node .baton/apps/deploy-baton/bin/baton.ts pass deploy:web
 ```
+
+The last step names nobody, so the workflow does not hard-code the next holder. If someone is waiting they get the token, and otherwise it is released for the next `take`. To hand it to a particular person instead, write `pass deploy:web @alice`.
 
 If the job does not hold the token, the `take` step exits non-zero, the job fails, and `./deploy.sh` never runs. The action does not set a key. The CLI derives it from `GITHUB_RUN_ID`.
 

@@ -88,3 +88,17 @@ The hook `deploy-baton-tests-on-save` runs the package's tests on every save und
 - [ ] 10. Open decision for the owner (not started)
   - A CI re-run reuses `GITHUB_RUN_ID`, so a job that was `queued` gets `queued (1)` again after a re-run even if it has since been passed the token. Decide whether to add `GITHUB_RUN_ATTEMPT` to the derived key (see design.md, Testing Strategy). Do not change the key until the owner decides
     - _Requirements: 8.8_
+
+- [ ] 11. Release: `baton pass <token>` with no name (Requirement 13)
+  - [ ] 11.1 Property tests first (`test/baton.pbt.test.ts`): a `release` step in the shared sequence runner and its model (so Properties 2, 3 and 5 also run with releases), and **Property 7: Releasing** (head of the queue, released state, one winner among 2 to 20 simultaneous takers, the releaser's own take, no limits on a released token, `key-reused`)
+    - **Validates: Requirements 13.1 to 13.10, 4.1**
+  - [ ] 11.2 Core (`src/baton.ts`): `pass(token, from, undefined, key)`; answer `released`; status state `"released"` with `leftMs` 0; no change under `packages/kit`
+    - _Requirements: 13.1 to 13.11, 6.1_
+  - [ ] 11.3 Server (`server.ts`): `POST /api/pass` accepts `{ token, as, key }` as well as `{ token, as, to, key }` (nothing else). Update `test/server.test.ts`: a body without `to` is now a release and no longer a bad request; add release answers and status codes
+    - _Requirements: 7.3, 7.4, 7.5, 13.5_
+  - [ ] 11.4 CLI (`src/cli.ts`): `baton pass <token>`; output `released` or `passed to <name>`; `deriveKey` takes the named next holder, and key tests change only the next holder (`test/key.pbt.test.ts`, Property 6); `lost: you released it` for the releaser's take (8.12). Update `test/cli.test.ts`: a pass without a name is no longer wrong use (exit 2); add the release examples
+    - _Requirements: 8.1, 8.6, 8.8, 8.12, 8.13, 13.1 to 13.6_
+  - [ ] 11.5 README: the CI example ends with `baton pass deploy:web` (no name) under `if: always()`, and uses a name per run (`ci:web-<run id>`); the release rows in the tables; the limit of a name that released
+    - _Requirements: 9.5, 13.4_
+  - [ ] 11.6 Checkpoint: tests, `tsc --noEmit`, `PBT_RUNS=2000`, and `git status` shows no change under `packages/kit`
+    - _Requirements: 12.1_

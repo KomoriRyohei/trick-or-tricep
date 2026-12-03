@@ -66,6 +66,19 @@ describe("Property 6: the key derivation", () => {
     );
   });
 
+  // A release (no named next holder) and a named pass, or two named passes to different callers, are different requests.
+  it("for the same run id, token and caller, a different named next holder (or none) gives a different key", () => {
+    const target = fc.option(text, { nil: undefined });
+    fc.assert(
+      fc.property(runId, text, text, target, target, (id, token, who, t1, t2) => {
+        fc.pre(t1 !== t2);
+        const key = (t: string | undefined) => deriveKey({ command: "pass", token, who, target: t, env: { GITHUB_RUN_ID: id }, random: () => "r" });
+        expect(key(t1)).not.toBe(key(t2));
+      }),
+      { numRuns: numRuns * 5 },
+    );
+  });
+
   it("for the same run id, token and caller, a take and a pass get different keys", () => {
     fc.assert(
       fc.property(runId, text, text, (id, token, who) => {

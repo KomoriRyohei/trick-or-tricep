@@ -48,7 +48,7 @@ const norm = (raw: string): string | null => {
 class Model {
   exists = false;
   holder = "";
-  state: "held" | "delivered" = "held";
+  state: "held" | "delivered" | "released" = "held";
   since = 0;
   deadline = 0;
   version = 0;
@@ -83,7 +83,9 @@ class Model {
     }
     const leaseUp = this.state === "delivered" && now >= this.deadline;
     const holdUp = this.state === "held" && now - this.since >= MAX && this.queue[0] === who;
-    if (leaseUp || holdUp) {
+    // A released token has no limit to wait for: the first caller other than the releaser takes it.
+    const releasedUp = this.state === "released";
+    if (leaseUp || holdUp || releasedUp) {
       this.handover(who, now, "held");
       return { result: "received" };
     }
@@ -104,9 +106,24 @@ class Model {
     return { result: "handed", to, version: this.version };
   }
 
+  /** A pass without a name: to the head of the queue, or let go. */
+  release(now: number, rawFrom: string): PassAnswer {
+    const from = norm(rawFrom);
+    if (!from) return { error: "bad-input" };
+    if (!this.exists) return { error: "no-such-token" };
+    if (from !== this.holder) return { error: "not-holder" };
+    const head = this.queue[0];
+    if (head !== undefined) {
+      this.handover(head, now, "delivered");
+      return { result: "handed", to: head, version: this.version };
+    }
+    this.state = "released";
+    return { result: "released" };
+  }
+
   status(now: number): StatusAnswer {
     if (!this.exists) return { error: "no-such-token" };
-    const left = this.state === "held" ? this.since + MAX - now : this.deadline - now;
+    const left = this.state === "held" ? this.since + MAX - now : this.state === "delivered" ? this.deadline - now : 0;
     return {
       result: "status",
       holder: this.holder,
@@ -137,6 +154,7 @@ const tick = fc.oneof(
 type Op =
   | { t: "take"; who: string }
   | { t: "pass"; from: string; to: string }
+  | { t: "release"; from: string }
   | { t: "tick"; ms: number }
   | { t: "resend"; i: number }
   | { t: "badtoken"; token: string };
@@ -145,6 +163,7 @@ interface Mix {
   take: number;
   pass: number;
   tick: number;
+  release?: number;
   resend?: number;
   badName?: number;
   badToken?: number;
@@ -156,6 +175,7 @@ const ops = (mix: Mix): fc.Arbitrary<Op[]> => {
     { weight: mix.pass, arbitrary: fc.record({ t: fc.constant("pass" as const), from: name(bad), to: name(bad) }) },
     { weight: mix.tick, arbitrary: fc.record({ t: fc.constant("tick" as const), ms: tick }) },
   ];
+  if (mix.release) parts.push({ weight: mix.release, arbitrary: fc.record({ t: fc.constant("release" as const), from: name(bad) }) });
   if (mix.resend) parts.push({ weight: mix.resend, arbitrary: fc.record({ t: fc.constant("resend" as const), i: fc.nat(1000) }) });
   if (mix.badToken) parts.push({ weight: mix.badToken, arbitrary: fc.record({ t: fc.constant("badtoken" as const), token: fc.constantFrom("", "a b", "x".repeat(201)) }) });
   return fc.array(fc.oneof(...parts), { maxLength: 40 });
@@ -179,10 +199,15 @@ async function play(sequence: Op[]) {
 
     if (op.t === "tick") {
       clock.now += op.ms;
-    } else if (op.t === "take" || op.t === "pass") {
-      const run = op.t === "take" ? () => baton.take(TOKEN, op.who, key) : () => baton.pass(TOKEN, op.from, op.to, key);
+    } else if (op.t === "take" || op.t === "pass" || op.t === "release") {
+      const run: () => Promise<TakeAnswer | PassAnswer> =
+        op.t === "take"
+          ? () => baton.take(TOKEN, op.who, key)
+          : op.t === "pass"
+            ? () => baton.pass(TOKEN, op.from, op.to, key)
+            : () => baton.pass(TOKEN, op.from, undefined, key);
       const got = await run();
-      const want = op.t === "take" ? m.take(clock.now, op.who) : m.pass(clock.now, op.from, op.to);
+      const want = op.t === "take" ? m.take(clock.now, op.who) : op.t === "pass" ? m.pass(clock.now, op.from, op.to) : m.release(clock.now, op.from);
       expect(got).toEqual(want);
       if (accepted(got)) sent.push({ run, answer: got });
       else {
@@ -252,7 +277,7 @@ describe("deploy baton: the core", () => {
   });
 
   it("Property 2: a resend gives the same answer and changes nothing", async () => {
-    await fc.assert(fc.asyncProperty(ops({ take: 5, pass: 3, tick: 3, resend: 5 }), play), { numRuns });
+    await fc.assert(fc.asyncProperty(ops({ take: 5, pass: 3, release: 2, tick: 3, resend: 5 }), play), { numRuns });
   });
 
   it("Property 2: a key reused for a different request is refused and changes nothing", async () => {
@@ -286,7 +311,7 @@ describe("deploy baton: the core", () => {
   });
 
   it("Property 3: always one holder, and the holder is never queued", async () => {
-    await fc.assert(fc.asyncProperty(ops({ take: 5, pass: 4, tick: 3 }), play), { numRuns });
+    await fc.assert(fc.asyncProperty(ops({ take: 5, pass: 4, release: 3, tick: 3 }), play), { numRuns });
   });
 
   it("Property 4: an unexpired or expired hold, exactly at the limit", async () => {
@@ -387,7 +412,105 @@ describe("deploy baton: the core", () => {
     );
   });
 
+  it("Property 7: a release with someone waiting goes to the head of the queue, as a delivery", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.uniqueArray(fc.integer({ min: 0, max: 5 }), { minLength: 1, maxLength: 5 }), async (waiterIds) => {
+        const { baton, clock } = world();
+        const waiters = waiterIds.map((i) => `p${i}`);
+        await baton.take(TOKEN, "owner", "create");
+        for (const w of waiters) await baton.take(TOKEN, w, `q-${w}`);
+        expect(await baton.pass(TOKEN, "owner", undefined, "release")).toEqual({ result: "handed", to: waiters[0], version: 1 });
+        expect(await baton.status(TOKEN)).toMatchObject({ holder: waiters[0], state: "delivered", version: 1, queue: waiters.slice(1), leftMs: LEASE });
+        // The head confirms it like any named holder, and the hold limit counts from then.
+        clock.now += LEASE - 1;
+        expect(await baton.take(TOKEN, waiters[0]!, "confirm")).toEqual({ result: "received" });
+        expect(await baton.status(TOKEN)).toMatchObject({ holder: waiters[0], state: "held", version: 1, leftMs: MAX });
+      }),
+      { numRuns },
+    );
+  });
+
+  it("Property 7: a release with nobody waiting lets go and adds no handover; the releaser keeps the holder's place on record", async () => {
+    const elapsed = fc.oneof(fc.constantFrom(0, 1, LEASE, MAX - 1, MAX, MAX + 1, 100 * MAX), fc.integer({ min: 0, max: 3_600_000 }));
+    await fc.assert(
+      fc.asyncProperty(elapsed, fc.boolean(), async (e, delivered) => {
+        const { store, baton, clock } = world();
+        await baton.take(TOKEN, "owner", "create");
+        if (delivered) {
+          // A holder who has not confirmed a delivery may release it too.
+          await baton.pass(TOKEN, "owner", "mid", "to-mid");
+          expect(await baton.pass(TOKEN, "mid", undefined, "release")).toEqual({ result: "released" });
+        } else {
+          expect(await baton.pass(TOKEN, "owner", undefined, "release")).toEqual({ result: "released" });
+        }
+        const holder = delivered ? "mid" : "owner";
+        const version = delivered ? 1 : 0;
+        clock.now += e;
+        // No limit applies to a released token, and time alone moves nobody.
+        expect(await baton.status(TOKEN)).toMatchObject({ holder, state: "released", version, queue: [], leftMs: 0 });
+
+        const before = await snapshot(store);
+        // The releaser has let go: their own take changes nothing, and a second release changes nothing.
+        expect(await baton.take(TOKEN, holder, "again")).toEqual({ result: "already-holding" });
+        expect(await baton.pass(TOKEN, holder, undefined, "release-2")).toEqual({ result: "released" });
+        expect(await snapshot(store)).toEqual(before);
+        // A caller who is not the holder cannot release.
+        expect(await baton.pass(TOKEN, "stranger", undefined, "no")).toEqual({ error: "not-holder" });
+        expect(await snapshot(store)).toEqual(before);
+      }),
+      { numRuns },
+    );
+  });
+
+  it("Property 7: of the callers who take a released token at the same moment, exactly one receives it", async () => {
+    const elapsed = fc.constantFrom(0, 1, LEASE, MAX, 10 * MAX);
+    await fc.assert(
+      fc.asyncProperty(fc.uniqueArray(fc.integer({ min: 0, max: 99 }), { minLength: 2, maxLength: 20 }), elapsed, async (ids, e) => {
+        const { baton, clock } = world();
+        await baton.take(TOKEN, "owner", "create");
+        await baton.pass(TOKEN, "owner", undefined, "release");
+        clock.now += e;
+
+        const names = ids.map((i) => `n${i}`);
+        const answers = await Promise.all(names.map((n) => baton.take(TOKEN, n, `key-${n}`)));
+        const winners: string[] = [];
+        const queued: { who: string; position: number }[] = [];
+        for (const [i, a] of answers.entries()) {
+          const who = names[i]!;
+          if ("result" in a && a.result === "received") winners.push(who);
+          else if ("result" in a && a.result === "queued") queued.push({ who, position: a.position });
+          else throw new Error(`unexpected answer for ${who}: ${JSON.stringify(a)}`);
+        }
+        expect(winners).toHaveLength(1);
+        expect(queued.map((q) => q.position).sort((a, b) => a - b)).toEqual(names.slice(1).map((_, i) => i + 1));
+
+        const status = await baton.status(TOKEN);
+        if (!("result" in status)) throw new Error("no status");
+        expect(status).toMatchObject({ holder: winners[0], state: "held", version: 1 });
+        expect(status.queue).toEqual(queued.sort((a, b) => a.position - b.position).map((q) => q.who));
+        expect(status.queue).not.toContain(status.holder);
+      }),
+      { numRuns },
+    );
+  });
+
+  it("Property 7: a key used for a release and then for a named pass is refused", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...PEOPLE), async (next) => {
+        const { store, baton } = world();
+        await baton.take(TOKEN, "owner", "create");
+        expect(await baton.pass(TOKEN, "owner", undefined, "same-key")).toEqual({ result: "released" });
+        const before = await snapshot(store);
+        expect(await baton.pass(TOKEN, "owner", next, "same-key")).toEqual({ error: "key-reused" });
+        expect(await snapshot(store)).toEqual(before);
+        // And the release itself, sent again, still gets its first answer.
+        expect(await baton.pass(TOKEN, "owner", undefined, "same-key")).toEqual({ result: "released" });
+      }),
+      { numRuns },
+    );
+  });
+
   it("Property 5: only the holder passes, a pass to oneself is refused, and a refusal changes nothing", async () => {
-    await fc.assert(fc.asyncProperty(ops({ take: 3, pass: 6, tick: 2, badName: 20, badToken: 1 }), play), { numRuns });
+    await fc.assert(fc.asyncProperty(ops({ take: 3, pass: 6, release: 3, tick: 2, badName: 20, badToken: 1 }), play), { numRuns });
   });
 });

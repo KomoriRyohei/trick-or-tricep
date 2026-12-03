@@ -32,6 +32,8 @@ export function deriveKey(input: {
   command: "take" | "pass";
   token: string;
   who: string;
+  /** The named next holder of a pass. Left out for a take and for a release. */
+  target?: string | undefined;
   flagKey?: string | undefined;
   env: Env;
   random?: () => string;
@@ -40,11 +42,13 @@ export function deriveKey(input: {
   if (set(input.env.BATON_KEY)) return input.env.BATON_KEY;
   const runId = input.env.GITHUB_RUN_ID;
   if (set(runId)) {
-    const who = createHash("sha256").update(JSON.stringify([input.token, input.who])).digest("hex").slice(0, 16);
+    // A release has no target, so its parts are one shorter than a named pass: the two never hash alike.
+    const parts = input.target === undefined ? [input.token, input.who] : [input.token, input.who, input.target];
+    const who = createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
     const plain = `gha:${runId}:${input.command}:${who}`;
     if (validKey(plain)) return plain;
     // A run id that is odd or very long: hash everything. The prefix keeps this form apart from the one above.
-    return `gha-h:${createHash("sha256").update(JSON.stringify([runId, input.command, input.token, input.who])).digest("hex")}`;
+    return `gha-h:${createHash("sha256").update(JSON.stringify([runId, input.command, ...parts])).digest("hex")}`;
   }
   return `cli:${(input.random ?? randomUUID)()}`;
 }
@@ -84,7 +88,8 @@ export async function run(argv: readonly string[], env: Env, fetchFn: typeof fet
   const [command, token, target, ...extra] = args.positional;
   if (command !== "status" && command !== "take" && command !== "pass") return usage(command ? `unknown command ${command}` : "no command");
   if (!validToken(token)) return usage("a token id is needed (letters, digits and . _ : / -)");
-  if (extra.length > 0 || (command === "pass" ? target === undefined : target !== undefined)) return usage("wrong number of arguments");
+  // `pass <token> @name` names the next holder. `pass <token>` releases: to the head of the queue, or let go.
+  if (extra.length > 0 || (command !== "pass" && target !== undefined)) return usage("wrong number of arguments");
 
   let base: string;
   try {
@@ -102,8 +107,8 @@ export async function run(argv: readonly string[], env: Env, fetchFn: typeof fet
     if (!name) return usage(`"${raw}" is not a name (letters, digits and . _ : -, up to 64)`);
     who = name;
   }
-  let next = "";
-  if (command === "pass") {
+  let next: string | undefined;
+  if (command === "pass" && target !== undefined) {
     const name = normalizeName(target);
     if (!name) return usage(`"${target}" is not a name`);
     next = name;
@@ -148,15 +153,23 @@ export async function run(argv: readonly string[], env: Env, fetchFn: typeof fet
     );
   }
 
-  const key = deriveKey({ command, token, who, flagKey: args.key, env, ...(options.random ? { random: options.random } : {}) });
-  const r = await call("POST", `/api/${command}`, command === "take" ? { token, as: who, key } : { token, as: who, to: next, key });
+  const key = deriveKey({ command, token, who, target: next, flagKey: args.key, env, ...(options.random ? { random: options.random } : {}) });
+  const r = await call(
+    "POST",
+    `/api/${command}`,
+    command === "pass" && next !== undefined ? { token, as: who, to: next, key } : { token, as: who, key },
+  );
   if ("why" in r) return done(2, "", r.why);
   const d = r.data;
 
   if (d.error === "bad-request") return done(2, "", "the server did not accept the request");
   if (typeof d.error === "string") return done(1, "", `refused: ${d.error}`);
 
-  if (command === "pass") return d.result === "handed" ? done(0, `passed to ${d.to}`) : done(2, "", "unexpected answer");
+  if (command === "pass") {
+    if (d.result === "handed") return done(0, `passed to ${d.to}`);
+    if (d.result === "released") return done(0, "released");
+    return done(2, "", "unexpected answer");
+  }
 
   if (d.result === "queued") return done(1, `queued (${d.position})`);
   if (d.result !== "received" && d.result !== "already-holding") return done(2, "", "unexpected answer");
@@ -165,6 +178,8 @@ export async function run(argv: readonly string[], env: Env, fetchFn: typeof fet
   const s = await call("GET", statusPath);
   if ("why" in s) return done(2, "", s.why);
   if (s.data.result !== "status") return done(1, "", "lost: no such token");
+  // The releaser is still the holder on record, but has let go: another caller may receive the token at any moment.
+  if (s.data.holder === who && s.data.state === "released") return done(1, "", "lost: you released it");
   if (s.data.holder !== who || s.data.state !== "held") return done(1, "", `lost: held by ${s.data.holder}${s.data.state === "delivered" ? " (not confirmed yet)" : ""}`);
   return done(0, d.result === "received" ? "received" : "already holding");
 }

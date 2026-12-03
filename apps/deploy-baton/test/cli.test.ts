@@ -68,8 +68,9 @@ describe("cli: exit codes and output", () => {
       [["take", T, "--as"], {}],
       [["take", T, "--as", "alice", "--nope"], {}],
       [["take", T, "extra", "--as", "alice"], {}],
-      [["pass", T, "--as", "alice"], {}],
       [["pass", T, "@a b", "--as", "alice"], {}],
+      [["pass", T, "@bob", "extra", "--as", "alice"], {}],
+      [["pass", "a b", "--as", "alice"], {}],
       [["status", T, "extra"], {}],
     ] as [string[], Record<string, string>][]) {
       const r = await s.cli(args, env);
@@ -88,6 +89,79 @@ describe("cli: exit codes and output", () => {
 
   it("a bad BATON_URL exits 2", async () => {
     expect((await run(["status", T], { BATON_URL: "not a url" }, fetch, { sleep: async () => {} })).code).toBe(2);
+  });
+});
+
+describe("cli: release (pass without a name)", () => {
+  it("with someone in the queue, it goes to the head of the queue", async () => {
+    const s = await boot();
+    await s.cli(["take", T, "--as", "alice"]);
+    await s.cli(["take", T, "--as", "bob"]);
+    await s.cli(["take", T, "--as", "carol"]);
+    expect(await s.cli(["pass", T, "--as", "alice"])).toEqual({ code: 0, out: "passed to bob\n", err: "" });
+    const status = await s.cli(["status", T]);
+    expect(status.out).toContain("holder: bob (delivered)");
+    expect(status.out).toContain("queue: carol");
+    // The named holder confirms it with a take.
+    expect(await s.cli(["take", T, "--as", "bob"])).toEqual({ code: 0, out: "received\n", err: "" });
+  });
+
+  it("with nobody waiting, it lets go, and the next caller to take it receives it", async () => {
+    const s = await boot();
+    await s.cli(["take", T, "--as", "alice"]);
+    expect(await s.cli(["pass", T, "--as", "alice"])).toEqual({ code: 0, out: "released\n", err: "" });
+    const status = await s.cli(["status", T]);
+    expect(status.out).toBe("holder: alice (released)\nheld for: 0m 0s\nleft: 0m 0s\nqueue: empty\n");
+    expect(await s.cli(["take", T, "--as", "bob"])).toEqual({ code: 0, out: "received\n", err: "" });
+    // Whoever comes next is queued behind bob.
+    expect(await s.cli(["take", T, "--as", "carol"])).toEqual({ code: 1, out: "queued (1)\n", err: "" });
+  });
+
+  it("the caller who released it is told they lost it, and does not deploy", async () => {
+    const s = await boot();
+    await s.cli(["take", T, "--as", "alice"]);
+    await s.cli(["pass", T, "--as", "alice"]);
+    expect(await s.cli(["take", T, "--as", "alice"])).toEqual({ code: 1, out: "", err: "lost: you released it\n" });
+    // Once someone else holds it, the old holder is simply queued.
+    await s.cli(["take", T, "--as", "bob"]);
+    expect(await s.cli(["take", T, "--as", "alice"])).toEqual({ code: 1, out: "queued (1)\n", err: "" });
+  });
+
+  it("a release by someone who is not the holder, or on an unknown token, is refused with exit 1", async () => {
+    const s = await boot();
+    await s.cli(["take", T, "--as", "alice"]);
+    expect(await s.cli(["pass", T, "--as", "bob"])).toEqual({ code: 1, out: "", err: "refused: not-holder\n" });
+    expect(await s.cli(["pass", "deploy:none", "--as", "alice"])).toEqual({ code: 1, out: "", err: "refused: no-such-token\n" });
+    expect((await s.cli(["status", T])).out).toContain("holder: alice (held)");
+  });
+
+  it("a release sends no `to`, and a named pass sends one", async () => {
+    const s = await boot();
+    await s.cli(["take", T, "--as", "alice"]);
+    await s.cli(["pass", T, "--as", "alice"]);
+    await s.cli(["take", T, "--as", "bob"]);
+    await s.cli(["pass", T, "@carol", "--as", "bob"]);
+    const passes = s.bodies.filter((b) => b.url.endsWith("/api/pass")).map((b) => Object.keys(b.body).sort());
+    expect(passes).toEqual([["as", "key", "token"], ["as", "key", "to", "token"]]);
+  });
+
+  it("in GitHub Actions, a release and a named pass of one run have different keys, and a re-run of a release changes nothing", async () => {
+    const s = await boot();
+    const ci = { GITHUB_RUN_ID: "99" };
+    await s.cli(["take", T, "--as", "ci:web-99"], ci);
+    expect(await s.cli(["pass", T, "--as", "ci:web-99"], ci)).toEqual({ code: 0, out: "released\n", err: "" });
+    expect(await s.cli(["pass", T, "--as", "ci:web-99"], ci)).toEqual({ code: 0, out: "released\n", err: "" });
+    await s.cli(["pass", T, "@alice", "--as", "ci:web-99"], ci);
+    const keys = s.bodies.filter((b) => b.url.endsWith("/api/pass")).map((b) => b.body.key);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("a later run, with its own name, takes what an earlier run released", async () => {
+    const s = await boot();
+    await s.cli(["take", T, "--as", "ci:web-1"], { GITHUB_RUN_ID: "1" });
+    expect((await s.cli(["pass", T, "--as", "ci:web-1"], { GITHUB_RUN_ID: "1" })).out).toBe("released\n");
+    expect(await s.cli(["take", T, "--as", "ci:web-2"], { GITHUB_RUN_ID: "2" })).toEqual({ code: 0, out: "received\n", err: "" });
   });
 });
 

@@ -22,6 +22,8 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 - **Take**: ask for the token. It is the only way to receive it, and also the way a named holder confirms it
 - **Pass**: the holder names the next holder
 - **Delivered**: the token was passed to a named holder who has not confirmed it with a take yet
+- **Release**: the holder passes without naming anyone (`baton pass <token>`). The token goes to the head of the queue if there is one, and otherwise becomes **released**
+- **Released**: nobody is waiting, and the holder has let go. The releaser is still the holder on record (there is never a moment with no holder), but any other caller who takes it receives it
 - **Held**: the holder has confirmed it, or took it themselves
 - **Hold limit** (`maxHold`): 30 minutes. After it, the head of the queue may take a held token
 - **Delivery lease** (`deliveryLease`): 10 minutes. After it, whoever takes next may take a delivered token that was not confirmed
@@ -103,7 +105,7 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 
 #### Acceptance Criteria
 
-1. WHEN status is asked for a token that exists, THE Core SHALL return the holder, the state ("held" or "delivered"), the version (number of handovers), how long the current holder has had it, the time left before the hold limit or the delivery lease runs out (0 if it has), and the queue as a list of names in order.
+1. WHEN status is asked for a token that exists, THE Core SHALL return the holder, the state ("held", "delivered" or "released"), the version (number of handovers), how long the current holder has had it, the time left before the hold limit or the delivery lease runs out (0 if it has), and the queue as a list of names in order.
 2. THE Core SHALL read the holder and the queue in one read, so that they are consistent with each other.
 3. WHEN status is asked for a token that does not exist, THE Core SHALL answer `no-such-token`, and SHALL NOT create it.
 4. THE Core SHALL NOT change anything when status is asked.
@@ -116,9 +118,9 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 
 1. THE Server SHALL listen only on `127.0.0.1`, on port 5180 by default (the environment variable `PORT` sets another; port 0 picks a free one for tests).
 2. THE Server SHALL keep one in-memory store for its whole life, and one core on top of it.
-3. THE Server SHALL expose `GET /api/status?token=`, `POST /api/take` with `{ token, as, key }`, and `POST /api/pass` with `{ token, as, to, key }`, all with JSON answers.
+3. THE Server SHALL expose `GET /api/status?token=`, `POST /api/take` with `{ token, as, key }`, and `POST /api/pass` with `{ token, as, to, key }` (a named pass) or `{ token, as, key }` (a release, Requirement 13), all with JSON answers.
 4. THE Server SHALL reject a body that is not JSON, is larger than 4 KB, or has a missing, mistyped, or extra key, with 400 `bad-request`, and change nothing.
-5. THE Server SHALL answer 200 for `received`, `already-holding`, `queued` and `handed`, 404 for `no-such-token`, 409 for `not-holder`, `self-pass`, `key-reused` and `busy`, and 400 for `bad-input` and `bad-request`. The body of every answer has `result` or `error` (the same words as the core).
+5. THE Server SHALL answer 200 for `received`, `already-holding`, `queued`, `handed` and `released`, 404 for `no-such-token`, 409 for `not-holder`, `self-pass`, `key-reused` and `busy`, and 400 for `bad-input` and `bad-request`. The body of every answer has `result` or `error` (the same words as the core).
 6. THE Server SHALL read the real time only in one place, the clock it hands to the core.
 7. THE Server SHALL NOT store or log IP addresses, User-Agent strings, or anything other than the token id, the command, the name, and the answer.
 8. THE Server SHALL NOT call any other service.
@@ -129,17 +131,19 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 
 #### Acceptance Criteria
 
-1. THE Cli SHALL provide `baton status <token>`, `baton take <token>` and `baton pass <token> @name`, in `apps/deploy-baton/bin/baton.ts`.
+1. THE Cli SHALL provide `baton status <token>`, `baton take <token>`, `baton pass <token> @name` and `baton pass <token>` (release), in `apps/deploy-baton/bin/baton.ts`.
 2. THE Cli SHALL read the caller's name from `--as` or else from the environment variable `BATON_AS`, and the server from `BATON_URL` (default `http://127.0.0.1:5180`). `--as` wins over `BATON_AS`.
 3. WHEN `baton take` ends with `received` or `already-holding`, THE Cli SHALL print `received` or `already holding` and exit with code 0.
 4. WHEN `baton take` ends with `queued`, THE Cli SHALL print `queued (N)` with the position and exit with code 1, so that a deploy script stops.
 5. WHEN `baton take` gets `received` or `already-holding`, THE Cli SHALL read the status once more before exiting 0. IF the status does not show the caller as the holder in the state "held", THEN it SHALL print `lost` with the current holder and exit with code 1. This is because a resend of an old take gives its old answer (Requirement 5.2), and a re-run must not deploy on an answer that is no longer true.
-6. WHEN `baton pass` ends with `handed`, THE Cli SHALL print `passed to <name>` and exit with code 0. WHEN it is refused (`not-holder`, `self-pass`, `no-such-token`, `key-reused`, `busy`), it SHALL print the reason and exit with code 1.
+6. WHEN `baton pass` ends with `handed`, THE Cli SHALL print `passed to <name>` and exit with code 0. WHEN a release ends with `released`, it SHALL print `released` and exit with code 0. WHEN it is refused (`not-holder`, `self-pass`, `no-such-token`, `key-reused`, `busy`), it SHALL print the reason and exit with code 1.
 7. IF the arguments are wrong, the name is missing, or the server cannot be reached after 3 tries with the same key, THEN THE Cli SHALL print the reason on stderr and exit with code 2.
 8. THE Cli SHALL send an idempotency key with every take and pass. The key comes from `--key`, else from `BATON_KEY`, else, when `GITHUB_RUN_ID` is set, from a string derived from `GITHUB_RUN_ID`, the command, the token, and the caller's name, else from a random string made for that one run of the command.
 9. WHEN the Cli sends the same request again because the connection failed, THE Cli SHALL use the same key.
 10. THE Cli SHALL print `status` as the holder, the state, how long they have had it, the time left, and the queue, and exit with code 0, or with code 1 and `no such token` when the token does not exist.
 11. THE Cli SHALL NOT read the caller's name from the machine's user name, host name, or IP address.
+12. WHEN `baton take` gets `already-holding` from a caller who released the token and the status shows the token as "released", THE Cli SHALL print `lost: you released it` and exit with code 1. A released token is not held by anyone, and another caller may receive it at any moment, so the releaser must not deploy (Requirement 13.4).
+13. THE derived key of Requirement 8.8 SHALL also differ between a release and a named pass, and between named passes to different callers, in one GitHub run.
 
 ### Requirement 9: GitHub Actions action
 
@@ -187,3 +191,21 @@ The app is a `@one-baton/deploy-baton` workspace package in `apps/deploy-baton`.
 4. THE App SHALL NOT create or use any AWS resource, and SHALL NOT open any network connection except to the local server.
 5. THE App SHALL treat a name as a label and not as authentication. Anyone who can reach the server can claim any name. This is a trade-off for a localhost demo, and the README SHALL say so.
 6. THE App SHALL keep the state in memory only. It does not survive a restart of the server.
+
+### Requirement 13: Release (pass without a name)
+
+**User Story:** As a holder, and above all as a CI job, I want to let go of the token without naming anyone, so that a workflow does not have to hard-code the next holder.
+
+#### Acceptance Criteria
+
+1. WHEN the holder passes without naming anyone and the queue is not empty, THE Core SHALL do what a named pass to the head of the queue does: in one commit, make the head the holder in the state "delivered", append one handover, remove them from the queue, and answer `handed` with their name and the new version.
+2. WHEN the holder passes without naming anyone and the queue is empty, THE Core SHALL keep the same holder on record, change the state to "released", append no handover, and answer `released`.
+3. WHILE the token is released, THE first caller other than the holder who takes it SHALL receive it (`received`, state "held", one handover, the hold limit counting from then). Every later caller is queued, as for any held token. Of the callers who take a released token, exactly one receives it, even if they take at the same moment.
+4. WHILE the token is released, a take by the holder who released it SHALL answer `already-holding` and change nothing, and `status` SHALL show the state "released". The releaser has let go, and SHALL NOT be treated as holding it (Requirement 8.12).
+5. IF a caller who is not the holder passes without naming anyone, THEN THE Core SHALL refuse with `not-holder` and change nothing. IF the token does not exist, it SHALL refuse with `no-such-token`. IF a name or the token id or the key is invalid, it SHALL refuse with `bad-input`.
+6. THE Core SHALL treat a release like every other request: it carries an idempotency key, a resend with the same key returns the first answer and changes nothing, and a key used for a release and then for a different request (for example a named pass) is refused with `key-reused`.
+7. WHEN the holder releases a token that is already released (with a new key), THE Core SHALL answer `released` and change nothing.
+8. WHILE the token is released, THE Core SHALL NOT apply the hold limit or the delivery lease. There is nothing to expire: any other caller may take it.
+9. THE Core SHALL keep exactly one holder on record at every moment, including while the token is released, and the holder SHALL never be in the queue.
+10. WHEN status is asked for a released token, THE Core SHALL return the state "released" and `leftMs` of 0.
+11. THE Core SHALL NOT need a change to the kit: a pass without `to` is already part of the kit's `directed` policy.

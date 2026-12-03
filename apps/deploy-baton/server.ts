@@ -8,6 +8,8 @@ const MAX_BODY_BYTES = 4096;
 const SHAPES = {
   take: ["as", "key", "token"],
   pass: ["as", "key", "to", "token"],
+  /** A pass without `to`: the holder lets go, to the head of the queue if there is one. */
+  release: ["as", "key", "token"],
 } as const;
 
 /** What a request leaves in the log. No address, no User-Agent, no key. */
@@ -96,7 +98,9 @@ export async function startServer(options: ServerOptions = {}): Promise<{ url: s
 
     if (req.method === "POST" && (url.pathname === "/api/take" || url.pathname === "/api/pass")) {
       const command = url.pathname === "/api/take" ? "take" : "pass";
-      const body = parseBody(await readBody(req), SHAPES[command]);
+      const text = await readBody(req);
+      const body: Record<string, string> | null =
+        command === "take" ? parseBody(text, SHAPES.take) : (parseBody(text, SHAPES.pass) ?? parseBody(text, SHAPES.release));
       if (!body) {
         log({ command, answer: "bad-request" });
         return send(res, { error: "bad-request" });
@@ -104,7 +108,7 @@ export async function startServer(options: ServerOptions = {}): Promise<{ url: s
       const answer =
         command === "take"
           ? await baton.take(body.token!, body.as!, body.key!)
-          : await baton.pass(body.token!, body.as!, body.to!, body.key!);
+          : await baton.pass(body.token!, body.as!, body.to, body.key!);
       log({ command, token: body.token!, as: body.as!, answer: "result" in answer ? answer.result : answer.error });
       return send(res, answer);
     }

@@ -48,6 +48,22 @@ describe("server", () => {
     expect(await s.call("POST", "/api/take", { token: "deploy:web", as: "carol", key: "p5" })).toEqual({ status: 409, json: { error: "key-reused" } });
   });
 
+  it("a pass without `to` is a release: to the head of the queue, or let go", async () => {
+    const s = await boot();
+    const t = "deploy:web";
+    await s.call("POST", "/api/take", { token: t, as: "alice", key: "k1" });
+    await s.call("POST", "/api/take", { token: t, as: "bob", key: "k2" });
+    expect(await s.call("POST", "/api/pass", { token: t, as: "bob", key: "r0" })).toEqual({ status: 409, json: { error: "not-holder" } });
+    expect(await s.call("POST", "/api/pass", { token: t, as: "alice", key: "r1" })).toEqual({ status: 200, json: { result: "handed", to: "bob", version: 1 } });
+    expect(await s.call("POST", "/api/take", { token: t, as: "bob", key: "k3" })).toEqual({ status: 200, json: { result: "received" } });
+    expect(await s.call("POST", "/api/pass", { token: t, as: "bob", key: "r2" })).toEqual({ status: 200, json: { result: "released" } });
+    const status = await s.call("GET", `/api/status?token=${t}`);
+    expect(status).toMatchObject({ status: 200, json: { result: "status", holder: "bob", state: "released", leftMs: 0, queue: [] } });
+    expect(await s.call("POST", "/api/take", { token: t, as: "carol", key: "k4" })).toEqual({ status: 200, json: { result: "received" } });
+    // A resend of the release gives the first answer.
+    expect(await s.call("POST", "/api/pass", { token: t, as: "bob", key: "r2" })).toEqual({ status: 200, json: { result: "released" } });
+  });
+
   it("rejects a bad body with 400 bad-request and changes nothing", async () => {
     const s = await boot();
     const good = { token: "deploy:web", as: "alice", key: "k1" };
@@ -66,9 +82,13 @@ describe("server", () => {
       const r = await s.call("POST", "/api/take", body);
       expect(r).toEqual({ status: 400, json: { error: "bad-request" } });
     }
-    // A pass body needs `to`, and a take body must not have it.
-    expect(await s.call("POST", "/api/pass", good)).toEqual({ status: 400, json: { error: "bad-request" } });
+    // A take body must not have `to`. A pass body has `to` (a named pass) or not (a release, Requirement 13), and nothing else.
     expect(await s.call("POST", "/api/take", { ...good, to: "bob" })).toEqual({ status: 400, json: { error: "bad-request" } });
+    expect(await s.call("POST", "/api/pass", { ...good, to: "bob", extra: "x" })).toEqual({ status: 400, json: { error: "bad-request" } });
+    expect(await s.call("POST", "/api/pass", { ...good, to: 5 })).toEqual({ status: 400, json: { error: "bad-request" } });
+    expect(await s.call("POST", "/api/pass", { token: "deploy:web", as: "alice" })).toEqual({ status: 400, json: { error: "bad-request" } });
+    // A release on a token that does not exist is a refusal, not a creation.
+    expect(await s.call("POST", "/api/pass", good)).toEqual({ status: 404, json: { error: "no-such-token" } });
     // Nothing was created by any of them.
     expect(await s.call("GET", "/api/status?token=deploy:web")).toEqual({ status: 404, json: { error: "no-such-token" } });
   });
