@@ -35,6 +35,17 @@
       "timeout": 120
     },
     {
+      "name": "host-tests-on-save",
+      "description": "Run the host tests (both samples through one server) when the agent saves a file under apps/host.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|/)apps/host/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "./scripts/hook-test.sh @one-baton/host"
+      },
+      "timeout": 120
+    },
+    {
       "name": "privacy-guard-on-save",
       "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
       "trigger": "PostFileSave",

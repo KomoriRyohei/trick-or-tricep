@@ -1,6 +1,6 @@
 # One Baton Kit
 
-**Try it:** _(public URL goes here)_ · the ghost at `/`, Deploy Baton at `/baton` (`BATON_URL=<URL>/baton node apps/deploy-baton/bin/baton.ts status`)
+**Try it:** _(public URL goes here)_ · the ghost at `/`, Deploy Baton at `/baton` (`BATON_URL=<URL>/baton node apps/deploy-baton/bin/baton.ts take prod/web --as you`)
 
 **Two CI jobs deploy at once. A lock is left behind and nobody can release it. A "limited to one" item is handed out twice.** All three are the same bug: one unique thing, passed along without a guarantee.
 
@@ -194,9 +194,16 @@ infra/aws/           deploy script for the public demo (Amazon ECS Express Mode)
 
 Works today, on localhost: the kit with its property tests, and both samples end to end.
 
+Both samples also run as one container (the ghost at `/`, Deploy Baton at `/baton`), checked locally:
+
+```sh
+docker build -t one-baton . && docker run --rm -p 8080:8080 one-baton
+BATON_URL=http://127.0.0.1:8080/baton node apps/deploy-baton/bin/baton.ts take prod/web --as you
+```
+
 Not done yet:
 
-- Hosting. Both samples keep state in memory. The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
+- Hosting. The container has not been deployed yet; the script for it is in [`infra/aws`](infra/aws) (one instance, because both samples keep state in memory). The DynamoDB store is written but has not run against DynamoDB, and the GitHub Actions action has not run on a GitHub runner.
 - Real faces. The thresholds (60, 70 with sliders, a minimum strength of 1.5) were set with a still picture as the camera, and will be set again from real tries.
 - Names are labels, not accounts: anyone who can reach a server can use any name. With the memory store, fencing numbers restart at 0 when the server restarts.
 
