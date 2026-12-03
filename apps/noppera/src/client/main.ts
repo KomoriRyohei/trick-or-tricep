@@ -266,9 +266,10 @@ async function judge(pose: Uint8Array | null, src: Src): Promise<void> {
   await refresh();
   const result = data.result;
   if (!data.ok || !result) {
+    const taker = t.judge.takenMsg(who(state.ownerName));
     const why: Record<string, [string, string]> = {
-      "no-face": [t.judge.takenMsg, t.judge.takenSub],
-      taken: [t.judge.takenMsg, t.judge.takenSub],
+      "no-face": [taker, t.judge.takenSub],
+      taken: [taker, t.judge.takenSub],
       "no-tries": [t.judge.noTriesMsg, t.judge.noTriesSub],
       cannot: [t.judge.cannotMsg, t.judge.cannotSub],
       holder: [t.judge.holderMsg, t.judge.holderSub],

@@ -114,7 +114,7 @@ export const en: Copy = {
   judge: {
     noFaceMsg: "No face found",
     noFaceSub: "That one doesn't count. Try again.",
-    takenMsg: "Someone got there first",
+    takenMsg: (who: string) => `One step too late. ${who} took it first.`,
     takenSub: "The ghost has already moved on to someone else.",
     noTriesMsg: "You can't try this holder again",
     noTriesSub: "Wait for the next holder.",

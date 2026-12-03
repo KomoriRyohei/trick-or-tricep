@@ -102,7 +102,7 @@ export const ja = {
   judge: {
     noFaceMsg: "顔が見つかりませんでした",
     noFaceSub: "この回は数えません。もう一度どうぞ",
-    takenMsg: "一瞬差で別の人が奪いました",
+    takenMsg: (who: string) => `一足遅かった。${who}が先に奪いました`,
     takenSub: "のっぺらぼうは、もう別の誰かの手に渡っています",
     noTriesMsg: "この持ち主にはもう挑めません",
     noTriesSub: "次の持ち主を待ちましょう",

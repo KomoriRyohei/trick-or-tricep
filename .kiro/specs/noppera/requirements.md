@@ -79,7 +79,7 @@ This document matches the implementation (`apps/noppera`, the localhost demo). W
 3. WHEN the ghost is taken, THE Noppera SHALL close the previous holder's reign (the end time and the taker's match score), start a new reign, and write one notice for the previous holder.
 4. WHEN the ghost is taken, THE Noppera SHALL erase the previous holder's face numbers from `payload` in that same write.
 5. WHEN the ghost is taken, THE Noppera SHALL put the ghost in the "arranging" state and set the deadline 10 minutes later.
-6. IF two or more people reach the threshold at the same time, THEN THE Noppera SHALL make only the one that committed first the holder, and show the others "Someone got there first".
+6. IF two or more people reach the threshold at the same time, THEN THE Noppera SHALL make only the one that committed first the holder, and show the others who took it: "One step too late. <nickname> took it first." The nickname is the new holder's name code from the refreshed state, turned into words by the names copy.
 7. THE Noppera SHALL show the taker "Pick your face".
 
 ### Requirement 5: Arrange your own face

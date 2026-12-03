@@ -221,7 +221,7 @@ The Japanese and English strings have the same keys, and the English has no Japa
 |---|---|---|
 | Face numbers in the wrong shape, an extra key, a claimed score | 400 `bad request` | (cannot happen from the screen) |
 | A try by the holder themselves | 409 `holder` | "You hold it now" |
-| Arranging in progress / taken by someone just before | 409 `no-face` / `taken` | "Someone got there first" |
+| Arranging in progress / taken by someone just before | 409 `no-face` / `taken` | "One step too late. <nickname> took it first." (the nickname is `state.ownerName` after the refresh, through `whoText`) |
 | A 4th try | 409 `no-tries` | "You can't try this holder again" |
 | A face the sliders cannot express | 409 `cannot` | "Sliders can't make this face" |
 | Sending off a weak face (checked before whether the sender is the holder) | 422 `too-plain` | "That's a blank face" |

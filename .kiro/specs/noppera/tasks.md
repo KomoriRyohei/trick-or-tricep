@@ -60,6 +60,10 @@ Sample 1, built on the kit core (`.kiro/specs/one-baton-kit`). A task is marked 
   - `node e2e/solo.mjs --lang=ja` and `--lang=en` pass (no Japanese characters appear in English)
   - A two-window scramble was checked with a fake camera
 
+- [ ] 7.1 Name the taker when a try is refused with `no-face` / `taken`
+  - `copy/ja.ts` and `en.ts`: `judge.takenMsg` becomes a function of the nickname. `client/main.ts` passes `who(state.ownerName)` from the refreshed state. `test/copy.test.ts` gets a sample argument if needed
+  - _Requirements: 4.6_
+
 - [ ] 8. Put it in production (after the use of AWS is decided)
   - [ ] 8.1 Serve over HTTPS (S3 + CloudFront). Check that the camera and face tracking work in Safari on iPhone
     - _Requirements: 11.8_
