@@ -1,114 +1,143 @@
 /**
  * Local demo server for "lend your face to the faceless ghost". No AWS, no build step.
- *   node server.ts        (from apps/noppera; or `pnpm --filter @one-baton/noppera dev`)
+ *   node server.ts        (from apps/noppera; or `corepack pnpm --filter @one-baton/noppera dev`)
  * State lives in memory and is gone when the server stops.
- * The server never receives video or images: an attempt is 57 numbers, and anything else is refused.
+ * The server never receives video or images: a face is 57 numbers, and anything else is refused.
  */
-import { readFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createBatonKit, memoryStore } from "@one-baton/kit";
-import { matchScore, MIN_STRENGTH, strength } from "./src/face/match.ts";
-import { CHANNELS, decodePose, encodePose, POSE_BYTES } from "./src/face/pose.ts";
-import { DEFAULT_THRESHOLD, ghostRule, pointsKey, type GhostPayload } from "./src/game/rule.ts";
+import { memoryStore } from "@one-baton/kit";
+import { decodePose, encodePose } from "./src/face/pose.ts";
+import { sliderPose } from "./src/face/sliders.ts";
+import { createGame } from "./src/game/game.ts";
+import { DEFAULT_THRESHOLD } from "./src/game/rule.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteAssets = join(here, "..", "..", "dist", "site"); // MediaPipe wasm and the face model, built by scripts/build-site.sh
+const logFile = join(here, "..", "..", "dist", "noppera", "attempts.jsonl"); // git-ignored; scores only
 const port = Number(process.env.PORT ?? 5173);
-const threshold = Number(process.env.NOPPERA_THRESHOLD ?? DEFAULT_THRESHOLD);
-const GHOST = "noppera";
+const REAL = "noppera";
 
-const store = memoryStore();
-const kit = createBatonKit<GhostPayload>({ store, config: { policy: "pick", rule: ghostRule(threshold) } });
+// Demo tokens run on a fast clock. The real ghost always uses the real time.
+const fastForward = new Map<string, number>();
+const game = createGame({ store: memoryStore(), now: (token) => Date.now() + (fastForward.get(token) ?? 0), threshold: Number(process.env.NOPPERA_THRESHOLD ?? DEFAULT_THRESHOLD) });
 
-/** The face the ghost wears before anyone has played: wide eyes, raised brows, open mouth, head leaning. */
-function firstFace(): string {
-  const pose = new Uint8Array(POSE_BYTES);
-  const set = (name: string, value: number) => (pose[CHANNELS.indexOf(name)] = Math.round(value * 255));
-  set("jawOpen", 0.8);
-  set("browInnerUp", 0.7);
-  set("browOuterUpLeft", 0.5);
-  set("browOuterUpRight", 0.5);
-  set("eyeWideLeft", 0.6);
-  set("eyeWideRight", 0.6);
-  set("headLeanLeft", 0.4);
-  return encodePose(pose);
+// Nicknames come from a fixed list, picked by the id. Nobody types a name.
+const HANDLES = ["傘を忘れた人", "徹夜明けの人", "猫舌の人", "二度寝した人", "寝癖の人", "夜ふかしの人", "眼鏡を頭にのせた人", "靴下が左右違う人", "しゃっくりが止まらない人", "終電を逃した人"];
+const nameOf = (id: string) => "どこかの" + HANDLES[[...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7) % HANDLES.length];
+
+// The face the ghost starts with is made by hand and says so: wide eyes, raised brows, open mouth.
+await game.start(REAL, "seed", "最初の誰か", { t: encodePose(sliderPose({ jaw: 0.8, brow: 0.7, eye: 0.6 })), src: "slider" });
+
+/** Scores for choosing the threshold later: the number, whether it passed, and whether the person was really copying. No face numbers, no ids. */
+const attempts: { at: number; demo: boolean; src: string; score: number; limit: number; passed: boolean; triesLeft: number; mimic: boolean }[] = [];
+async function record(row: (typeof attempts)[number]) {
+  attempts.push(row);
+  try {
+    await mkdir(dirname(logFile), { recursive: true });
+    await appendFile(logFile, JSON.stringify(row) + "\n");
+  } catch {
+    /* the log is a convenience; the game does not depend on it */
+  }
 }
-await kit.createToken({ tokenId: GHOST, firstHolder: "seed", payload: { owner: "seed", face: firstFace(), fails: 0 } });
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
 };
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(req: IncomingMessage, allowed: string[]): Promise<Record<string, unknown> | null> {
   let text = "";
   for await (const chunk of req) {
     text += chunk;
-    if (text.length > 4096) throw new Error("too large"); // a pose is 76 characters; nothing bigger belongs here
+    if (text.length > 4096) return null; // a pose is 76 characters; nothing bigger belongs here
   }
   const body: unknown = JSON.parse(text || "{}");
-  return typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  // Extra keys are refused, a claimed score among them: the server works out the score itself.
+  return Object.keys(body).every((k) => allowed.includes(k)) ? (body as Record<string, unknown>) : null;
 }
 
 const isId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+const isSrc = (v: unknown): v is "cam" | "slider" => v === "cam" || v === "slider";
+/** A player may use the real ghost, or a demo ghost that was made for them. */
+const tokenFor = async (me: string, token: unknown): Promise<string | null> =>
+  token === undefined || token === REAL ? REAL : typeof token === "string" && token.startsWith(`demo-${me}-`) && (await game.exists(token)) ? token : null;
 
-async function state(me: string) {
-  const seen = (await kit.peek(GHOST, me))!;
-  const mine = (await store.getApp([pointsKey(me)]))[pointsKey(me)];
-  return {
-    rev: seen.rev,
-    isHolder: seen.isHolder,
-    face: seen.payload.face,
-    fails: seen.payload.fails,
-    holders: seen.version + 1,
-    points: (mine?.value as number | undefined) ?? 0,
-    threshold,
-    minStrength: MIN_STRENGTH,
-  };
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const scaled = (pose: Uint8Array, by: number) => pose.map((v) => Math.round(v * by));
+
+/** In a demo token only: sample visitors fail to copy the player's face, then one takes the ghost and lends a face of their own. */
+async function runDemo(token: string, face: Uint8Array) {
+  const skip = (minutes: number) => fastForward.set(token, (fastForward.get(token) ?? 0) + minutes * 60_000);
+  const visitors: [id: string, name: string, effort: number][] = [
+    ["sample-1", "ナイロビの猫舌の人", 0.2],
+    ["sample-2", "リスボンの寝癖の人", 0.3],
+    ["sample-3", "トロントの夜ふかしの人", 0.35],
+  ];
+  for (const [id, name, effort] of visitors) {
+    for (let k = 0; k < 3; k++) {
+      await sleep(650);
+      skip(4);
+      await game.attempt(token, id, { pose: scaled(face, effort + k * 0.02), src: "cam", name }, crypto.randomUUID());
+    }
+  }
+  await sleep(1400);
+  skip(9);
+  const thief = { id: "sample-4", name: "ソウルの二度寝した人" };
+  const close = await game.attempt(token, thief.id, { pose: scaled(face, 0.8), src: "cam", name: thief.name }, crypto.randomUUID());
+  if (!(close.ok && close.result.passed)) await game.attempt(token, thief.id, { pose: face, src: "cam", name: thief.name }, crypto.randomUUID());
+  await sleep(1200);
+  skip(1);
+  await game.wear(token, thief.id, { t: encodePose(sliderPose({ smile: -0.8, brow: -0.8, lips: 0.6 })), src: "slider" }, crypto.randomUUID());
 }
+let demoCount = 0;
 
 async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   if (req.method === "GET" && url.pathname === "/api/state") {
     const me = url.searchParams.get("me");
-    if (!isId(me)) return json(res, 400, { error: "bad id" });
-    return json(res, 200, await state(me));
+    const token = isId(me) ? await tokenFor(me, url.searchParams.get("token") ?? undefined) : null;
+    if (!isId(me) || !token) return json(res, 400, { error: "bad request" });
+    return json(res, 200, { ...(await game.view(token, me))!, token, demo: token !== REAL, holders: await game.holders(token), myName: nameOf(me) });
   }
 
-  if (req.method === "POST" && (url.pathname === "/api/attempt" || url.pathname === "/api/wear")) {
-    const body = await readJson(req);
-    const pose = decodePose(body.pose);
-    if (!isId(body.me) || !isId(body.key) || !pose) return json(res, 400, { error: "bad request" });
-    const me = body.me;
+  if (req.method === "GET" && url.pathname === "/api/attempts") {
+    return json(res, 200, { count: attempts.length, rows: attempts });
+  }
+
+  if (req.method !== "POST") return json(res, 404, { error: "not found" });
+
+  if (url.pathname === "/api/demo/start") {
+    const body = await readJson(req, ["me"]);
+    if (!body || !isId(body.me)) return json(res, 400, { error: "bad request" });
+    const mine = await game.view(REAL, body.me);
+    const pose = decodePose(mine?.face?.t);
+    // The demo starts from the face the player has really lent, in a separate token. The real ghost is not touched.
+    if (!mine?.isHolder || mine.phase !== "open" || !mine.face || !pose) return json(res, 409, { error: "lend a face first" });
+    const token = `demo-${body.me}-${++demoCount}`;
+    await game.start(token, body.me, nameOf(body.me), mine.face);
+    void runDemo(token, pose).catch((error: unknown) => console.error("demo:", error instanceof Error ? error.message : error));
+    return json(res, 200, { token });
+  }
+
+  if (url.pathname === "/api/attempt" || url.pathname === "/api/wear") {
+    const body = await readJson(req, ["me", "key", "pose", "src", "token", "mimic"]);
+    const pose = decodePose(body?.pose);
+    if (!body || !isId(body.me) || !isId(body.key) || !pose || !isSrc(body.src)) return json(res, 400, { error: "bad request" });
+    const token = await tokenFor(body.me, body.token);
+    if (!token) return json(res, 400, { error: "bad request" });
 
     if (url.pathname === "/api/wear") {
-      if (strength(pose) < MIN_STRENGTH) return json(res, 422, { error: "too plain", strength: strength(pose) });
-      const outcome = await kit.arrange(GHOST, { from: me, payload: { owner: me, face: encodePose(pose), fails: 0 }, idempotencyKey: body.key });
-      if ("error" in outcome) return json(res, outcome.error === "NOT_HOLDER" ? 403 : 409, outcome);
-      return json(res, 200, { ok: true, ...(await state(me)) });
+      const outcome = await game.wear(token, body.me, { t: encodePose(pose), src: body.src }, body.key);
+      return json(res, outcome.ok ? 200 : outcome.reason === "too-plain" ? 422 : 409, outcome);
     }
-
-    // The score is computed here, from the stored face, never taken from the client.
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const seen = (await kit.peek(GHOST, me))!;
-      const target = decodePose(seen.payload.face);
-      if (seen.isHolder) return json(res, 409, { error: "holder" });
-      if (!target) return json(res, 409, { error: "no face" });
-      const score = matchScore(target, pose);
-      const outcome = await kit.pick(GHOST, { participant: me, index: score, expectVersion: seen.rev, idempotencyKey: body.key, appReads: [pointsKey(seen.payload.owner)] });
-      // Someone else tried in the meantime. If the face is still there, the next round judges against it again.
-      if ("error" in outcome && outcome.error === "CONTENDED") continue;
-      if ("error" in outcome) return json(res, 409, outcome);
-      return json(res, 200, { score, passed: outcome.result === "picked" && outcome.handover, threshold });
-    }
-    return json(res, 503, { error: "CONTENDED" });
-  }
-
-  if (req.method === "GET" && url.pathname === "/api/history") {
-    const history = (await kit.history(GHOST))!;
-    return json(res, 200, { holders: history.holders, uniqueHolders: history.uniqueHolders, ageMs: history.ageMs });
+    const outcome = await game.attempt(token, body.me, { pose, src: body.src, name: nameOf(body.me) }, body.key);
+    // The attempt's numbers are dropped here. Only the score is kept.
+    if (outcome.ok) await record({ at: Date.now(), demo: token !== REAL, src: body.src, score: outcome.result.score, limit: outcome.result.limit, passed: outcome.result.passed, triesLeft: outcome.result.triesLeft, mimic: body.mimic !== false });
+    return json(res, outcome.ok ? 200 : 409, outcome);
   }
   json(res, 404, { error: "not found" });
 }
@@ -158,6 +187,6 @@ createServer((req, res) => {
     console.error(error instanceof Error ? error.message : error);
   });
 }).listen(port, "127.0.0.1", () => {
-  console.log(`noppera demo: http://localhost:${port}/   (threshold ${threshold})`);
+  console.log(`noppera demo: http://localhost:${port}/   (threshold ${game.threshold}, sliders ${game.threshold + 10})`);
   console.log(`second player: http://localhost:${port}/?me=b`);
 });

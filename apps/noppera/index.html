@@ -34,6 +34,26 @@ button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 .note{color:var(--mute);font-size:13px;margin:0}
 #cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 details{color:var(--mute);font-size:12px}
+.sliders{display:grid;gap:6px;margin:10px 0 4px}
+.sliders label{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
+.sliders input{width:100%;accent-color:var(--paper);min-height:32px}
+.banner{background:#2a1a1e;border:1px solid #5a1620;border-radius:12px;padding:8px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.banner button{min-height:36px;padding:6px 12px;font-size:14px}
+h2{font-size:15px;margin:0 0 8px}
+ol.list{list-style:none;margin:0;padding:0;font-size:14px}
+ol.list li{border-top:1px solid var(--line);padding:6px 0}
+ol.list li:first-child{border-top:0}
+ol.list li.hot{color:var(--red)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 10px 6px 0;border-top:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:400;border-top:0}
+td.num{font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);font-size:14px;margin:0}
+#flash{position:fixed;inset:0;background:var(--red);opacity:0;pointer-events:none;z-index:40}
+#flash.on{animation:flash .9s ease}
+@keyframes flash{0%{opacity:.55}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#flash.on{animation:none}}
 pre{white-space:pre-wrap;margin:6px 0 0;font:11px/1.4 ui-monospace,Menlo,monospace}
 </style>
 <div class="app">
@@ -41,6 +61,7 @@ pre{white-space:pre-wrap;margin:6px 0 0;font:11px/1.4 ui-monospace,Menlo,monospa
     <h1>のっぺらぼうに顔を貸す</h1>
     <p class="world" id="world"></p>
   </header>
+  <div class="banner" id="banner" hidden><span>デモのため早送り中。本物ののっぺらぼうには影響しません。</span><button id="backReal">本物に戻る</button></div>
   <section class="panel">
     <div class="faces">
       <figure><svg id="ghost" aria-label="のっぺらぼうがかぶっている顔"></svg><figcaption id="ghostCap">のっぺらぼう</figcaption></figure>
@@ -52,11 +73,24 @@ pre{white-space:pre-wrap;margin:6px 0 0;font:11px/1.4 ui-monospace,Menlo,monospa
       <div class="score"><span id="score">0</span><small id="scoreNote"></small></div>
       <div class="meter"><i id="bar"></i><b id="line"></b></div>
     </div>
+    <div class="sliders" id="sliders" hidden></div>
     <div class="controls" id="controls"></div>
   </section>
+  <section class="panel">
+    <h2>通知</h2>
+    <ol class="list" id="notices"></ol>
+    <p class="empty" id="noNotices">誰かがあなたの顔を真似しに来ると、ここに届きます。</p>
+  </section>
+  <section class="panel">
+    <h2>歴代の持ち主</h2>
+    <div class="tablewrap"><table><thead><tr><th>代</th><th>持ち主</th><th>追い返した人</th><th>奪った人の一致度</th></tr></thead><tbody id="reigns"></tbody></table></div>
+  </section>
   <p class="note">顔は映像ではなく、眉・目・口・首の向きなど57個の数字だけにして比べます。カメラの映像は表示も保存も送信もしません。この画面はローカルのデモで、記録はサーバーを止めると消えます。</p>
-  <details><summary>数値を見る（調整用）</summary><pre id="debug"></pre></details>
+  <details><summary>数値を見る（調整用）</summary>
+    <label><input type="checkbox" id="notMimic"> いまは真似していない（基準を決めるための記録に「真似なかった」と付ける）</label>
+    <pre id="debug"></pre></details>
 </div>
 <video id="cam" playsinline muted autoplay></video>
+<div id="flash"></div>
 <script type="module" src="/src/client/main.ts"></script>
 </html>
