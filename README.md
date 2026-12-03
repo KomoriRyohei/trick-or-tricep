@@ -1,5 +1,7 @@
 # One Baton Kit
 
+**Try it:** _(public URL goes here)_ · the ghost at `/`, Deploy Baton at `/baton` (`BATON_URL=<URL>/baton node apps/deploy-baton/bin/baton.ts status`)
+
 **Two CI jobs deploy at once. A lock is left behind and nobody can release it. A "limited to one" item is handed out twice.** All three are the same bug: one unique thing, passed along without a guarantee.
 
 One Baton Kit is a zero-dependency TypeScript starter for exactly that: **always exactly one holder, each handover exactly once**, under races, resends and crashes, **whether the callers are people or AI agents**. The guarantee is eight invariants checked by property-based tests, which you can run against your own storage.
@@ -182,9 +184,10 @@ apps/noppera/        sample 1: face numbers, score, sliders, the rule, a local s
 apps/deploy-baton/   sample 2: the core on the kit, a local server, the CLI, an MCP server, a GitHub Actions action, demos
 .kiro/               specs, steering, hooks
 docs/                break-it.md (the 47 breaks), kiro/ (screenshots)
-scripts/             build-site.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh, deploy-site.sh
-infra/site/          Terraform for static hosting (S3 + CloudFront). Not applied yet
-prototype/ archive/  early prototypes and earlier plans. Not the product code
+apps/host/           one process that serves both samples (ghost at /, Deploy Baton at /baton)
+Dockerfile           one container for apps/host
+scripts/             build-site.sh, demo-deploy-race.sh, demo-three-way.sh, hook-test.sh, guard-privacy.sh
+infra/aws/           deploy script for the public demo (Amazon ECS Express Mode)
 ```
 
 ## Status

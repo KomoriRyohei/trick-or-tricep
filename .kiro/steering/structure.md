@@ -27,10 +27,10 @@ apps/deploy-baton/            # @one-baton/deploy-baton (sample 2)
   action/action.yml           # GitHub Actions composite action: fail the job unless it holds the token
   demo/race.ts                # two terminals take at the same instant
   test/                       # *.pbt.test.ts (properties), *.test.ts (examples)
-infra/site/                   # Terraform (S3 + CloudFront. Not applied)
-scripts/                      # build-site.sh, deploy-site.sh, guard-privacy.sh
-prototype/                    # prototype (a single HTML file). Not production code
-archive/                      # abandoned ideas and old plans
+apps/host/                    # one process serving both samples (ghost at /, Deploy Baton at /baton)
+Dockerfile                    # one container for apps/host
+infra/aws/                    # deploy script for the public demo (ECS Express Mode)
+scripts/                      # build-site.sh, hook-test.sh, guard-privacy.sh, demo scripts
 .kiro/
   specs/one-baton-kit/        # requirements.md, design.md, tasks.md
   specs/noppera/              # requirements.md, design.md, tasks.md

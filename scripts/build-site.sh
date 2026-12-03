@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the static site for the face prototype into dist/site.
+# Fetch what the Faceless Ghost needs in the browser into dist/site.
 # The MediaPipe runtime (wasm) and the face model are fetched once here and then
 # served from our own origin, so the page never asks a third party for them.
 set -euo pipefail
@@ -21,7 +21,6 @@ if [ ! -f "$CACHE/face_landmarker.task" ]; then
   curl -fsSL -o "$CACHE/face_landmarker.task" "$MODEL_URL"
 fi
 cp "$CACHE/face_landmarker.task" "$OUT/models/face_landmarker.task"
-cp prototype/index.html "$OUT/index.html"
 
 echo "built $OUT"
 find "$OUT" -type f -exec wc -c {} + | sort -n | tail -12

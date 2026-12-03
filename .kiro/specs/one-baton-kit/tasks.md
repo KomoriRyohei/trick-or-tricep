@@ -63,7 +63,7 @@ A task is marked done only when its code and tests are in the repository and `co
     - _Requirements: 5.3, 10.2, 10.3_
 
 - [ ] 8. HTTP API and infrastructure
-  - [x] 8.1 Terraform for the static site (S3 + CloudFront, `infra/site`). Not applied
+  - [x] 8.1 One container that serves both samples (`apps/host`, `Dockerfile`; spec in `.kiro/specs/hosting`), and a deploy script (`infra/aws`). Not deployed yet
   - [ ] 8.2 One Lambda, an HTTP API, and the DynamoDB table. Build `place` from CloudFront's geo headers
     - _Requirements: 7.3, 11.1, 11.3_
   - [ ] 8.3 Deploy to production and check a handover between two separate devices
@@ -77,7 +77,7 @@ A task is marked done only when its code and tests are in the repository and `co
   - For now the screen re-reads every few seconds. If there is time
 
 - [ ] 11. Video and submission
-  - Shoot in the order of `storyboard.md`. Captions in English. Within 3 minutes
+  - Captions in English. Within 3 minutes
   - Shoot the video's "never duplicated, never lost" scene starting from the PBT producing a counterexample after the `rev` condition is removed
   - The Devpost description (in English), category Skeleton Crew
 

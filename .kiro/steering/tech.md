@@ -9,7 +9,7 @@ inclusion: always
 - The ghost: `apps/noppera`. No build step. `node server.ts` serves the screen and the API, and the browser gets the same `src/*.ts` with only the types stripped. So code that reaches the browser is limited to "syntax that runs once the types are erased" (no enum, no namespace, no parameter properties; imports are relative paths with `.ts`)
 - Face analysis: MediaPipe FaceLandmarker runs in the browser. The model and the wasm are fetched once by `scripts/build-site.sh` and served from our own origin
 - Store: memory for now (`memoryStore`). Production is a single DynamoDB table with `TransactWriteItems` (`dynamoStore`. Written, but not verified on a real table)
-- Delivery: localhost only for now. The Terraform for S3 + CloudFront is in `infra/site` (not applied). No AWS resources are created until the owner says OK
+- Delivery: one container (`Dockerfile`, `apps/host`) behind a TLS-terminating proxy, exactly one instance because the state is memory. The deploy script is in `infra/aws`. No AWS resources are created until the owner says OK
 
 ## How to write
 - Put decisions in pure functions (the kit's `decide`, the ghost's `attemptRule` and `matchScore`), and take the time `now` as an argument. Never call `Date.now()` inside a decision

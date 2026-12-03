@@ -3,9 +3,8 @@ dist
 .git
 .kiro
 docs
-archive
 infra
 **/.DS_Store
 
-# Markdown is not needed to build or run. (Nothing is excepted: build-site.sh reads prototype/index.html, which is not markdown.)
+# Markdown is not needed to build or run.
 **/*.md
