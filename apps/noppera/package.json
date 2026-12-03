@@ -1,0 +1,22 @@
+{
+  "name": "@one-baton/noppera",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Lend your face to the one faceless ghost: copy the face it wears, take it, give it yours.",
+  "scripts": {
+    "dev": "node server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@one-baton/kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

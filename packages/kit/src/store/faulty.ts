@@ -8,8 +8,10 @@ import type { BatonStore } from "./types.ts";
 export type Fault = "crashBeforeCommit" | "crashAfterCommit" | "spuriousConflict";
 
 export class InjectedCrash extends Error {
-  constructor(readonly fault: Fault) {
+  readonly fault: Fault;
+  constructor(fault: Fault) {
     super(`injected ${fault}`);
+    this.fault = fault;
   }
 }
 
