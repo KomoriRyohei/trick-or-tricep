@@ -1,0 +1,19 @@
+{
+  "name": "@one-baton/host",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "One process that serves the Faceless Ghost at / and Deploy Baton at /baton.",
+  "scripts": {
+    "dev": "node server.ts",
+    "start": "node server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -82,7 +82,12 @@ function parseBody(text: string | null, keys: readonly string[]): Record<string,
   return o as Record<string, string>;
 }
 
-export async function startServer(options: ServerOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
+/**
+ * A function that handles one HTTP request, with its own baton and store. It does not listen: `startServer` listens with it,
+ * and a host (apps/host) may mount it. Paths are the ones of the standalone server (`/api/take`); a host that serves it
+ * under a prefix removes the prefix from `req.url` first.
+ */
+export function createRequestHandler(options: Omit<ServerOptions, "port"> = {}): (req: IncomingMessage, res: ServerResponse) => void {
   const now = options.now ?? Date.now;
   const log = options.log ?? ((e: LogEntry) => console.log(JSON.stringify(e)));
   const baton = createBaton({ now, ...(options.store ? { store: options.store } : {}) });
@@ -128,12 +133,16 @@ export async function startServer(options: ServerOptions = {}): Promise<{ url: s
     send(res, { error: "not-found" });
   }
 
-  const server = createServer((req, res) => {
+  return (req, res) => {
     handle(req, res).catch(() => {
       if (!res.headersSent) send(res, { error: "internal" });
       else res.end();
     });
-  });
+  };
+}
+
+export async function startServer(options: ServerOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = createServer(createRequestHandler(options));
   // Localhost only: the state is memory, and a name is a label, not a login.
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);

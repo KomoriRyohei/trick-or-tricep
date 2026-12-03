@@ -8,7 +8,7 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, extname, join, normalize, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { memoryStore } from "@one-baton/kit";
 import { decodePose, encodePose } from "./src/face/pose.ts";
 import { sliderPose } from "./src/face/sliders.ts";
@@ -184,13 +184,19 @@ async function files(res: ServerResponse, url: URL): Promise<void> {
   }
 }
 
-createServer((req, res) => {
+/** Handles one HTTP request. It does not listen: `node server.ts` below listens with it, and a host (apps/host) may mount it. */
+export function handleRequest(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   (url.pathname.startsWith("/api/") ? api(req, res, url) : files(res, url)).catch((error: unknown) => {
     if (!res.headersSent) json(res, 400, { error: "bad request" });
     console.error(error instanceof Error ? error.message : error);
   });
-}).listen(port, "127.0.0.1", () => {
-  console.log(`noppera demo: http://localhost:${port}/   (threshold ${game.threshold}, sliders ${game.threshold + 10})`);
-  console.log(`second player: http://localhost:${port}/?me=b`);
-});
+}
+
+// `node server.ts` starts it. Importing it (the host does) does not.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createServer(handleRequest).listen(port, "127.0.0.1", () => {
+    console.log(`noppera demo: http://localhost:${port}/   (threshold ${game.threshold}, sliders ${game.threshold + 10})`);
+    console.log(`second player: http://localhost:${port}/?me=b`);
+  });
+}
