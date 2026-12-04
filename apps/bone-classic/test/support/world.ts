@@ -29,12 +29,17 @@ export function fakeAi(answer?: (text: string, n: number) => unknown) {
     const text = /<shout>(.*)<\/shout>/s.exec(user)?.[1] ?? "";
     const n = Number(/^s(\d+)/.exec(text)?.[1] ?? 0);
     if (answer) return answer(text, n);
-    return { response: { moderation: "ok", ...splitTotal(n), comment: `fake ${n}` } };
+    return { response: { moderation: "ok", ...splitTotal(n), call: true, comment: `fake ${n}` } };
   };
   return { run, calls };
 }
 
-export function makeArena(options: { world?: boolean; ai?: (request: AiRequest) => Promise<unknown>; aiDailyCap?: number; clock?: ReturnType<typeof fakeClock> } = {}) {
+/**
+ * An arena for a test. The tests of the belt, the mic and the judge use short fake shouts ("s41"), which are not calls, so by
+ * default every shout is let through the eligibility rule (`eligibility: () => true`, the arena's test seam). Pass `strict: true`
+ * for the real rule of shared/eligible.ts (requirements 20.1). The hosts never pass the seam (test/world-closed.test.ts).
+ */
+export function makeArena(options: { world?: boolean; ai?: (request: AiRequest) => Promise<unknown>; aiDailyCap?: number; clock?: ReturnType<typeof fakeClock>; arenaId?: string; strict?: boolean; onInvalid?: (info: { tries: number }) => void } = {}) {
   const clock = options.clock ?? fakeClock();
   const storage = memoryStorage();
   const arena = createArena({
@@ -43,6 +48,10 @@ export function makeArena(options: { world?: boolean; ai?: (request: AiRequest) 
     world: options.world ?? false,
     ...(options.ai ? { ai: options.ai } : {}),
     ...(options.aiDailyCap === undefined ? {} : { aiDailyCap: options.aiDailyCap }),
+    ...(options.arenaId === undefined ? {} : { arenaId: options.arenaId }),
+    ...(options.strict ? {} : { eligibility: () => true }),
+    // the default writes a line to the console for every unusable answer; tests that do not look at it keep it quiet
+    onInvalid: options.onInvalid ?? (() => {}),
   });
   return { arena, clock, storage };
 }

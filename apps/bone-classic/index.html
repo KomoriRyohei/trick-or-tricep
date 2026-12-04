@@ -9,7 +9,7 @@
 /* The page is a paper programme: washi, sumi ink, system serif, thin rules. The stage is an X-ray plate clipped to it.
    Nothing here is fetched. Red only for what is refused or stale. */
 :root{--paper:#f3eee2;--ink:#1b1915;--mute:#57514a;--red:#9c1f1d;--hair:rgba(27,25,21,.28);--serif:"Iowan Old Style","Palatino","Georgia","Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Songti SC",serif;
-  --plate:#060d16;--void:#02060b;--bone:#d4eaf2;--bone-hot:#f4fdff;--bone-tint:rgba(200,235,245,.1);--bone-mute:#8fb3c0;--red-lit:#ff7a6e}
+  --plate:#060d16;--void:#02060b;--bone:#d4eaf2;--bone-hot:#f4fdff;--bone-tint:rgba(200,235,245,.1);--bone-mute:#8fb3c0;--bone-gold:#ffd68a;--red-lit:#ff7a6e}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{background:var(--paper)}
@@ -33,7 +33,7 @@ p{margin:0}
 #challenge{margin-top:.2rem;padding:.1rem 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);font-size:14px;line-height:1.35}
 
 /* ---- the plate: an X-ray film clipped to the paper ---- */
-#stage{position:relative;min-height:0;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:.15rem;margin-top:.35rem;padding:.7rem .6rem .35rem;color:var(--bone);background:var(--plate);
+#stage{position:relative;min-height:0;overflow:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;gap:.15rem;margin-top:.35rem;padding:.7rem .6rem .35rem;color:var(--bone);background:var(--plate);
   clip-path:polygon(0 12px,12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px));box-shadow:inset 0 0 0 1px rgba(160,210,230,.22)}
 #stage>*{position:relative;z-index:1}
 #stage>#fx{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
@@ -52,6 +52,16 @@ p{margin:0}
 #fuseSpark{left:0;top:-3px;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:var(--bone-hot);box-shadow:0 0 8px 3px rgba(190,235,255,.8);opacity:0}
 #afterimage{left:0;right:0;top:38%;text-align:center;font:600 clamp(1.4rem,6vw,2.4rem)/1.1 var(--serif);letter-spacing:.06em;color:var(--bone-hot);opacity:0;text-shadow:0 0 12px rgba(190,235,255,.9)}
 #poseName{justify-self:center;text-align:center;font-size:13px;letter-spacing:.1em;text-transform:uppercase;line-height:1.3;padding:.1rem .6rem;border:1px solid rgba(212,234,242,.6);color:var(--bone);transform:rotate(-1.2deg)}
+/* the contestant: a card pinned to the plate (number, name, how they died), a tiny line of regions to look at, and the smug line */
+#card{justify-self:center;max-width:100%;text-align:center;line-height:1.3;opacity:0}
+#cardTop{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cardNumber{display:inline-block;padding:0 .4em;margin-right:.45em;border:1px solid var(--bone-hot);color:var(--bone-hot);font-size:15px;font-weight:700;letter-spacing:.04em}
+#cardName{color:var(--bone);font-weight:600}
+#cardDeath{font-size:12px;line-height:1.3;max-height:2.6em;overflow:hidden;color:var(--bone-mute);font-style:italic}
+#smug{justify-self:center;text-align:center;font-size:15px;line-height:1.3;font-style:italic;color:var(--bone);opacity:0}
+#stage>#call,#stage>#entry{position:absolute;left:0;right:0;text-align:center;opacity:0;pointer-events:none;z-index:3;color:var(--bone-hot);text-shadow:0 0 14px rgba(190,235,255,.85),0 0 3px #000}
+#stage>#call{top:34%;font:700 clamp(1.5rem,7vw,2.6rem)/1.05 var(--serif);letter-spacing:.04em}
+#stage>#entry{top:40%;font:600 clamp(1.2rem,5.5vw,2rem)/1.1 var(--serif);letter-spacing:.1em}
 #skeleton{min-height:0;position:relative}
 #skeleton svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 3px rgba(160,225,255,.55))}
 #skeleton .glow{stroke:var(--bone-hot);opacity:0;transition:opacity .09s linear}
@@ -162,7 +172,11 @@ html.away *,html.away *::before,html.away *::after{animation-play-state:paused!i
   </header>
   <section id="stage" aria-label="The stage">
     <p id="poseName"></p>
+    <div id="card"><p id="cardTop"><b id="cardNumber"></b><span id="cardName"></span></p><p id="cardDeath"></p></div>
     <div id="skeleton"></div>
+    <p id="smug"></p>
+    <p id="call" aria-hidden="true"></p>
+    <p id="entry" aria-hidden="true"></p>
     <div id="plateText">
       <div id="howto"><ol id="howtoSteps"></ol><p id="howtoExample"></p></div>
       <p id="howtoLine" hidden></p>

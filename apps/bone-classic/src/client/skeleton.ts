@@ -1,38 +1,56 @@
 /**
  * The skeleton as an X-ray: bone-light strokes on the dark plate. `buildSkeleton` is pure and returns shapes tagged with the
  * part of the body they belong to; `renderSkeleton` turns them into SVG text, grouped so that the plate can move the groups
- * (torso, arms, legs, head, jaw, belt) with transforms. Only numbers go into the SVG text, never visitor text.
+ * (torso, arms, legs, head, jaw, belt) with transforms. Only numbers and our own fixed words (the quirks' region labels) go into
+ * the SVG text, never visitor text. The contestant's number card shows digits only.
  * It is the content of the game, a bodybuilder, not a mascot. It poses; as the belt's score rises ("pride", 0 to 1) it puffs
  * its ribcage and lifts its chin. Ten rib pairs (bars 0 to 9, bottom up) and the collarbone (bar 10) are the keys of the
- * rib xylophone (shared/xylophone.ts).
+ * rib xylophone (shared/xylophone.ts). A contestant (requirements 19) adds quirks, a prop, a number card and, in three poses,
+ * an act; seen side-on the body is nearly one thin line while the skull, the card and the quirks keep their size.
  */
 import { chestLift, chinDeg, puffOf, type Gaze, type Mood } from "../shared/haunt.ts";
+import { isQuirkId } from "../shared/quirks.ts";
 import { COLLAR_BAR, RIB_PAIRS } from "../shared/xylophone.ts";
+import { drawAct, drawCard, drawProp, drawQuirk, type Limb, type P, type QCtx } from "./quirkdraw.ts";
 
 export const VIEW_W = 240;
 export const VIEW_H = 320;
 const CX = VIEW_W / 2;
+/** Side-on, the body's x distance from the centre line is multiplied by this (requirements 19.16). */
+export const SIDE_SQUASH = 0.12;
 
 export type Part = "spine" | "ribs" | "collar" | "arms" | "legs" | "pelvis" | "skull" | "jaw" | "belt";
-export type Fill = "bone" | "plate" | "dark" | "tint";
+export type Fill = "bone" | "plate" | "dark" | "tint" | "hot" | "gold" | "none";
+/** A stroke colour other than the default bone: bright wood and bone, a warm gold for metal, dark gaps, a faint tint. */
+export type Tone = "hot" | "gold" | "void" | "tint";
 export type Seg = readonly ["M", number, number] | readonly ["L", number, number] | readonly ["Q", number, number, number, number] | readonly ["Z"];
 
-export interface Line {
+/** What a shape may carry besides its place: the quirk it belongs to (`q`), a motion for the plate (`fx`, with numbers `prm`). */
+export interface Tag {
+  q?: string;
+  fx?: string;
+  prm?: readonly number[];
+}
+export type Extra = Tag & { tone?: Tone };
+
+export interface Line extends Tag {
   x1: number;
   y1: number;
   x2: number;
   y2: number;
   w: number;
   part: Part;
+  tone?: Tone;
 }
-export interface Circle {
+export interface Circle extends Tag {
   cx: number;
   cy: number;
   r: number;
   fill: Fill;
   part: Part;
+  tone?: Tone;
 }
-export interface Ellipse {
+export interface Ellipse extends Tag {
   cx: number;
   cy: number;
   rx: number;
@@ -41,20 +59,32 @@ export interface Ellipse {
   rot: number;
   fill: Fill;
   part: Part;
+  tone?: Tone;
 }
-export interface PathShape {
+export interface PathShape extends Tag {
   segs: Seg[];
   w: number;
   fill: "none" | Fill;
   part: Part;
+  tone?: Tone;
   /** The xylophone bar this stroke is the key of. */
   bar?: number;
+}
+export interface TextShape extends Tag {
+  x: number;
+  y: number;
+  size: number;
+  text: string;
+  part: Part;
+  anchor: "start" | "middle" | "end";
+  tone?: Tone;
 }
 export interface SkeletonModel {
   lines: Line[];
   circles: Circle[];
   ellipses: Ellipse[];
   paths: PathShape[];
+  texts: TextShape[];
   /** The skull's centre (the head turns around its x). */
   head: { x: number; y: number };
   /** The way the jaw drops (a unit vector), and its hinge for a side view. */
@@ -62,6 +92,8 @@ export interface SkeletonModel {
   /** Where the belt's engraving goes. */
   plaque: { x: number; y: number };
   headView: View;
+  /** The body is seen side-on (drawn as nearly one line). */
+  side: boolean;
 }
 
 export type View = "front" | "back" | "side";
@@ -105,6 +137,14 @@ const finite = (n: number, fallback: number): number => (Number.isFinite(n) ? n 
 /** Small gestures laid over the pose (requirements 18.28 to 18.30): point at the button, cup a hand to the ear, count on the fingers. */
 export type Gesture = "point" | "listen" | "count";
 
+/** The contestant, as far as the drawing needs it (requirements 19). */
+export interface SkeletonCast {
+  quirks: readonly string[];
+  number: number;
+  card: "pinned" | "held";
+  prop: string | null;
+}
+
 export interface BuildOptions {
   mood?: Mood;
   gaze?: Gaze;
@@ -113,6 +153,10 @@ export interface BuildOptions {
   look?: number;
   /** Finger bones held up on the right hand (0 to 4). Default: all four, spread. */
   fingers?: number;
+  /** The contestant. Left out, the skeleton is drawn plain. */
+  cast?: SkeletonCast;
+  /** The sockets glance toward one of its own quirks: x and y each -1, 0 or 1 (requirements 19.31). */
+  peek?: { x: number; y: number };
 }
 
 /** Arms for the gestures. The right arm (screen right) does the work. */
@@ -128,35 +172,48 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   // a mood wins over a gesture; a gesture wins over the pose
   const st = mood !== "pose" ? MOOD_STANCES[mood] : opts.gesture ? GESTURE_STANCES[opts.gesture] : (STANCES[poseId] ?? STANCES["front-double-biceps"]!);
   const lookDy = 2.4 * clamp(finite(opts.look ?? 0, 0), 0, 1);
+  const peekX = 2.4 * clamp(Math.round(finite(opts.peek?.x ?? 0, 0)), -1, 1);
+  const peekY = 2.4 * clamp(Math.round(finite(opts.peek?.y ?? 0, 0)), -1, 1);
   const fingers = opts.fingers === undefined ? undefined : clamp(Math.floor(finite(opts.fingers, 0)), 0, 4);
   const p = clamp(finite(pride, 0), 0, 1);
   const view = st.view;
   const headView: View = mood === "back" ? "back" : opts.gaze === "viewer" ? "front" : opts.gaze === "away" ? "back" : view;
   const side = view === "side";
+  const cast = opts.cast;
+  const quirkIds = new Set((cast?.quirks ?? []).filter(isQuirkId));
+  const unevenArms = quirkIds.has("uneven-arms");
+  const noFinger = quirkIds.has("missing-finger");
 
   const lines: Line[] = [];
   const circles: Circle[] = [];
   const ellipses: Ellipse[] = [];
   const paths: PathShape[] = [];
+  const texts: TextShape[] = [];
+  /** While a quirk, prop, act or card is drawn, its shapes carry its name. */
+  let curQ: string | undefined;
+  const tag = (ex: Extra): Extra => (curQ === undefined ? ex : { ...ex, q: curQ });
 
   // Every coordinate goes through these two, so nothing can leave the view box.
   const kx = (n: number): number => r1(clamp(finite(n, CX), 1, VIEW_W - 1));
   const ky = (n: number): number => r1(clamp(finite(n, 1), 1, VIEW_H - 1));
-  const line = (x1: number, y1: number, x2: number, y2: number, w: number, part: Part): void => {
-    lines.push({ x1: kx(x1), y1: ky(y1), x2: kx(x2), y2: ky(y2), w, part });
+  const line = (x1: number, y1: number, x2: number, y2: number, w: number, part: Part, ex: Extra = {}): void => {
+    lines.push({ x1: kx(x1), y1: ky(y1), x2: kx(x2), y2: ky(y2), w, part, ...tag(ex) });
   };
-  const ring = (cx: number, cy: number, r: number, part: Part, fill: Fill = "plate"): void => {
-    circles.push({ cx: kx(cx), cy: ky(cy), r: r1(r), fill, part });
+  const ring = (cx: number, cy: number, r: number, part: Part, fill: Fill = "plate", ex: Extra = {}): void => {
+    circles.push({ cx: kx(cx), cy: ky(cy), r: r1(r), fill, part, ...tag(ex) });
   };
-  const oval = (cx: number, cy: number, rx: number, ry: number, rot: number, part: Part, fill: Fill): void => {
-    ellipses.push({ cx: kx(cx), cy: ky(cy), rx: r1(rx), ry: r1(ry), rot: r1(rot), fill, part });
+  const oval = (cx: number, cy: number, rx: number, ry: number, rot: number, part: Part, fill: Fill, ex: Extra = {}): void => {
+    ellipses.push({ cx: kx(cx), cy: ky(cy), rx: r1(rx), ry: r1(ry), rot: r1(rot), fill, part, ...tag(ex) });
   };
   const M = (x: number, y: number): Seg => ["M", kx(x), ky(y)];
   const L = (x: number, y: number): Seg => ["L", kx(x), ky(y)];
   const Q = (cx: number, cy: number, x: number, y: number): Seg => ["Q", kx(cx), ky(cy), kx(x), ky(y)];
   const Z: Seg = ["Z"];
-  const path = (part: Part, w: number, fill: PathShape["fill"], segs: Seg[], bar?: number): void => {
-    paths.push(bar === undefined ? { part, w, fill, segs } : { part, w, fill, segs, bar });
+  const path = (part: Part, w: number, fill: PathShape["fill"], segs: Seg[], bar?: number, ex: Extra = {}): void => {
+    paths.push({ part, w, fill, segs, ...(bar === undefined ? {} : { bar }), ...tag(ex) });
+  };
+  const text = (x: number, y: number, size: number, str: string, part: Part, anchor: "start" | "middle" | "end" = "middle", ex: Extra = {}): void => {
+    texts.push({ x: kx(x), y: ky(y), size, text: str, part, anchor, ...tag(ex) });
   };
   /** The two lumps at the end of a long bone. */
   const knob = (x: number, y: number, r: number, nx: number, ny: number, part: Part): void => {
@@ -191,7 +248,9 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     const hw = Math.max(5, (12 + 20 * Math.sin((Math.PI * (i + 1.4)) / 11.6)) * puff * w);
     const endX = view === "back" ? 0.45 * hw : i <= 6 ? 4 : 0.55 * hw;
     for (const s of [1, -1]) {
-      path("ribs", 2.2, "none", [M(CX + s * 3, y0), Q(CX + s * hw * 1.12, y0 - 3, CX + s * hw, y0 + 8), Q(CX + s * hw * 0.92, y0 + 16, CX + s * endX, y0 + 15)], RIB_PAIRS - 1 - i);
+      // in "Most muscular" one rib pops out and is tucked back (the plate moves it)
+      const pop: Extra = poseId === "most-muscular" && i === 5 && s === 1 ? { fx: "pop", prm: [CX + 3, y0 + 8] } : {};
+      path("ribs", 2.2, "none", [M(CX + s * 3, y0), Q(CX + s * hw * 1.12, y0 - 3, CX + s * hw, y0 + 8), Q(CX + s * hw * 0.92, y0 + 16, CX + s * endX, y0 + 15)], RIB_PAIRS - 1 - i, pop);
     }
   }
   if (view === "front") {
@@ -212,12 +271,15 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   }
 
   // ---- arms: humerus, radius and ulna, a wrist, a palm and finger bones
+  const armAt: Record<number, Limb> = {};
   for (const [s, i] of sides) {
     const shoulder = { x: CX + s * sx, y: sy };
     const ua = rad(st.upper[i]!);
     const fa = rad(st.fore[i]!);
-    const elbow = { x: shoulder.x + s * Math.sin(ua) * 44, y: shoulder.y + Math.cos(ua) * 44 };
-    const wrist = { x: elbow.x + s * Math.sin(fa) * 38, y: elbow.y + Math.cos(fa) * 38 };
+    const stretch = unevenArms && s === -1 ? 1.4 : 1;
+    const elbow = { x: shoulder.x + s * Math.sin(ua) * 44 * stretch, y: shoulder.y + Math.cos(ua) * 44 * stretch };
+    const wrist = { x: elbow.x + s * Math.sin(fa) * 38 * stretch, y: elbow.y + Math.cos(fa) * 38 * stretch };
+    armAt[s] = { a: shoulder, b: elbow, c: wrist };
     longBone(shoulder.x, shoulder.y, elbow.x, elbow.y, 3.6, 5.2, 4.4, "arms");
     const len = Math.hypot(wrist.x - elbow.x, wrist.y - elbow.y) || 1;
     const dx = (wrist.x - elbow.x) / len;
@@ -227,20 +289,25 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     line(elbow.x + nx * 1.5, elbow.y + ny * 1.5, wrist.x + nx * 1.2, wrist.y + ny * 1.2, 2.2, "arms");
     line(elbow.x - nx * 1.5, elbow.y - ny * 1.5, wrist.x - nx * 1.2, wrist.y - ny * 1.2, 2.2, "arms");
     knob(wrist.x, wrist.y, 3.2, nx, ny, "arms");
+    // the quirk "missing finger" draws a bigger left hand of its own (client/quirkdraw.ts)
+    if (noFinger && s === -1) {
+      ring(shoulder.x, shoulder.y, 3.2, "arms", "bone");
+      continue;
+    }
     const palm = { x: wrist.x + dx * 4, y: wrist.y + dy * 4 };
     ring(palm.x, palm.y, 3, "arms");
     const digits = [[-0.17, 6, 5], [0.16, 5.6, 4.6], [-0.5, 5, 4], [0.95, 4, 3]] as const;
     digits.forEach(([spread, a, b], n) => {
       // on the right hand the gestures choose how many finger bones are up; the others are curled to the palm
       const up = s === 1 && fingers !== undefined ? n < fingers : true;
-      const stretch = s === 1 && fingers === 1 ? 1.6 : 1;
+      const stretchF = s === 1 && fingers === 1 ? 1.6 : 1;
       const ang = fa + spread;
       if (!up) {
         line(palm.x, palm.y, palm.x + s * Math.sin(ang) * 2.2, palm.y + Math.cos(ang) * 2.2, 1.4, "arms");
         return;
       }
-      const f1 = { x: palm.x + s * Math.sin(ang) * a * stretch, y: palm.y + Math.cos(ang) * a * stretch };
-      const f2 = { x: f1.x + s * Math.sin(ang + 0.2) * b * stretch, y: f1.y + Math.cos(ang + 0.2) * b * stretch };
+      const f1 = { x: palm.x + s * Math.sin(ang) * a * stretchF, y: palm.y + Math.cos(ang) * a * stretchF };
+      const f2 = { x: f1.x + s * Math.sin(ang + 0.2) * b * stretchF, y: f1.y + Math.cos(ang + 0.2) * b * stretchF };
       line(palm.x, palm.y, f1.x, f1.y, 1.4, "arms");
       line(f1.x, f1.y, f2.x, f2.y, 1.3, "arms");
     });
@@ -256,6 +323,7 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   if (!side) path("pelvis", 1.8, "none", [M(CX - 8, pelvis.y + 18), Q(CX, pelvis.y + 26, CX + 8, pelvis.y + 18)]);
 
   // ---- legs: femur, tibia and fibula, ankle, foot bones
+  const legAt: Record<number, Limb> = {};
   const hipY = pelvis.y + 14;
   const hipX = side ? 6 : 15;
   for (const [s, i] of sides) {
@@ -264,6 +332,7 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     const knee = { x: hip.x + s * Math.sin(ta) * 58, y: hip.y + Math.cos(ta) * 58 };
     const sa = rad(st.legs[i]! * 0.4);
     const ankle = { x: knee.x + s * Math.sin(sa) * 56, y: knee.y + Math.cos(sa) * 56 };
+    legAt[s] = { a: hip, b: knee, c: ankle };
     longBone(hip.x, hip.y, knee.x, knee.y, 4.6, 5.4, 5.2, "legs");
     const len = Math.hypot(ankle.x - knee.x, ankle.y - knee.y) || 1;
     const nx = -(ankle.y - knee.y) / len;
@@ -289,7 +358,7 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   // ---- skull, tilted up with pride around the base of the neck
   const tilt = side ? chinDeg(p) : chinDeg(p) * 0.35;
   const headUp = 3 * p;
-  const at = (dx: number, dy: number): { x: number; y: number } => {
+  const at = (dx: number, dy: number): P => {
     const a = rad(tilt);
     return { x: neck.x + dx * Math.cos(a) - dy * Math.sin(a), y: neck.y - headUp + dx * Math.sin(a) + dy * Math.cos(a) };
   };
@@ -298,7 +367,7 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   const pq = (cdx: number, cdy: number, dx: number, dy: number): Seg => Q(at(cdx, cdy).x, at(cdx, cdy).y, at(dx, dy).x, at(dx, dy).y);
   const tooth = (dx: number, y1: number, y2: number, part: Part): void => line(at(dx, y1).x, at(dx, y1).y, at(dx, y2).x, at(dx, y2).y, 1.4, part);
   // the sockets are dark holes; when the skeleton looks down at the button they sit a little lower
-  const hole = (dx: number, dy: number, r: number): void => ring(at(dx, dy + lookDy).x, at(dx, dy + lookDy).y, r, "skull", "dark");
+  const hole = (dx: number, dy: number, r: number): void => ring(at(dx + peekX, dy + lookDy + peekY).x, at(dx + peekX, dy + lookDy + peekY).y, r, "skull", "dark");
 
   const nk = at(0, -8);
   line(neck.x, neck.y, nk.x, nk.y, 3, "spine");
@@ -335,20 +404,77 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     path("jaw", 2, "none", [pt(12, -26), pl(9, -14)]);
   }
 
+  // ---- side-on the body is nearly one thin line: two-dimensional bone has almost nothing to show from the side.
+  // The skull and jaw keep their profile. Nothing drawn after this (quirks, props, the card) is squashed.
+  const sq = (x: number): number => r1(CX + (x - CX) * SIDE_SQUASH);
+  const mx = (x: number): number => (side ? CX + (x - CX) * SIDE_SQUASH : x);
+  if (side) {
+    const body = (part: Part): boolean => part !== "skull" && part !== "jaw";
+    for (const l of lines) if (body(l.part)) ((l.x1 = sq(l.x1)), (l.x2 = sq(l.x2)));
+    for (const o of circles) if (body(o.part)) o.cx = sq(o.cx);
+    for (const e of ellipses) if (body(e.part)) ((e.cx = sq(e.cx)), (e.rx = r1(e.rx * 0.5)));
+    for (const s of paths) {
+      if (!body(s.part)) continue;
+      s.segs = s.segs.map((g): Seg => (g[0] === "Z" ? g : g[0] === "Q" ? ["Q", sq(g[1]), g[2], sq(g[3]), g[4]] : [g[0], sq(g[1]), g[2]]));
+    }
+  }
+
+  // ---- the contestant: quirks, prop, the act of the pose, the number card (requirements 19)
+  const mapP = (q: P): P => ({ x: mx(q.x), y: q.y });
+  const mapLimb = (l: Limb | undefined): Limb => (l ? { a: mapP(l.a), b: mapP(l.b), c: mapP(l.c) } : { a: { x: CX, y: 100 }, b: { x: CX, y: 140 }, c: { x: CX, y: 180 } });
+  const ctx: QCtx = {
+    cx: CX,
+    side,
+    headView,
+    neck,
+    pelvis,
+    puff,
+    arm: (s) => mapLimb(armAt[s]),
+    leg: (s) => mapLimb(legAt[s]),
+    at,
+    line,
+    ring,
+    oval,
+    path: (part, wd, fill, segs, ex = {}) => path(part, wd, fill, segs, undefined, ex),
+    text,
+    M,
+    L,
+    Q,
+    Z,
+  };
+  if (cast) {
+    for (const id of quirkIds) {
+      curQ = id;
+      drawQuirk(id, ctx);
+    }
+    if (cast.prop !== null && ["shaker", "towel", "oil"].includes(cast.prop)) {
+      curQ = `prop:${cast.prop}`;
+      drawProp(cast.prop, ctx);
+    }
+    curQ = "act";
+    drawAct(poseId, ctx);
+    curQ = "card";
+    drawCard(cast.number, cast.card, ctx);
+    curQ = undefined;
+  }
+
   const a = rad(tilt);
   return {
     lines,
     circles,
     ellipses,
     paths,
+    texts,
     head: { x: r1(c.x), y: r1(c.y) },
     jaw: { ax: r1(-Math.sin(a) * 100) / 100, ay: r1(Math.cos(a) * 100) / 100, hx: r1(hinge.x), hy: r1(hinge.y), side: headView === "side" },
     plaque: { x: CX, y: r1(by + 5.6) },
     headView,
+    side,
   };
 }
 
-const FILLS: Record<Fill, string> = { bone: "var(--bone)", plate: "var(--plate)", dark: "var(--void)", tint: "var(--bone-tint)" };
+const FILLS: Record<Fill, string> = { bone: "var(--bone)", plate: "var(--plate)", dark: "var(--void)", tint: "var(--bone-tint)", hot: "var(--bone-hot)", gold: "var(--bone-gold)", none: "none" };
+const TONES: Record<Tone, string> = { hot: "var(--bone-hot)", gold: "var(--bone-gold)", void: "var(--void)", tint: "var(--bone-tint)" };
 const GROUPS: Record<Part, "torso" | "arms" | "legs" | "head" | "jaw" | "belt"> = {
   spine: "torso",
   ribs: "torso",
@@ -362,20 +488,30 @@ const GROUPS: Record<Part, "torso" | "arms" | "legs" | "head" | "jaw" | "belt"> 
 };
 
 const dOf = (segs: readonly Seg[]): string => segs.map((s) => (s[0] === "Z" ? "Z" : s[0] === "Q" ? `Q${s[1]} ${s[2]} ${s[3]} ${s[4]}` : `${s[0]}${s[1]} ${s[2]}`)).join("");
+const safeWord = (s: string): string => s.replace(/[^a-z0-9:-]/gi, "");
+/** The marks a shape carries for the tests and for the plate: its quirk, its motion and the motion's numbers. */
+const marks = (s: Tag & { tone?: Tone }, strokeOnly = true): string =>
+  `${s.q !== undefined ? ` data-q="${safeWord(s.q)}"` : ""}${s.fx !== undefined ? ` data-fx="${safeWord(s.fx)}"` : ""}${s.prm !== undefined ? ` data-p="${s.prm.filter(Number.isFinite).join(" ")}"` : ""}${strokeOnly && s.tone !== undefined ? ` stroke="${TONES[s.tone]}"` : ""}`;
+/** Words in the SVG are our own fixed labels and digits: anything else is dropped. */
+const safeText = (s: string): string => s.replace(/[^A-Za-z0-9 '.\-]/g, "");
 
-/** SVG text for the model. Only numbers go in. Colours are the page's CSS variables. The groups carry `data-g`. */
+/** SVG text for the model. Colours are the page's CSS variables. The groups carry `data-g`. */
 export function renderSkeleton(model: SkeletonModel, label: string): string {
   const safe = label.replace(/[&<>"]/g, "");
   const out: Record<string, string[]> = { legs: [], torso: [], arms: [], belt: [], head: [], jaw: [] };
   const glows: string[] = [];
-  for (const e of model.ellipses) out[GROUPS[e.part]]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="1.6" fill="${FILLS[e.fill]}"/>`);
+  for (const e of model.ellipses) out[GROUPS[e.part]]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="1.6" fill="${FILLS[e.fill]}"${marks(e)}/>`);
   for (const s of model.paths) {
     const d = dOf(s.segs);
-    out[GROUPS[s.part]]!.push(`<path d="${d}" stroke-width="${s.w}" fill="${s.fill === "none" ? "none" : FILLS[s.fill]}"${s.bar !== undefined ? ` data-bar="${s.bar}"` : ""}/>`);
-    if (s.bar !== undefined) glows.push(`<path class="glow" data-bar="${s.bar}" d="${d}" stroke-width="${s.w + 3.4}"/>`);
+    out[GROUPS[s.part]]!.push(`<path d="${d}" stroke-width="${s.w}" fill="${s.fill === "none" ? "none" : FILLS[s.fill]}"${s.bar !== undefined ? ` data-bar="${s.bar}"` : ""}${marks(s)}/>`);
+    if (s.bar !== undefined) glows.push(`<path class="glow" data-bar="${s.bar}" d="${d}" stroke-width="${s.w + 3.4}"${marks({ ...(s.fx === undefined ? {} : { fx: s.fx }), ...(s.prm === undefined ? {} : { prm: s.prm }) })}/>`);
   }
-  for (const l of model.lines) out[GROUPS[l.part]]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${l.w}"/>`);
-  for (const c of model.circles) out[GROUPS[c.part]]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="1.5" fill="${FILLS[c.fill]}"/>`);
+  for (const l of model.lines) out[GROUPS[l.part]]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${l.w}"${marks(l)}/>`);
+  for (const c of model.circles) out[GROUPS[c.part]]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="1.5" fill="${FILLS[c.fill]}"${marks(c)}/>`);
+  for (const t of model.texts) {
+    const fill = t.tone === "void" ? "var(--void)" : t.tone === "hot" ? "var(--bone-hot)" : "var(--bone-mute)";
+    out[GROUPS[t.part]]!.push(`<text x="${t.x}" y="${t.y}" font-size="${t.size}" text-anchor="${t.anchor}" font-weight="${t.tone === "void" ? 700 : 400}" stroke="none" fill="${fill}"${marks(t, false)}>${safeText(t.text)}</text>`);
+  }
   out.torso!.push(...glows);
   const g = (name: string, body: string[], extra = ""): string => `<g data-g="${name}"${extra}>${body.join("")}</g>`;
   const head = g("head", [...out.head!, g("jaw", out.jaw!)]);

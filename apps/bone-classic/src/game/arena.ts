@@ -3,9 +3,11 @@ import { houseComment } from "../judge/house.ts";
 import { judgeShout, type AiRequest, type JudgeBudget, type JudgeCache, type JudgePorts } from "../judge/judge.ts";
 import type { Judgement } from "../judge/parse.ts";
 import { clipShout } from "../judge/prompt.ts";
+import { isEligible, whyNot, type EligibleInput } from "../shared/eligible.ts";
 import { cleanName } from "../shared/names.ts";
 import { hasWords } from "../shared/moderation.ts";
-import { poseAt } from "../shared/poses.ts";
+import { contestantAt, contestantFor } from "../shared/contestant.ts";
+import { poseAt, setIndexAt } from "../shared/poses.ts";
 import { MAX, totalOf, volumePoints } from "../shared/score.ts";
 import { createBelt } from "./belt.ts";
 import { createMic, HOLD_MS } from "./mic.ts";
@@ -36,6 +38,15 @@ export interface ArenaOptions {
   ai?: (request: AiRequest) => Promise<unknown>;
   /** AI calls per UTC day in this arena. Default 200 in the world, 20 elsewhere. */
   aiDailyCap?: number;
+  /** The arena's id: its contestants are made from it and the clock (requirements 19.1). Default `world`, or `local` outside it. */
+  arenaId?: string;
+  /**
+   * Who may be written to the belt (requirements 20.1). Default: `isEligible`. THE ONLY CALLERS THAT PASS ONE ARE TESTS of the belt
+   * (they use short fake shouts). The hosts never do, and `test/world-closed.test.ts` reads their source to check it (20.13).
+   */
+  eligibility?: (input: EligibleInput) => boolean;
+  /** Called when the model's answer was unusable twice and the house judge scored the shout. Default: one line on the console, with no shout text. */
+  onInvalid?: (info: { tries: number }) => void;
 }
 
 export interface TakeBody {
@@ -82,6 +93,13 @@ export function createArena(options: ArenaOptions) {
   const mic = createMic({ store, now });
   const belt = createBelt({ store, now });
   const dayCap = options.aiDailyCap ?? (world ? 200 : 20);
+  const arenaId = options.arenaId ?? (world ? "world" : "local");
+  const eligible = options.eligibility ?? isEligible;
+  /** One line, no shout text, when the model's answer was unusable and the house judge scored instead (to see how often it happens). */
+  const logInvalid = options.onInvalid ?? ((info: { tries: number }): void => console.log(JSON.stringify({ event: "judge-answer-invalid", arena: arenaId, tries: info.tries, fallback: "house" })));
+  /** Attempts that were not entered, by participant, newest last. Memory only (like the audience): never stored, never shown to anyone else, never with words. */
+  const notEntered = new Map<string, { at: number; fence: number }[]>();
+  const NOT_ENTERED_KEEP = 5;
 
   // ---- the record -------------------------------------------------------------------------------------------------
   async function log(text: string): Promise<void> {
@@ -192,6 +210,7 @@ export function createArena(options: ArenaOptions) {
     touch(q.me);
     const t = now();
     const p = poseAt(t);
+    const who = contestantAt(arenaId, t);
     const m = await mic.view();
     const hold = holdOf();
     const mineSeat = q.seat !== null && m.holder === q.seat;
@@ -203,6 +222,7 @@ export function createArena(options: ArenaOptions) {
       body: {
         now: t,
         pose: { index: p.index, id: p.pose.id, name: p.pose.name, msLeft: p.msLeft },
+        contestant: { set: who.set, number: who.number, name: who.name, quirks: who.quirks },
         mic: {
           state: m.state,
           holder: holderName,
@@ -217,6 +237,8 @@ export function createArena(options: ArenaOptions) {
         hall: await belt.hall(20),
         audience: audience(),
         record: readLog(),
+        // only for the participant who asks: the attempts of theirs that were not entered (requirements 20.5)
+        notEntered: (notEntered.get(q.me) ?? []).map((n) => ({ at: n.at, fence: n.fence, text: "not entered: not a call" })),
         judge: aiWorks() ? "ai" : "house",
       },
     };
@@ -273,9 +295,11 @@ export function createArena(options: ArenaOptions) {
 
     const held = holdOf();
     const poseId = held && held.fence === b.fence ? held.pose : poseAt(now()).pose.id;
+    // the contestant of the moment the hold began, worked out here from the arena and the clock (never from the client)
+    const who = contestantAt(arenaId, held && held.fence === b.fence ? held.at : now());
     const name = cleanName(b.name, b.me);
     const empty = !hasWords(b.text);
-    const judged = await judgeShout(b.text, poseId, { ...(options.ai ? { ai: options.ai } : {}), cache, budget });
+    const judged = await judgeShout(b.text, poseId, { ...(options.ai ? { ai: options.ai } : {}), cache, budget, invalid: logInvalid }, who);
     const moderated = !empty && judged.j.moderation === "blocked";
     const zero = empty || moderated;
     const parts = zero
@@ -283,24 +307,37 @@ export function createArena(options: ArenaOptions) {
       : { bite: judged.j.bite, form: judged.j.form, fit: judged.j.fit, volume: volumePoints(b.loud) };
     const total = zero ? 0 : totalOf(parts);
     const comment = empty ? NO_WORDS : moderated ? "" : judged.j.comment;
-    const result = { ok: true, total, parts, comment, judge: judged.source, moderated, shown: !moderated, empty, name, fence: b.fence, typed: b.typed === true };
+
+    // Is it a call worth showing? Only the three judged parts count (never the volume), and the score above is not touched by it.
+    const input: EligibleInput = { text: b.text, call: judged.j.call, bite: parts.bite, form: parts.form, fit: parts.fit };
+    const entered = !zero && eligible(input);
+    const why = zero || entered ? null : (whyNot(input) ?? "call");
+    const result = { ok: true, total, parts, comment, judge: judged.source, moderated, shown: !moderated, empty, name, fence: b.fence, typed: b.typed === true, entered, ...(why === null ? {} : { notEntered: why }) };
 
     const beltAnswer = await belt.attempt({
       seat: b.seat,
       fence: b.fence,
       key: b.key,
-      attempt: { total, name, shout: zero ? null : clipShout(b.text), owner: b.me, result },
+      // the words go to the belt only when the shout is entered: an ineligible shout cannot become the belt's shout or a hall entry
+      attempt: { total, name, shout: entered ? clipShout(b.text) : null, owner: b.me, result, eligible: entered },
     });
     if ("error" in beltAnswer) return { status: beltAnswer.error === "busy" ? 503 : beltAnswer.error === "key-reused" ? 409 : 400, body: beltAnswer };
 
     const tag = b.typed === true ? " [typed (test)]" : "";
-    await log(
-      moderated
-        ? `attempt: a shout that is not shown scored 0 (fence ${b.fence})${tag}`
-        : empty
-          ? `attempt: no words came out, 0 (fence ${b.fence})${tag}`
-          : `attempt: ${name} scored ${total} (bite ${parts.bite}, form ${parts.form}, fit ${parts.fit}, volume ${parts.volume}), judged by the ${judged.source === "ai" ? "AI judge" : "house judge"} (fence ${b.fence})${tag}`,
-    );
+    if (why !== null) {
+      // not entered: nothing in the public record. Only the shouter's own page is told, from memory, and never the words (20.4, 20.5)
+      const mine = [...(notEntered.get(b.me) ?? []), { at: now(), fence: b.fence }].slice(-NOT_ENTERED_KEEP);
+      if (notEntered.size >= 500 && !notEntered.has(b.me)) notEntered.clear();
+      notEntered.set(b.me, mine);
+    } else {
+      await log(
+        moderated
+          ? `attempt: a shout that is not shown scored 0 (fence ${b.fence})${tag}`
+          : empty
+            ? `attempt: no words came out, 0 (fence ${b.fence})${tag}`
+            : `attempt: ${name} scored ${total} (bite ${parts.bite}, form ${parts.form}, fit ${parts.fit}, volume ${parts.volume}), judged by the ${judged.source === "ai" ? "AI judge" : "house judge"} (fence ${b.fence})${tag}`,
+      );
+    }
     if (beltAnswer.handover) await log(`belt: ${name} took the belt with ${total} (it was ${String(beltAnswer.drawn.previous)}), belt fence ${beltAnswer.fence}`);
 
     const released = await mic.release(b.seat, `rel:${b.key}`);
@@ -325,11 +362,13 @@ export function createArena(options: ArenaOptions) {
   }
 
   /** Judge a text against a pose and change nothing in the game. Not in the world. It skips the cache (so two runs are two judgements) and counts against the AI budget. */
-  async function preview(b: { text: string; pose?: string }): Promise<Reply> {
+  async function preview(b: { text: string; pose?: string; set?: number; of?: string }): Promise<Reply> {
     if (world) return { status: 404, body: { error: "not found" } };
     const poseId = b.pose ?? poseAt(now()).pose.id;
-    const ports: JudgePorts = { ...(options.ai ? { ai: options.ai } : {}), budget };
-    const judged = await judgeShout(b.text, poseId, ports);
+    // `of` and `set` fix the contestant (the eval uses them); otherwise it is the one on stage now
+    const who = contestantFor(b.of ?? arenaId, b.set ?? setIndexAt(now()));
+    const ports: JudgePorts = { ...(options.ai ? { ai: options.ai } : {}), budget, invalid: logInvalid };
+    const judged = await judgeShout(b.text, poseId, ports, who);
     const moderated = hasWords(b.text) && judged.j.moderation === "blocked";
     const j = judged.j;
     return {
@@ -339,6 +378,10 @@ export function createArena(options: ArenaOptions) {
         moderated,
         parts: moderated ? { bite: 0, form: 0, fit: 0 } : { bite: j.bite, form: j.form, fit: j.fit },
         comment: moderated ? "" : j.comment === "" ? houseComment(j.bite) : j.comment,
+        contestant: { set: who.set, number: who.number, name: who.name, quirks: who.quirks },
+        // does it make sense as a call (the judge's answer), and would the belt take it (requirements 20.1); the score is the same either way
+        call: !moderated && j.call === true,
+        eligible: !moderated && isEligible({ text: b.text, call: j.call, bite: j.bite, form: j.form, fit: j.fit }),
         max: { bite: MAX.bite, form: MAX.form, fit: MAX.fit },
       },
     };

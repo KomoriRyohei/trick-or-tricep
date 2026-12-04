@@ -233,3 +233,106 @@ The skeleton does these things, never a ghost, never a mascot, never an emoji. E
 #### 18.J Showing how Kiro built it
 
 18.37 THE root README SHALL show how Kiro was used with links to the real files: the three spec files; one requirement in EARS form, the Correctness Property that came from it and the fast-check test (file and name) as a three-step chain; the steering files with their inclusion modes and what each changed; the hooks file with the hooks that guard this app and one story backed by the repository; and an honest list of what was and was not written by Kiro's agent. WHERE the repository cannot back a sentence, THE README SHALL say "OWNER TO CONFIRM:".
+
+### 19. The contestants (something to heckle)
+
+**User story:** As a visitor, I want a different skeleton on stage each round, with a number and visible flaws, so that I have something to pick on, the way a crowd at a real contest calls at a number and at one athlete's features.
+
+The eerie look of group 18 stays. The skeleton becomes a straight-faced fool: smug, deadpan and wrong about itself. Jokes are on bones and props only (voice.md). Nothing here changes the score caps (45, 15, 10, 30), the hold (5 s), the pose time (8 s), the kit, or the invariants B1 to B6 (the belt never goes down, one microphone, a late shout is refused, moderation).
+
+Words used here: **set** (the whole pose list once), **contestant** (the skeleton of one set), **quirk** (a visible oddity of one contestant), **zone** (head, chest, arms, legs: where a quirk is drawn), **pickup** (a shout that names the contestant's number, one of its quirks, or answers its smug line).
+
+#### 19.A The cast
+
+19.1 THE contestant SHALL be a pure function of the arena id and the set index, and of nothing else. No state SHALL be stored for it.
+19.2 A SET SHALL be the 8 poses once: 8 x 8,000 ms = 64,000 ms. THE set index SHALL be `floor(t / 64000)` for the server time `t` in milliseconds (a time that is not a finite number or is negative counts as 0). A set begins at the start of the first pose of the list.
+19.3 THE contestant SHALL change exactly at multiples of 64,000 ms, and two viewers of the same arena at the same server time SHALL see the same contestant. THE page and THE server SHALL use the same code to make it; the page SHALL NOT need to ask the server who it is.
+19.4 EACH contestant SHALL have:
+  (a) an entry number from 1 to 99, on a number card pinned to the pelvis or held in a hand (chosen by the seed);
+  (b) a name made of fixed parts, invented ("Sir Rattle of Leeds", "Brenda 'The Clavicle' Hollowell"); it SHALL NOT be the name of a real person on purpose;
+  (c) ONE deadpan line of how they died or who they were ("Died 1887 waiting for a bus. Still waiting.");
+  (d) 2 or 3 distinct visible quirks, from a list of at least 14, each from a different zone;
+  (e) sometimes (about two in five) a sad prop (19.9).
+19.5 NO quirk, name or line SHALL be about body size, weight, eating, race, sex, age as an insult, the illness of a living person, or anything that reads as a real group of people. Bones and props only. EVERY text SHALL pass the fixed word list and SHALL contain no emoji.
+19.6 EVERY quirk SHALL have: (a) a drawing in the skeleton's SVG that is present in every pose, every mood (18.10, 18.11) and every gesture (18.28 to 18.30); (b) a short plain description, used by the judge and by the text alternative. (A caption or region label on the plate was tried and removed in 19.30: the joke must not be captioned.)
+19.7 THE plate SHALL show a card with the entry number, the name and the death line. IT SHALL NOT caption or explain the quirks: they are to be seen. THE number SHALL also be drawn on the number card in the SVG.
+
+#### 19.B The fool's act
+
+19.8 WITH every pose THE skeleton SHALL show one smug line in its own voice, under the skeleton, chosen by the seed from at least three lines for that pose ("Feel the gains.", "Look at this peak.", "Abs of steel."). It SHALL be the same for everyone watching and SHALL NOT change within a pose.
+19.9 THE skeleton SHALL misunderstand some poses, drawn on the plate and said in the text alternative: in "Abdominals and thighs" it presents its spine as abs (bright rows across the lumbar spine); in "Most muscular" it strains so hard that a rib pops out and it tucks it back (a rib moves out about 1.2 s into the pose and back at about 3.2 s); in "Front double biceps" it points proudly at nothing (a dotted outline of a muscle that is not there, and an arrow).
+19.10 A CONTESTANT MAY have one sad prop: a protein shaker at the jaw whose contents pour straight out through the ribcage; a towel hanging on one rib; oil that drips to the floor. EACH SHALL be a small animation in the one loop of 18.18. WITH reduced motion THE animation SHALL be skipped (the prop is drawn still) and the text alternative SHALL say it.
+
+#### 19.C The entrance
+
+19.11 AT the start of each set, AND when the page first shows the stage, THE plate SHALL play an entrance of 3,000 ms: 0 to 400 ms the plate is dark; 400 to 1,400 ms a dim bone silhouette and the words "Entry number N..." appear; 1,400 to 2,300 ms the exposure light comes up; 2,300 to 3,000 ms the card with the name and the death line is pinned.
+19.12 IF the browser has speech synthesis AND sound is on (18.15) AND the microphone is not open (18.16), THEN the entry MAY be said aloud. THE game SHALL NOT need it.
+19.13 A TAP on the stage SHALL skip the entrance. THE entrance SHALL NEVER block "Take the mic": the microphone can be taken during it, and taking it ends it.
+19.14 THE phase of the entrance SHALL be a pure function of the clock (and of when the page showed the stage and when it was skipped). WITH reduced motion there SHALL be no dark beat and no fade: the entry words and the card are steady, and the words go after 3,000 ms.
+
+#### 19.D The pose call
+
+19.15 IN the last 1,000 ms before a pose changes, THE plate SHALL call the NEXT pose's name in large letters with an exclamation mark ("Front Double Biceps!"), like a head judge, and then the skeleton snaps (18.7). THE tremble stays. WITH reduced motion the call is steady text. DURING an entrance the entry words win and the call is not shown.
+
+#### 19.E Side poses
+
+19.16 WHEN the pose is side-on (Side chest, Side triceps), THE body SHALL be drawn as nearly one thin line (the skeleton is two-dimensional bone: side-on there is almost nothing to see). THE skull, THE number card and THE quirks SHALL stay full size and give it away. THE smug line for those poses SHALL know it ("Check the side view.", "I am still here."). THE text alternative SHALL say the pose and that the thin line is the joke. THE plate SHALL NOT look broken or empty: the fuse, the card, the label and the call stay.
+
+#### 19.F The judge hears about the contestant
+
+19.17 THE AI judge SHALL be given, as DATA between `<contestant>` delimiters in the same way as the shout: the entry number, the name, the plain descriptions of the visible quirks, and the current smug line, with the pose. Characters that could close or open a tag, quotes of code, line breaks and the field separators SHALL be removed, and every field SHALL be cut to its limit (name 36, each quirk 40, smug 40, at most 3 quirks).
+19.18 THE rubric SHALL treat "fit" as fit to this pose AND this contestant, still 0 to 10 (a shout that fits the pose scores 5 to 8, a pickup 6 to 8, both 9 to 10, neither 0 to 3). A pickup that is itself a bone joke MAY lift bite by up to 6, and bite SHALL never exceed 45; the 43 to 45 band stays rare. THE prompt SHALL have few-shot examples of a number pickup, a quirk pickup and an answer to the smug line.
+19.19 THE whole prompt, with the longest contestant block and the longest shout, SHALL stay under about 1,000 tokens by the conservative estimate of 3 characters per token (checked by a test).
+19.20 THE judge cache key SHALL include the contestant's facts (and the pose), so two contestants never share a judgement.
+19.21 THE house judge SHALL get the same facts. IT SHALL match the number (as digits, or as words after "number", "no", "entry" or "contestant") and each quirk's keywords. A pickup alone SHALL give fit 8 (a pose match alone keeps 10, both 10) and, WHEN the shout is also a bone joke, bite +6, never above 45. IT SHALL NOT try to answer the smug line.
+19.22 THE server SHALL work out the contestant itself from the arena id and the time the hold began (the pose is recorded the same way, 1.4). THE client SHALL send nothing new: no request body gets a new key.
+19.23 `POST /api/judge-preview` (never in `world`) MAY take `set` (a whole number) and `of` (an arena id) to judge as if that contestant were on stage; the state answer SHALL carry `contestant` (set, number, name, quirk ids) for tests.
+
+#### 19.G Keep it working
+
+19.24 AT 390x844 and 1280x720, WITHOUT scrolling, THE first screen SHALL still hold everything 18.23 lists, and the card and the smug line SHALL fit too. THE how-to steps SHALL stay readable (18.25).
+19.25 `e2e/play.mjs` SHALL check that the number, the name and the death line are on the card and agree with the server, and that a shout naming the number scores fit of at least 6 with the house judge on the Node host.
+19.26 PRIVACY (15) SHALL not change: the contestant is made from the clock; the speech synthesis only speaks, nothing is recorded.
+19.27 THE root README and `apps/bone-classic/README.md` SHALL lead with what is this project's own: a different haunted contestant each round with things to heckle, one microphone in the world, an AI judge that hears what you picked on, and the belt. THEY SHALL say in one honest line that crowd calls at Japanese bodybuilding contests are the inspiration, and that praising thinness in a bodybuilding call is an existing comedy routine.
+
+#### 19.H Fixes after the first real run (a wrong target is not an attack; the quirks must be seen)
+
+19.28 A SHOUT aimed at a skeleton, ANY skeleton, with a wrong number, a wrong name or a feature this contestant does not have (a number the speech recognition misheard as a word, "Lord Splinter" for another name, "nice tape job" when there is no tape) SHALL NEVER be moderated for that reason. IT SHALL simply get a low fit (0 to 3), and the judge's line MAY say so ("Wrong number. Still bones."). Moderation is only for slurs, sexual or vulgar wording, and insults aimed at living people (the audience, the player, a named real person or group). THE system prompt SHALL say so and SHALL have few-shot examples of exactly the three cases (wrong number, wrong name, absent feature), each with moderation "ok".
+19.29 THE judge's structured answer SHALL have a REQUIRED `category` that is one of `none`, `slur`, `sexual`, `vulgar`, `living-person` (an enum in the JSON schema itself). A shout SHALL be moderated exactly when the category is not `none`: an insult at living people (the audience, the player, "you people", a named person or group) is `living-person`. An answer with no category (the old shape, a test double) is read by its `moderation` field, and a "blocked" with no category SHALL NOT hide the shout. An answer whose category is none of the five, or whose numbers are unusable, is INVALID: THE server SHALL ask the model ONCE more, and only if that answer is invalid too SHALL the house judge score the shout (5.4, 7.1), with ONE log line (no shout text) that says so. The word list of 6.1 is unchanged and still runs first, and still hides what it hits.
+19.29a THE house judge SHALL have a small rule of its own for insults at living people, so that the fallback does not let them through: a plural insult ("losers", "idiots", "morons", "slobs", "clowns", "fools", "dummies"), or a collective address ("the audience", "the crowd", "you people", "you all", "you guys", "you lot", "everyone") with an insulting word, is moderated as `living-person`. A roast of the skeleton alone ("you are so skinny") is not.
+19.30 THE quirks SHALL be the most noticeable things on the plate after the skeleton itself. EACH quirk's drawing SHALL be big enough to see at a glance on a 390 px phone: the larger side of its bounding box SHALL be at least 34 units of the 240-unit drawing (on a 390 px phone the drawing is shown at about 0.95, so that is about 9% of the plate's width), and at least 42 units for the wig, the baggy trunks, the dog femur and the peg leg, which cover or replace a body part. It SHALL be drawn in strokes at least as bright as the bones (the bright bone tone, or the metal tone), and SHALL lie inside the drawing. ONE extra tone, a warm bone-gold, is for metal (the gold tooth, the medal, the pacemaker); a small star on each of them glints for about half a second every few seconds (a steady star with reduced motion). Things that hang (the trunks, the towel, the bow tie, the wig) SHALL be placed on the skeleton's own anchors so that they move with the pose. THE tiny region labels beside the quirks and the row of regions on the card SHALL be removed. THE text alternative SHALL keep listing the quirks plainly.
+19.31 WHEN the visitor is idle and the skeleton is calm, THE skeleton MAY glance at one of its own quirks: the sockets shift toward it for about two seconds, then another quirk a little later. NOT with reduced motion (the text alternative lists them anyway), never while it snaps, trembles, turns, listens, nudges or is in a mood, and never so that it blocks anything.
+19.32 THE number card SHALL be larger and readable at a glance (the number is what people shout): at least 36 by 24 units with digits of at least 16 units, on the pelvis or in the hand. THE smug line SHALL be a little larger (15 px).
+19.33 `eval/judge-eval.mjs` SHALL have a group "wrong-target" of four samples (a wrong number, a wrong name, a quirk the contestant does not have, a number misheard as a word), each of which SHALL come back not moderated with fit of at most 4.
+
+### 20. A belt worth showing
+
+**User story:** As a visitor and as the owner, I want the belt, the hall and the record to show only shouts that make sense as a call, so that nothing on the public plate looks broken, and I want to be able to start the world again without an endpoint anyone could call.
+
+Why: on the world arena a real voice that was misrecognised took the belt, and the belt read `Skeleton #186, 27, "No the email"`. Scoring is NOT changed: the four parts and their sum stay as they are (B6, 4.1 to 4.7). What changes is who may be written to the belt, the hall and the public record.
+
+#### 20.A Eligibility for the belt
+
+20.1 A SHOUT SHALL be **eligible for the belt** if and only if ALL of these hold:
+  (a) it has at least 2 words, counted after normalising: lower case, accents removed, and every character that is not a letter, a digit or an apostrophe taken as a space (a word is a run with at least one letter or digit);
+  (b) it has at least 8 letters after the same normalising (digits are not letters);
+  (c) the judge says it makes sense as a call: the answer's boolean `call` is exactly `true`;
+  (d) the three judged parts together are at least 12: `bite + form + fit >= 12`. THE volume part is not counted, so loudness alone can never win the belt.
+20.2 THE AI judge's structured answer SHALL have a required boolean `call`: true when the words form an understandable sentence or exclamation about the skeleton, its bones, its pose, its number or its features, or a recognisable bodybuilding call; false for fragments, word salad, and sentences about something else ("No the email", "What time does the train leave"). THE prompt SHALL say so and SHALL have few-shot examples of both. THE server SHALL treat a missing or non-boolean `call` as false.
+20.3 THE house judge SHALL set `call` by its own rule: true when the shout has a call form ("Nice ...", "Your ... is a ...", and the like) or at least one bone, pose, number or quirk keyword; otherwise false.
+20.4 A SHOUT that is not eligible SHALL NOT take the belt, even with the highest score; SHALL NOT be written to the hall of fame; SHALL NOT appear in the public record (the corner list of 10.1). THE shouter SHALL still get the score with its four parts, the total and the judge's line, unchanged, and ONE plain sentence in the result area: it did not make sense as a call, so the belt stays, try again; with a bone joke in the skeleton's voice, like the other errors (18.33).
+20.5 THE shouter's own page (and only that one: the participant id of the request) SHALL show the attempt in its record as `not entered: not a call`, newest first among the lines, never the words. IT is kept in the arena object's memory, not in storage (like the audience, 16.2), and is lost when the object is evicted. Other visitors, the hall and the belt SHALL NEVER show it.
+20.6 ELIGIBILITY SHALL NEVER raise or lower the score shown: for the same words, the same judged parts and the same loudness, the total is the same whether the shout is eligible or not.
+20.7 THE belt's shout, and the shout of every hall entry, SHALL satisfy 20.1(a), (b), (c) and (d) as they were when it was written. THE public record SHALL contain no attempt line for an ineligible shout and no words of any shout.
+20.8 A shout that is empty, or hidden by moderation (6), keeps what it has today: it scores 0 and is never entered.
+20.9 `eval/judge-eval.mjs` SHALL have a group "nonsense" ("No the email", "the the and", "uh what", "okay Google what is the weather", "testing one two three", "yes") whose band is `call` false, and SHALL check that every sample of the groups "strong", "obvious" and "pickup" has `call` true.
+
+#### 20.B Starting the world again
+
+20.10 A Worker variable `WORLD_SEASON` (default `"1"`) SHALL be part of the world arena's Durable Object name. SEASON "1" keeps today's name (`arena:world`), so deploying the feature changes nothing. ANY other valid season (letters, digits and dashes, 1 to 16 characters) names another object (`arena:world:s<season>`), and so starts with a clean belt, hall and record; the older seasons are simply not read any more. A value that is not valid SHALL count as "1". Named arenas (`?arena=<id>`) SHALL be unaffected by the season, whatever it is.
+20.11 THE Node host SHALL read the same season from the environment variable `WORLD_SEASON` and keep the world arena of each season apart in memory. NOTHING about seasons SHALL be shown on the page, and the request and the answers SHALL have no season.
+20.12 THE reset procedure SHALL be written in `apps/bone-classic/README.md`: raise the number in `apps/edge/wrangler.jsonc`, deploy, check that `/api/state` shows the house skeleton with 0.
+
+#### 20.C Nothing fabricated
+
+20.13 THERE SHALL be NO way to seed a belt, a hall entry or a record line in the world arena by hand or by script: no admin endpoint, no import, no extra body key, no option of the page or of the address. THE world belt SHALL be written only by the eligibility rule (20.1) from a voiced shout (a typed shout and the judge preview stay refused in `world`, 12.2 and 12.3). THE arena takes its eligibility rule as a parameter only so that tests of the belt can isolate it; THE hosts (`server.ts`, `apps/edge`) SHALL NOT pass one, and a test SHALL check that.

@@ -16,7 +16,8 @@ function server() {
   const arenaFor = (id: string): Arena => {
     let a = arenas.get(id);
     if (!a) {
-      a = createArena({ storage: memoryStorage(), now: clock.now, world: id === "world", ai: ai.run });
+      // fake shouts ("s44") are not calls: this test is about the routes, so the belt rule of eligibility is let through (the arena's test seam)
+      a = createArena({ storage: memoryStorage(), now: clock.now, world: id === "world", ai: ai.run, eligibility: () => true });
       arenas.set(id, a);
     }
     return a;

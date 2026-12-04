@@ -17,6 +17,13 @@ export interface Sound {
   note(freq: number): void;
   /** A jaw clack. */
   clack(): void;
+  /**
+   * Say a line with the browser's speech synthesis (the entry of a contestant, requirements 19.12). It speaks only when a click
+   * would sound: after the first tap, with the switch on, the microphone closed, the tab seen. Never required by the game.
+   */
+  speak(text: string): void;
+  /** Stop speaking (a skip, the microphone opening, the switch off). */
+  hush(): void;
 }
 
 const KEY = "bone.sound";
@@ -97,6 +104,14 @@ export function createSound(): Sound {
   }
   document.addEventListener("visibilitychange", settle);
 
+  const hushSpeech = (): void => {
+    try {
+      if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    } catch {
+      /* no speech in this browser */
+    }
+  };
+
   const guard = (fn: (c: AudioContext) => void): void => {
     const c = live();
     if (!c) return;
@@ -111,6 +126,7 @@ export function createSound(): Sound {
     on: () => on,
     setOn(value) {
       on = value;
+      if (!value) hushSpeech();
       try {
         localStorage.setItem(KEY, value ? "on" : "off");
       } catch {
@@ -133,8 +149,22 @@ export function createSound(): Sound {
     },
     setMicOpen(open) {
       micOpen = open;
+      if (open) hushSpeech();
       settle();
     },
+    speak(text) {
+      if (!live() || typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") return;
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 0.9;
+        u.volume = 0.8;
+        speechSynthesis.speak(u);
+      } catch {
+        /* speech is decoration: never break the page */
+      }
+    },
+    hush: hushSpeech,
     click() {
       guard((c) => {
         blip(c, "square", 2100, 500, 28, 0.05);

@@ -98,7 +98,7 @@ function say(text: string | null): void {
   if (phase === "holding" && !keepStatus) setStatus(text ?? en.status.shoutNow, false);
   drawPlateText();
 }
-const plate = createPlate({ now: () => Date.now() + offset, sound, reduced: () => motionQuery.matches, announce, say });
+const plate = createPlate({ now: () => Date.now() + offset, sound, reduced: () => motionQuery.matches, announce, say, arena: params.arena, speak: (text) => sound.speak(text), hush: () => sound.hush() });
 
 function drawStand(): void {
   const a = view?.audience;
@@ -125,7 +125,8 @@ function drawPlateText(): void {
 function drawRecord(): void {
   const list = $("record");
   list.replaceChildren();
-  const rows = view?.record ?? [];
+  // the public record, and (for this page only) the attempts of mine that were not entered: "not entered: not a call", never the words
+  const rows = [...(view?.notEntered ?? []), ...(view?.record ?? [])].sort((a, b) => b.at - a.at);
   if (rows.length === 0) {
     const li = document.createElement("li");
     li.className = "mute";
@@ -333,6 +334,8 @@ function showResult(r: ShoutResult): void {
   // the skeleton's joke, then in plain words what happened and what to do (voice.md: the joke is on the skeleton)
   if (r.moderated) setTrouble(en.trouble.moderated.joke, en.trouble.moderated.plain, false);
   else if (r.empty) setTrouble(en.trouble.nothingHeard.joke, en.trouble.nothingHeard.plain, false);
+  // the words did not make sense as a call: the score is shown, the belt stays, nothing is entered (requirements 20.4)
+  else if (r.entered === false) setTrouble(en.trouble.notACall.joke, en.trouble.notACall.plain, false);
   else if (r.parts.volume < QUIET_VOLUME) setTrouble(en.trouble.quiet.joke, en.trouble.quiet.plain, false);
   else setStatus(en.status.idle, false);
   const rest = $("judgeNote");

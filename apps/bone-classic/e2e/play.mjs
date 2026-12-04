@@ -71,7 +71,7 @@ async function open(url) {
       // Where everything that must be on the first screen is, without scrolling.
       return js(`(()=>{const r=(sel)=>{const e=document.querySelector(sel);if(!e||e.hidden||e.offsetParent===null&&getComputedStyle(e).position!=="fixed")return null;const b=e.getBoundingClientRect();return {top:Math.round(b.top),bottom:Math.round(b.bottom),left:Math.round(b.left),right:Math.round(b.right),height:Math.round(b.height)}};
         return {width:${width},scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:window.innerHeight,
-          beltLine:r("#beltLine"),poseName:r("#poseName"),skeleton:r("#skeleton svg"),stage:r("#stage"),controls:r("#controls"),status:r("#status"),name:r("#name"),button:r("#micButton"),
+          beltLine:r("#beltLine"),poseName:r("#poseName"),card:r("#card"),smug:r("#smug"),skeleton:r("#skeleton svg"),stage:r("#stage"),controls:r("#controls"),status:r("#status"),name:r("#name"),button:r("#micButton"),
           total:r("#total"),parts:r("#parts"),judge:r("#judgeLine"),
           wide:[...document.querySelectorAll("button,h1,#status,#beltLine,#challenge")].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.tagName)}})()`);
     },
@@ -131,6 +131,36 @@ try {
     expectThat(await first.js(`document.querySelectorAll("#skeleton svg [data-g='head'] ellipse").length > 0 && document.querySelectorAll("#skeleton svg .glow").length === 22`), "the skull or the rib keys are missing");
     expectThat((await first.text("footer")) === "Built with Kiro on One Baton Kit.", `footer: ${await first.text("footer")}`);
     expectThat(await first.js(`document.querySelectorAll("footer a").length === 0`), "the footer links somewhere");
+  });
+
+  await step("the plate pins the contestant's card (number, name, death line), agrees with the server, and shows the quirks' regions and a smug line", async () => {
+    // the entrance takes 3 seconds; the card is pinned at its end
+    await first.until(`getComputedStyle(document.getElementById("card")).opacity === "1"`, "the card to be pinned", 10000);
+    let agreed = false;
+    for (let attempt = 0; attempt < 3 && !agreed; attempt++) {
+      const page = { no: await first.text("cardNumber"), name: await first.text("cardName"), death: await first.text("cardDeath"), smug: await first.text("smug"), label: await first.js(`document.querySelector("#skeleton svg").getAttribute("aria-label")`) };
+      const server = (await stateOf()).contestant;
+      if (page.no !== `No. ${server.number}` || page.name !== server.name) {
+        await sleep(600); // the set changed between the two reads: read both again
+        continue;
+      }
+      agreed = true;
+      expectThat(/^No\. \d{1,2}$/.test(page.no) && server.number >= 1 && server.number <= 99, `number card: ${page.no}`);
+      expectThat(page.name.length > 0 && /[.!]$/.test(page.death), `name and death line: ${page.name} / ${page.death}`);
+      expectThat((await first.js(`document.getElementById("cardLooks")`)) === null, "the quirks are captioned (requirements 19.30)");
+      expectThat(page.smug.length > 0, "no smug line");
+      expectThat(server.quirks.length >= 2 && server.quirks.length <= 3, `quirks: ${JSON.stringify(server.quirks)}`);
+      expectThat(page.label.includes(`Entry number ${server.number}, ${server.name}.`) && page.label.includes("To be seen:"), `text alternative: ${page.label}`);
+      const drawn = await first.js(`[...new Set([...document.querySelectorAll("#skeleton svg [data-q]")].map(e=>e.getAttribute("data-q")))]`);
+      for (const q of server.quirks) expectThat(drawn.includes(q), `quirk ${q} is not drawn (${drawn.join(",")})`);
+      expectThat(drawn.includes("card"), "the number card is not drawn on the skeleton");
+      // the quirks are to be seen at a glance on a phone: each at least about 9% of the plate's width (8.5% allowed for rounding)
+      const m = await first.sideways(390, 844);
+      const plateWidth = m.stage.right - m.stage.left;
+      const sizes = await first.js(`(()=>{const out={};for(const q of ${JSON.stringify(server.quirks)}){let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const e of document.querySelectorAll('#skeleton svg [data-q="'+q+'"]')){if(e.tagName==="text")continue;const b=e.getBoundingClientRect();x1=Math.min(x1,b.left);y1=Math.min(y1,b.top);x2=Math.max(x2,b.right);y2=Math.max(y2,b.bottom)}out[q]=Math.max(x2-x1,y2-y1)}return out})()`);
+      for (const q of server.quirks) expectThat(sizes[q] >= 0.085 * plateWidth, `quirk ${q} is ${Math.round(sizes[q])} px across on a plate ${plateWidth} px wide at 390x844`);
+    }
+    expectThat(agreed, "the page's card never agreed with the server's contestant");
   });
 
   await step("scare me, then make it easy: at 390x844 one bright control, three steps and an example readable, nothing else asks for attention", calmStep);
@@ -249,7 +279,8 @@ try {
         expectThat(m.scroll <= m.client, `scrolls sideways, ${at}`);
         expectThat(m.wide.length === 0, `has overflowing elements ${JSON.stringify(m.wide)}, ${at}`);
         // Everything of the first screen is inside the window, with no scrolling.
-        const must = [["beltLine", m.beltLine], ["poseName", m.poseName], ["skeleton", m.skeleton], ["status", m.status], ["name", m.name], ["button", m.button]];
+        // the contestant's card (number, name, death line) and the smug line fit on the first screen too (requirements 19.24)
+        const must = [["beltLine", m.beltLine], ["poseName", m.poseName], ["card", m.card], ["smug", m.smug], ["skeleton", m.skeleton], ["status", m.status], ["name", m.name], ["button", m.button]];
         if (withResult) must.push(["total", m.total], ["parts", m.parts], ["judge line", m.judge]);
         for (const [what, box] of must) {
           expectThat(box !== null, `${what} is not shown, ${at}`);
@@ -263,6 +294,43 @@ try {
         if (!withResult) expectThat((await p.js(`document.getElementById("result").hidden`)) === true, `the idle page shows a result`);
       }
     }
+  });
+
+  await step("a shout that names the contestant's number scores fit of at least 6 (the house judge, on the Node host)", async () => {
+    // its own arena, so the belt checks above stay as they are
+    const other = `${arena}-n`;
+    const read = async () => (await fetch(`${base}/api/state?arena=${other}&me=e2e-viewer`)).json();
+    let s = await read();
+    // the contestant changes every 64 s: do not start in the last 15 s of a set
+    if (64000 - (s.now % 64000) < 15000) {
+      await sleep(64000 - (s.now % 64000) + 500);
+      s = await read();
+    }
+    const shout = `Number ${s.contestant.number}, your ribs are a harp!`;
+    const page = await open(`${base}/?arena=${other}&me=nia-${run}&name=Nia&say=${enc(shout)}&loud=60`);
+    await page.ready();
+    await page.press();
+    const r = await page.result();
+    if (/The house judge scored it/.test(r.judge)) expectThat(r.fit >= 6, `fit for naming the number is ${r.fit}: ${JSON.stringify(r)}`);
+    else console.log(`      (judged by the AI judge: fit ${r.fit}; the house-judge check was skipped)`);
+  });
+
+  await step("a shout that is not a call keeps its score, cannot take the belt, and is told only to the shouter as 'not entered: not a call'", async () => {
+    const other = `${arena}-z`;
+    const page = await open(`${base}/?arena=${other}&me=zoe-${run}&name=Zoe&say=${enc("No the email please")}&loud=100`);
+    await page.ready();
+    await page.press();
+    const r = await page.result();
+    expectThat(r.total > 0, `the score is still shown: ${JSON.stringify(r)}`);
+    expectThat(/The belt stays at 0\./.test(r.belt), `result: ${r.belt}`);
+    const status = await page.text("status");
+    expectThat(/not a call/.test(status) && /belt stays/.test(status), `status: ${status}`);
+    await page.until(`[...document.querySelectorAll("#record li")].some(e=>e.textContent==="not entered: not a call")`, "my own line in the record");
+    const s = await (await fetch(`${base}/api/state?arena=${other}&me=e2e-viewer`)).json();
+    expectThat(s.belt.version === 0 && s.belt.name === "The house skeleton", `the belt moved: ${JSON.stringify(s.belt)}`);
+    expectThat(s.hall.length === 0, "the hall has an entry");
+    expectThat(!s.record.some((l) => /^attempt:/.test(l.text) || /not entered/.test(l.text)), `the public record shows it: ${JSON.stringify(s.record.map((l) => l.text))}`);
+    expectThat(s.notEntered.length === 0 && !JSON.stringify(s).includes("the email"), "another visitor can see it");
   });
 
   await step("no console errors on any page", async () => {

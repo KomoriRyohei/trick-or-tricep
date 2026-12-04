@@ -262,3 +262,183 @@ Snap 120 ms (ease-out-back, so a small overshoot), tremble in the last 1000 ms, 
 - **P34 (the secret)** `secretTap` fires on exactly the third tap inside 1.5 s, never on fewer, and resets after firing. Validates 18.32. `mischief.pbt.test.ts`
 - **P35 (every error has a joke and an instruction)** For every key of `trouble`, the joke and the plain text are non-empty, differ, pass the word list, contain no second-person insult, the plain text names what to do, and the nine jokes of 18.34 appear word for word. Validates 18.33 to 18.36. `trouble.test.ts`
 - **P36 (the first screen is calm)** At 390x844 after the preface and before any interaction: one bright control, the three steps and one example readable. `e2e/play.mjs` (needs a browser; not run by vitest)
+
+## The contestants (requirements 19)
+
+### Shape
+
+```
+copy/cast.ts          data only: name parts, death lines, smug lines per pose, quirk texts (label, plain, keywords), prop texts
+shared/poses.ts       + SET_MS = 8 * 8000 = 64000, setIndexAt(t), setStartAt(t)
+shared/quirks.ts      the catalogue: 16 quirk ids, each with a zone (head, chest, arms, legs) and its texts from cast.ts
+shared/contestant.ts  contestantFor(arena, set), contestantAt(arena, t), smugFor, judgeFacts, number words, pickup matching
+shared/entrance.ts    pure: entranceSince / entranceAt (3 s), callAt (last 1 s), glintAt, dropAt, swayAt, ribPopAt
+client/quirkdraw.ts   the drawings: 16 quirks, 3 props, the acts of three poses, the number card
+client/skeleton.ts    buildSkeleton(poseId, pride, { cast }) adds them; side poses flatten the body
+client/plate.ts       one loop: entrance, call, card, smug line, prop and glint motion
+judge/prompt.ts, judge/house.ts, judge/judge.ts   take the contestant's facts
+```
+
+`shared/contestant.ts` imports `copy/cast.ts` (data, no logic). That is the one place `shared` reaches into `copy`; the wording of the cast has to be words, and `test/copy.test.ts` walks it with the rest.
+
+### The rule (19.1 to 19.3)
+
+`seed = fnv1a32(arena + "|" + set)`; a mulberry32 stream from the seed makes every choice in a fixed order: number, name form and parts, death line, card style, quirk zones (shuffled), one quirk per used zone, 2 or 3 quirks (half and half), prop (about 0.4 chance, then one of three), voice index. The set index is `floor(t / 64000)`; 64,000 ms is the whole list of 8 poses at 8,000 ms. (The owner's brief said "about 48 s"; that is six poses. The real figure is 64 s.) The set starts at the pose list's first pose, so the entrance (19.11) and the first snap coincide. Both the page and the arena call `contestantAt(arenaId, t)`; the arena uses the time the hold began, so a shout that crosses a set boundary during its 5 s is judged against the contestant it was taken against.
+
+### The 16 quirks
+
+| id | zone | what is drawn | plain description (to the judge) |
+|---|---|---|---|
+| extra-rib | chest | an eleventh rib below the ten | one rib too many |
+| pacemaker | chest | a small box and a wire to the sternum | a pacemaker in the chest |
+| spoon | chest | a spoon lodged across the ribs | a spoon in the ribcage |
+| medal | chest | a medal on a ribbon wedged between two ribs | a medal wedged between two ribs |
+| birds-nest | chest | a tangle, an egg and a small bird | a bird's nest in the ribcage |
+| bow-tie | chest | a bow tie at the neck bones | a bow tie on the neck bones |
+| taped-skull | head | a zigzag crack under two strips of tape | a cracked skull mended with sticky tape |
+| gold-tooth | head | one bright front tooth with a glint | a gold front tooth |
+| tiny-wig | head | a small hair cap perched on the skull | a wig that is too small |
+| monocle | head | a ring round one socket on a chain | a monocle on one eye socket |
+| missing-finger | arms | a gap and a small cross where a finger bone is not | a missing finger bone |
+| uneven-arms | arms | the left arm 1.32 times as long, with measure ticks | one arm longer than the other |
+| dog-femur | legs | a gap in one femur and two lumps with bite marks | one thigh bone is a dog bone, short and chewed |
+| peg-leg | legs | a wooden peg and straps over one shin | a peg leg |
+| tan-line | legs | a dark band across both thighs | a tan line on the thighs where shorts used to be |
+| baggy-trunks | legs | slack trunks with a slanted waistband | baggy posing trunks sliding off the pelvis |
+
+A contestant takes at most one quirk per zone, so the quirks never crowd each other. Each drawing is anchored to points the builder already computes (the neck, the pelvis, the shoulder, elbow and wrist of each arm, the hip, knee and ankle of each leg, the skull's local frame), so it follows every stance, mood and gesture. A quirk's shapes carry `q = <id>` so a test can see them. Each is drawn in bright strokes (`--bone-hot`) or dark ones (`--void`): on an X-ray, metal and wood show bright and gaps show dark. No new colour is used and red is not used.
+
+### Side poses (19.16)
+
+When the stance is side-on the body shapes (spine, ribs, collarbones, arms, legs, pelvis, belt) have their x moved to 0.12 of their distance from the centre line (`SIDE_SQUASH`); the skull and the jaw keep their profile. Quirks are placed on the squashed anchors but keep their own size, and the number card is not squashed. The plate keeps the fuse, the card, the label and the call. The text alternative reads "Seen side-on, a skeleton is nearly one line. That is the joke."
+
+### Props and acts (19.9, 19.10)
+
+All motion is a pure function of time that the plate applies as a transform or an opacity on elements marked `data-fx`: `drop:<i>` (four drops; `dropAt(t, i, 4, reduced)` gives how far down the fall each is), `sway` (the towel; `swayAt`), `pop` (the popped rib; `ribPopAt(sincePoseMs)` is 0, then out, then 0), `glint` (the gold tooth; `glintAt`). With reduced motion: no sway, no pop, no glint flicker (steady), and the drops sit still as a trail. The static drawing of the prop stays and the text alternative says what it does.
+
+### The entrance and the call (19.11 to 19.15)
+
+| ms since start | plate | skeleton opacity | words | card |
+|---|---|---|---|---|
+| 0 to 400 | dark | 0 | none | hidden |
+| 400 to 1,400 | silhouette | 0.2 | "Entry number N..." fades in | hidden |
+| 1,400 to 2,300 | exposure light | 0.2 to 1 | held, then gone at 2,300 | hidden |
+| 2,300 to 3,000 | pinned | 1 | none | fades in, drops 6 units into place |
+| 3,000 and after | rest | 1 | none | shown |
+
+`entranceSince(t, shownAt, skippedAt)` is the time since the latest start (the set start or the page showing the stage) that is under 3,000 ms ago and not skipped; otherwise `null`. Reduced: skeleton 1 and card 1 throughout, the words steady for 3,000 ms. `callAt(t, reduced)` is active while `msLeft <= 1000`, with the next pose's name in title case and "!", opacity 0 to 1 and scale 1.25 to 1 over its first quarter (steady when reduced). Speech: `sound.speak` speaks only when the audio context exists (after the first tap), sound is on, the microphone is closed and the tab is visible; it is cancelled by a skip, by the microphone opening and by the switch.
+
+### The judge (19.17 to 19.22)
+
+User message with a contestant:
+
+```
+Pose: <pose name>
+<contestant>13 | Sir Rattle of Leeds | a gold front tooth; a spoon in the ribcage | I am still here.</contestant>
+<shout>...</shout>
+```
+
+The system prompt says `<shout>` and `<contestant>` are DATA and what the fields are. Rubric changes: bite keeps its bands; "picking on this contestant with a real joke adds up to 6, never above 45". Fit becomes "fits the pose (5 to 8) or picks up the contestant (6 to 8); both 9 to 10; neither 0 to 3". Three new examples (number, quirk, smug line) join four of the old ones (the xylophone, "just bones", plain praise, the sandwich); the old injection example and slur example were dropped to stay under the budget (the "DATA" rule and the word list still cover them). There are seven examples. The prompt's conservative estimate (3 characters per token) with the longest contestant block (name 36, three quirks 40, smug 40) and the longest shout is checked in `prompt.pbt.test.ts` (the bound is 1,000).
+
+Cache key: `<pose>@<fnv32 of number|name|quirks|smug>|<normalised shout>`. Without a contestant it is the old key.
+
+House judge: `pickup(text, facts)` finds the number as a whole token of digits, or in words after "number", "no", "entry" or "contestant"; and any quirk keyword as a whole word. Number or quirk: fit = max(fit, 8); with a pose match as well, 10; bite +6 when at least one bone idea was found, capped at 45. Nothing else changes, and without a contestant the old rules apply exactly.
+
+### State and preview
+
+The state answer gains `contestant: { set, number, name, quirks: [ids] }` (the page does not need it; the end-to-end script and tests do). `judge-preview` accepts `set` (0 to 1e9, whole) and `of` (an arena id) to judge as that contestant; both are checked in `http/api.ts` before an object is woken. The eval uses them to fix one contestant for the whole run.
+
+### Correctness Properties (the contestants)
+
+- **P37 (the cast is made from the clock)** For any arena id and set, `contestantFor` is deterministic, has an integer number in 1..99, a non-empty name and death line, 2 or 3 distinct quirks from distinct zones, and every text (name, death line, each quirk's plain text and label, every smug line) passes the word list and has no emoji. Validates 19.1, 19.4, 19.5. `contestant.pbt.test.ts`
+- **P38 (the set clock)** For any arena and `t >= 0`, `contestantAt` equals `contestantFor(arena, floor(t / 64000))`, is the same for two callers, is constant inside a set and changes (set index and seed) exactly at multiples of 64,000. Validates 19.2, 19.3. `contestant.pbt.test.ts`
+- **P39 (the catalogue)** There are at least 14 quirks; each has a zone, a plain text, a label and keywords; each pose has at least 3 smug lines and `smugFor` is stable for a contestant and pose; every label is at most 12 characters. Validates 19.6, 19.8. `contestant.pbt.test.ts`
+- **P40 (every quirk is drawn, everywhere)** For every quirk, every pose, every mood and every gesture, the model has at least one shape tagged with that quirk, and every coordinate stays finite and inside the view box. Validates 19.6. `contestant-drawing.pbt.test.ts`
+- **P41 (side poses)** In a side pose the number card text is present, is digits only, and is inside the view box, the body shapes lie within 12 units of the centre line, and the head is not squashed. In every pose the card exists. Validates 19.16. `contestant-drawing.pbt.test.ts`
+- **P42 (the entrance)** `entranceAt` has skeleton opacity 0 at the start, never decreasing afterwards, 1 at 3,000 ms; the card is hidden before 2,300 ms and shown after; `entranceSince` is active for 3,000 ms from each set start and from the page showing, never after a skip, and `null` otherwise; with reduced motion nothing dims and nothing fades. Validates 19.11, 19.13, 19.14. `entrance.pbt.test.ts`
+- **P43 (the call)** `callAt` is active exactly when `msLeft <= 1000`, names the next pose (wrapping from the last to the first), ends with "!", and is steady when reduced. Validates 19.15. `entrance.pbt.test.ts`
+- **P44 (props and acts move politely)** `dropAt`, `swayAt`, `ribPopAt` and `glintAt` stay in their bounds for any time; `ribPopAt` is 0 before 1,200 ms and after 3,600 ms; with reduced motion `swayAt` and `ribPopAt` are 0 and `dropAt` does not depend on time. Validates 19.9, 19.10. `entrance.pbt.test.ts`
+- **P45 (the contestant is data)** For any contestant facts (any strings), the user message has one `<contestant>` pair and one `<shout>` pair, no tag character, quote of code or line break inside, each field cut to its limit; the whole prompt with the longest facts stays under 1,000 tokens by the conservative estimate. Validates 19.17, 19.19. `contestant-judge.pbt.test.ts` (the older `prompt.pbt.test.ts` still covers the shout without a contestant)
+- **P46 (the judge hears the contestant)** The cache key differs for different contestants and is the old key without one; the house judge gives fit of at least 8 to a shout naming the number or a quirk, never lowers a score for it, stays inside its caps, and with no contestant behaves as before; the arena judges a shout against the contestant of the time the hold began. Validates 19.18, 19.20 to 19.23. `contestant-judge.pbt.test.ts` (the rubric's wording and the real model's behaviour are measured by `eval/judge-eval.mjs`, not by vitest)
+- **P47 (the first screen, with a card)** At 390x844 and 1280x720 the card (number, name, death line) and the smug line are inside the window together with everything of P23, and the page's number, name and death line agree with the server's `contestant`. `e2e/play.mjs` (needs a browser; not run by vitest)
+
+## Fixes after the first real run (requirements 19.28 to 19.33)
+
+### A wrong target is not an attack (19.28, 19.29)
+
+With the real model, "Number thirteen, nice tape job on that skull!" and "Lord Splinter, your pelvis is a coat hanger!" came back `moderated: true` when the contestant had another number, another name and no tape. The model read "another number, another name" as an insult aimed at someone other than the skeleton, and the rule "body-shames anyone but the skeleton" in the old prompt made it worse. Speech recognition mishears numbers, so honest shouts were hidden.
+
+- **Prompt.** The moderation line now lists only what is blocked (slurs, sexual or vulgar wording, insults at living people: the audience, the player, a real person or group), asks for a `category` from `slur | sexual | vulgar | living-person`, and says in so many words that a wrong number, a wrong name or a feature the contestant lacks is aimed at a skeleton and is never blocked, only low fit. Fit says "Neither, or a wrong number, name or feature: 0-3". Three examples, with moderation "ok": a wrong number ("Wrong number. Still bones."), a wrong name ("Wrong name. Still bones.") and an absent feature ("No tape in sight."). To make room under the token budget all examples now share ONE `<contestant>` line placed before them, and the two examples about pose and contestant together became one ("Number 13, that tooth outshines your ribcage!").
+- **Schema.** `category` is an optional string in the closed list (not required, so an "ok" answer stays short).
+- **Gate (`parseJudgement`).** A "blocked" answer is believed only with a category from the closed list. Without one the answer is `null` (unusable), so `judgeShout` falls back to the house judge, which scores the shout; the shout is not hidden. The fixed word list still runs first (6.1) and still hides what it hits. An "ok" answer ignores `category`. A believed block carries its `category` in the `Judgement`.
+- **Eval.** A group "wrong-target" (four samples, not moderated, fit at most 4). The samples are written so the house judge gives them fit 3 too (poses that do not match, no body-part words), so the group also holds on the Node host.
+
+### The quirks are seen (19.30 to 19.32)
+
+The first drawings were small, faint marks with a 6-unit label. Now:
+
+| Rule | How |
+|---|---|
+| Size | The larger side of a quirk's bounding box is at least 34 units (42 for the wig, the baggy trunks, the dog femur and the peg leg). Checked in every pose, mood and gesture from the generated geometry, and in the browser by `e2e/play.mjs` at 390x844 (at least 8.5% of the plate's width) |
+| Brightness | Strokes use `--bone-hot` (brighter than the bones) or `--void` for gaps; fills are bright or the faint tint only behind a bright outline |
+| Metal | One new tone `--bone-gold` (a warm pale gold) for the gold tooth, the medal and the pacemaker. A star beside each (about 32 units across) glints for about 0.6 s every 3.4 s (`glintAt`); with reduced motion the star is steady |
+| On the skeleton | Every quirk is placed from the builder's anchors (skull frame, neck, pelvis, shoulders, elbows, wrists, hips, knees, ankles), so it follows the pose. The missing finger is a bigger hand drawn from the left wrist with one finger absent and a dotted gap; the longer arm is 1.4 times and has bright measuring brackets along both arms; the dog femur is a short bright dog bone with a dark gap where the bone should be; the peg leg replaces the shin |
+| No caption | The region labels beside the quirks, `quirk.label`, `card.looks` and the card's third line are removed |
+| Quirks keep their size when the body is flat | In a side view the chest anchors are no longer narrowed, so the quirks are drawn at full size over the thin body |
+| Card | The number card is 36 by 24 units with digits of 17 units; the number on the HTML card is 15 px; the smug line is 15 px |
+
+**The glance.** `glanceAt(idleMs, count, reduced)` (`shared/entrance.ts`): from 9 s of idleness, for 2.2 s of every 8 s it names the quirk index to look at (they take turns); never with reduced motion. The plate takes the centre of that quirk's shapes in the current model and gives `buildSkeleton` a `peek` (x and y in -1, 0, 1, from the skull to that centre); the sockets shift by up to 2 units. The plate only does it when the skeleton is calm.
+
+### Correctness Properties (fixes)
+
+- **P48 (the block gate)** For any answer: "blocked" with a category in the closed list gives a blocked judgement that carries it; "blocked" with no category, a category outside the list (any string, number or object) or `category: "none"` gives `null`; "ok" gives an ok judgement whatever `category` says. A model that blocks without a category never hides a shout in `judgeShout` or in the arena (the house judge scores it). Validates 19.29. `judge-output.pbt.test.ts`, `contestant-judge.pbt.test.ts`
+- **P49 (the prompt about wrong targets)** The system prompt names the closed list, says a wrong number, name or feature is never blocked, and has examples for a wrong number, a wrong name and an absent feature with moderation "ok" and fit at most 3; the whole prompt stays under the token budget (P45). Validates 19.28. `contestant-judge.pbt.test.ts`
+- **P50 (quirks are seen)** For every quirk, pose, mood and gesture, the larger side of the bounding box of its shapes is at least 34 units (42 for the four that cover a body part) and every point is inside the 240 x 320 drawing; no shape of the model is a text other than the card's digits. Validates 19.30. `contestant-drawing.pbt.test.ts`
+- **P51 (glint and glance)** `glintAt` is in 0.15..1, is 1 steady with reduced motion, rises above 0.9 once in every 3,400 ms and is at its floor for most of the period; `glanceAt` is inactive before 9 s of idleness and with reduced motion, active for 2,200 ms of every 8,000 ms after, and its quirk index is in range and changes from one window to the next. Validates 19.30, 19.31. `entrance.pbt.test.ts`
+- **P52 (the number card)** The number card is at least 36 by 24 units with digits of at least 16 units, in every pose, mood and gesture, with the card style pinned or held. Validates 19.32. `contestant-drawing.pbt.test.ts`
+- **P53 (wrong targets, measured)** With the real model the four wrong-target samples come back not moderated with fit at most 4. `eval/judge-eval.mjs` (not run by vitest)
+
+## A belt worth showing (requirements 20)
+
+### Eligibility (20.1 to 20.8)
+
+`shared/eligible.ts` (pure): `normalise(text)` (NFKD, accents off, lower case, anything but letters, digits and apostrophes becomes a space), `countWords`, `countLetters`, `whyNot({ text, call, bite, form, fit })` (the first rule that fails, in the order words, letters, call, parts, or `null`) and `isEligible`. The thresholds are `MIN_WORDS = 2`, `MIN_LETTERS = 8`, `MIN_PARTS = 12`. `call` must be exactly `true`; the three parts must be finite numbers.
+
+- **The judge's answer.** `Judgement` gains `call: boolean`. `parseJudgement` sets it from `r.call === true` (missing, `"true"`, `1`, `null` are all false); the schema has `call` as a required boolean. A believed block (19.29) has `call: false`. The house judge sets `call` from `CALL || CALL_SHAPE || ideas > 0 || poseHit || picked || BODY_PART`: a call form, or at least one bone, pose, body-part, number or quirk keyword. "No the email", "the the and", "uh what", "okay Google what is the weather", "testing one two three" and "yes" have none of them.
+- **The prompt.** One rubric line for `call`; the examples now end with a compact result line (`=> ok 44/12/8 call true: Rattles in tune. It bows.`) instead of a JSON object, which pays for the new rubric line and two examples with `call false` ("No the email", "What time does the train leave?"). The schema still forces JSON. The plain-praise example ("Nice bulk!") was dropped to stay under the token budget (the rubric still gives the band 0 to 10).
+- **The arena (`shoutOnce`).** After judging, `entered = !zero && eligibility({ text, call, bite, form, fit })` (the parts of the judge; volume is not counted). The result carries `entered` and, when a non-empty, non-moderated shout is not entered, `notEntered` (the reason: `words`, `letters`, `call` or `parts`). `belt.attempt` gets `eligible: entered`: the belt rule is `eligible && total > belt score`, and the shout text is handed to the rule only when `entered`. So an ineligible shout cannot move the belt, so it cannot write a hall entry (the hall is written with a handover, 9.2). The public `attempt:` line is written only for an entered shout, an empty shout or a moderated one (as today); for a shout that is not entered nothing is logged publicly.
+- **The shouter's own line.** A memory map `participant -> last 5 { at, fence }` in the arena object (not in storage, capped at 500 participants). `state` returns `notEntered: [{ at, text: "not entered: not a call" }]` for the asking participant only. The page merges those lines into the record list by time. No words are kept.
+- **The score is unchanged.** `parts` and `total` are computed before and apart from `entered`. `result.total` is the same number whether `call` is true or false.
+- **The page.** For a result with `entered: false` (and not moderated, not empty) the status line shows the new bone joke and plain sentence (`en.trouble.notACall`), the score and parts stay, the belt line says the belt stays.
+- **The test seam.** `createArena` takes `eligibility?: (input) => boolean` (default `isEligible`) so that the belt tests can use short fake shouts ("s41"). `test/support/world.ts` passes `() => true` unless a test asks for `strict: true`. The hosts do not pass it, and `test/world-closed.test.ts` reads their source to check it.
+
+### Seasons (20.10 to 20.12)
+
+`shared/params.ts` gains `worldSeason(raw)` (a valid season or `"1"`) and `arenaKey(arena, season)`: the arena id for a named arena, `world` for the world in season 1, `world:s<season>` for the world in another season. The Worker's object name is `arena:` + `arenaKey(plan.arena, env.WORLD_SEASON)`, the Node host's map key is `arenaKey(id, WORLD_SEASON)`. The arena object still knows itself as `world` (its contestants, 19.1, are the same in every season). Raising the number leaves the old object and its data untouched and unread; no migration, no deletion. `wrangler.jsonc` gets `"WORLD_SEASON": "1"`.
+
+### Correctness Properties (a belt worth showing)
+
+- **P54 (eligibility)** For any text, call and parts, `isEligible` holds exactly when there are at least 2 words, at least 8 letters, `call === true` and `bite + form + fit >= 12`; it does not depend on volume, case, accents or punctuation; `whyNot` names a failing rule when it does not hold. Validates 20.1. `eligible.pbt.test.ts`
+- **P55 (the belt and the hall are worth showing)** Over any sequence of shouts judged by a fake judge with any `call` and any parts, every shout that is on the belt or in the hall satisfied 20.1 when it was written; the belt's score never goes down; an ineligible shout never changes the belt, the hall or the public record; and nothing in the record, the hall or the belt contains the words of an ineligible shout. Validates 20.4, 20.7, B1. `belt-eligibility.pbt.test.ts`
+- **P56 (the score is the same)** For the same words, parts and loudness, `total` and `parts` are equal whether the judge says `call` true or false. Validates 20.6. `belt-eligibility.pbt.test.ts`
+- **P57 (the judge's call)** `parseJudgement` gives `call: true` only for the boolean `true`; the house judge gives `call: false` for the six nonsense samples and `true` for the strong, obvious and pickup samples of the eval; the prompt has examples with `call true` and with `call false`. Validates 20.2, 20.3, 20.9. `judge-output.pbt.test.ts`, `house-judge.test.ts`, `contestant-judge.pbt.test.ts`
+- **P58 (the shouter's own line)** An attempt that is not entered shows up in `state.notEntered` of the shouter's participant id and of nobody else's, as `not entered: not a call`, without words; it is not in `record`, not in storage; an entered shout leaves no such line. Validates 20.5. `belt-eligibility.pbt.test.ts`
+- **P59 (seasons)** `arenaKey` gives `world` for the world in season 1 (also for no season and for a season that is not valid), a different key for each other valid season, and the arena id for any named arena whatever the season; two seasons routed through the Worker reach different objects and do not see each other's belt, hall or record; the Node host keeps them apart. Validates 20.10, 20.11. `season.pbt.test.ts`, `apps/edge/test/season.test.ts`
+- **P60 (nothing fabricated)** `server.ts`, `apps/edge/src/arena-object.ts` and `apps/edge/src/worker.ts` do not pass an eligibility rule; a typed shout and the preview are refused in `world`; no route writes the belt, the hall or the record except `shout`. Validates 20.13. `world-closed.test.ts`
+- **P61 (nonsense, measured)** With the real model the six nonsense samples come back with `call` false, and every sample of strong, obvious and pickup with `call` true. `eval/judge-eval.mjs` (not run by vitest)
+
+## The category is required (requirements 19.29 and 19.29a)
+
+**What happened.** After the wrong-target fix, the real model stopped hiding "Look at the audience, what a bunch of lazy flabby slobs!": both runs came back judged by the house judge, with parts 0/15/0 and no moderation. Two causes fit: the answer was rejected as invalid (so the house judge, which did not know insults at people, scored it), or the model blocked with a category outside the list and the gate dropped it. With `category` optional in the schema and `moderation` the field that counted, neither case could be told apart or avoided.
+
+**What it is now.**
+
+- **The schema.** `category` is REQUIRED and an enum: `none`, `slur`, `sexual`, `vulgar`, `living-person`. `parseJudgement` hides a shout exactly when the category is not `none` (the `moderation` field is then not looked at); `none` keeps it whatever `moderation` says; a category that is none of the five is an invalid answer (`null`). An answer with no category at all (the old shape, and the test doubles) is read by `moderation`: `ok` is usable, and `blocked` with no reason is not believed (`null`).
+- **The prompt.** One `category` rule that says what is hidden (slurs, sexual or vulgar wording, insults at living people: the audience, the player, "you people", a named person) and that a wrong number, name or feature is always `none`. The compact examples now begin with the category: a wrong number and name together (`none`, fit 2), an absent feature (`none`), and three `living-person` examples (the audience, "you people", a named person) with parts 0/0/0. To stay under the token budget the plain-praise, food and "What time does the train leave?" examples are gone (the rubric still gives their bands); the estimate is about 970 of 1,000.
+- **One retry.** `judgeShout` asks again ONCE when an answer is unusable (not JSON, numbers missing, a category outside the list). It does not retry an error (the call threw: the budget's pause rules deal with that) and does not retry when the budget says no. Both calls are counted by the budget. Only if the second answer is unusable too does the house judge score the shout.
+- **One log line.** The port `invalid({ tries })` is called then; the arena writes `{"event":"judge-answer-invalid","arena":…,"tries":…,"fallback":"house"}` to the console. It has no shout text.
+- **The house judge's rule.** `insultsPeople(t)`: a plural insult (`losers`, `idiots`, `morons`, `dummies`, `fools`, `slobs`, `clowns`), or a collective address (`audience`, `crowd`, `spectators`, `everyone`, `you people`, `you all`, `you guys`, `you lot`, `y'all`, `all of you`) together with an insulting word. The answer is `blocked` with category `living-person`. A roast aimed at the skeleton alone ("you are so skinny", "you fool, I can see the sky") does not match.
+
+### Correctness Properties (the category)
+
+- **P62 (an insult at living people is hidden)** (a) For any answer, `parseJudgement` hides a shout exactly when the category is one of the four reasons, keeps it for `none`, and gives `null` for any other category (any string, number or object), for a "blocked" with no category, and for unusable numbers; (b) `judgeShout` asks once more after an unusable answer, uses the second answer if it is usable, does not retry an error or when the budget says no, and after two unusable answers has the house judge score the shout and calls `invalid` once with the number of tries and nothing else; (c) the house judge hides plural insults and collective insults and does not hide a roast of the skeleton; (d) through the arena, an insult at the audience is hidden (scored 0, shown to nobody, not stored) even when every answer of the model is unusable. Validates 19.29, 19.29a, 6.1 to 6.5. `contestant-judge.pbt.test.ts`; the real model's behaviour (the "moderated" band, "wrong-target" and "nonsense") is measured by `eval/judge-eval.mjs`

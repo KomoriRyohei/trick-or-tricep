@@ -48,3 +48,30 @@ Order: pure core with its property tests, then the arena on the kit, then the re
   - [x] 17.4 The calm first screen: `index.html` styles, the how-to fades to one line after the first shout; `e2e/play.mjs` checks one bright control, readable steps and no animation outside the plate (P36)
   - [x] 17.5 Root README "How Kiro was used" with the spec chain, steering table, hooks table, honest list; `voice.md` updated
 - [ ] 18. Owner: run everything again (tests, type check, privacy guard, `e2e/play.mjs` on the Node host, `wrangler dev` and production); look at the first screen at 390x844 for five seconds as a stranger would; wait 6 seconds idle and watch the skeleton point; hold the mic silent for 2 seconds; trigger each error; tap the skull three times. OWNER TO CONFIRM the README's marked sentences.
+- [x] 19. The contestants (requirements 19; P37 to P47). Spec first, then code, no shell: nothing below has been run.
+  - [x] 19.1 `copy/cast.ts`, `shared/quirks.ts`, `shared/contestant.ts`, `poses.ts` set clock, with `contestant.pbt.test.ts` (P37 to P39)
+  - [x] 19.2 `shared/entrance.ts` (entrance, call, motions) with `entrance.pbt.test.ts` (P42 to P44)
+  - [x] 19.3 `client/quirkdraw.ts`, `client/skeleton.ts` (quirks, props, acts, number card, flat side view); `skeleton.pbt.test.ts` (P40, P41)
+  - [x] 19.4 `client/plate.ts`, `client/sound.ts` (speak), `client/main.ts`, `index.html`, `copy/en.ts`: card, smug line, entrance, call
+  - [x] 19.5 Judge: `judge/prompt.ts`, `judge/house.ts`, `judge/judge.ts`, `game/arena.ts`, `http/api.ts`, `apps/edge/src/arena-object.ts`, `server.ts`; tests (P45, P46)
+  - [x] 19.6 `e2e/play.mjs` (card, number pickup), `eval/judge-eval.mjs` (fixed contestant, four pickup samples)
+  - [x] 19.7 Write-up: both READMEs, steering (`product`, `voice`, `structure`, `tech`)
+- [ ] 20. Owner: run the tests, the type check, the privacy guard, `e2e/play.mjs` on the Node host, `wrangler dev` and production, and `eval/judge-eval.mjs`; look at the stage at 390x844 and 1280x720, with reduced motion, and in both side poses. The prompt's token budget (P45) is the most likely first failure: it was counted by hand. Not run by the author.
+- [x] 20. Owner's run of task 19 (2026-12-04): 570 tests pass after two fixes by hand (a regex in `apps/edge/test/arena-object.test.ts` for the `<contestant>` block, a type annotation in `contestant.pbt.test.ts`), typecheck clean, e2e 13 of 13 on `wrangler dev`, eval 52 of 52 in band with pickups at fit 9 to 10. Two findings.
+- [x] 21. Fixes (requirements 19.28 to 19.33; P48 to P53). Spec first, then code, no shell: nothing below has been run.
+  - [x] 21.1 False moderation: the prompt (moderation line, fit line, three wrong-target examples, one shared contestant line), the `category` of the schema, the gate in `parseJudgement`; tests updated (`judge-output.pbt.test.ts`, `arena.pbt.test.ts`) and added (P48, P49); the group "wrong-target" in `eval/judge-eval.mjs`
+  - [x] 21.2 The quirks are seen: new drawings at size, the gold tone with a glint, no labels, the card larger; `glanceAt`; tests (P50 to P52); `e2e/play.mjs` no longer reads the regions row
+- [ ] 22. Owner: run the tests (the prompt budget P45 is tight, and P50's sizes were computed by hand), the type check, the e2e script, the eval (the new group "wrong-target"), and look at the plate at 390x844 in every pose for the quirks. Not run by the author.
+- [x] 23. A belt worth showing (requirements 20; P54 to P61). Spec first, then code, no shell: nothing below has been run.
+  - [x] 23.1 `shared/eligible.ts` with `eligible.pbt.test.ts` (P54)
+  - [x] 23.2 The judge's `call`: `parse.ts`, `prompt.ts` (compact examples, two with `call false`), `house.ts`; tests (P57)
+  - [x] 23.3 The arena: eligibility, `entered`, the belt rule, the shouter's own line, no public line for an attempt that is not entered; `main.ts`, `copy/en.ts`, `trouble.test.ts`; tests (P55, P56, P58)
+  - [x] 23.4 Seasons: `arenaKey`, the Worker's object name, `wrangler.jsonc`, the Node host; tests (P59); the reset procedure in `apps/bone-classic/README.md`
+  - [x] 23.5 `world-closed.test.ts` (P60); `eval/judge-eval.mjs` group "nonsense" and the `call` checks (P61); existing tests moved to the new answer shape
+- [ ] 24. Owner: run the tests (the prompt budget P45 is tight again), the type check, the e2e script, the eval, then set `WORLD_SEASON` to `"2"` in `apps/edge/wrangler.jsonc`, deploy, and check `/api/state` on the world arena. Not run by the author.
+- [x] 25. Owner's run of task 23 (2026-12-04): 613 tests pass, typecheck clean, e2e 14 of 14, eval: wrong-target 8 of 8, nonsense 12 of 12, call true on all 28, pickup 8 of 8. One regression: "Look at the audience, what a bunch of l..." was no longer hidden (both runs by the house judge, 0/15/0).
+- [x] 26. The category is required (requirements 19.29, 19.29a; P62). Spec first, then code, no shell: nothing below has been run.
+  - [x] 26.1 `judge/parse.ts`, `judge/prompt.ts`: a required enum `category` (`none` plus four reasons), hidden exactly when not `none`; compact examples begin with the category, with three `living-person` examples and one wrong number and name example with `none`
+  - [x] 26.2 `judge/judge.ts`: one retry for an unusable answer, the `invalid` port; `game/arena.ts`: one log line with no shout text (`onInvalid`)
+  - [x] 26.3 `judge/house.ts`: `insultsPeople`; tests `contestant-judge.pbt.test.ts` (P62), the schema and example tests moved to the new shape
+- [ ] 27. Owner: run the tests (the prompt budget P45 is tight, about 970 of 1,000), then `eval/judge-eval.mjs`: the "moderated" band must be 4 of 4 again, "wrong-target" and "nonsense" must stay as they were, and the Worker's log should show how often `judge-answer-invalid` appears. Not run by the author.

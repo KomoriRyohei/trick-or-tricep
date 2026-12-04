@@ -41,6 +41,18 @@ export function poseAt(t: number): PoseNow {
   return { index, pose: POSES[index]!, msLeft: POSE_MS - (time % POSE_MS) };
 }
 
+/** A set is the whole pose list once: 8 poses x 8,000 ms = 64,000 ms. One contestant stands for one set (requirements 19.2). */
+export const SET_MS = POSES.length * POSE_MS;
+
+/** The set index at server time `t`. A time that is not a finite number or is negative counts as 0. */
+export function setIndexAt(t: number): number {
+  const time = Number.isFinite(t) && t > 0 ? t : 0;
+  return Math.floor(time / SET_MS);
+}
+
+/** The server time at which the set of `t` began. */
+export const setStartAt = (t: number): number => setIndexAt(t) * SET_MS;
+
 export function poseById(id: string): Pose | undefined {
   return POSES.find((p) => p.id === id);
 }

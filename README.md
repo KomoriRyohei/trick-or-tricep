@@ -1,8 +1,16 @@
 # Bone Classic
 
-**A bodybuilding contest for a skeleton, on an X-ray plate. Shout a roast into the one microphone in the world, and beat the belt.**
+**A haunted contestant steps onto an X-ray plate every minute, with a number on its pelvis and things to heckle. Shout one call into the one microphone in the world, and an AI judge that hears what you picked on scores it. Beat the belt.**
 
-Every few seconds the skeleton snaps into a new pose. You get five seconds on the microphone to praise-roast it for having no body ("Abs? That's a xylophone!"). An AI judge scores your shout out of 100, and the belt moves to you only on a strictly higher score.
+What is this project's own:
+
+- **A different contestant each round.** Every 64 seconds (the whole list of eight poses once) a new skeleton walks on: an entry number, an invented name, one deadpan line about how it died, two or three visible quirks (a rib too many, a femur that is a dog bone, a skull mended with tape, a gold tooth that glints, a spoon in the ribcage, a peg leg and more), and sometimes a sad prop. It is made from the arena and the clock, so everyone sees the same one and nothing is stored.
+- **The skeleton is a straight-faced fool.** It is smug and wrong about itself: it presents its spine as abs, it strains until a rib pops out and tucks it back, it points proudly at a biceps that is not there. Side-on it is nearly one thin line, and it knows ("Check the side view.").
+- **One microphone in the world.** You hold it for five seconds, others queue, a late shout is refused. This is the kit's job (below).
+- **An AI judge that hears what you picked on.** The judge is told the contestant's number, name, quirks and smug line. "Number 13, your ribs are a harp!" and "Nice tape job on the skull!" score better than a call that could be shouted at anyone.
+- **The belt.** It moves to you only on a strictly higher score. It never goes down.
+
+Inspiration, honestly: crowds at Japanese bodybuilding contests shout praise at the athletes ("Nice bulk!"), and calls fly at a number and at one athlete's features. Praising thinness in a bodybuilding call is an existing comedy routine; it is not claimed here. What this project adds is the list above.
 
 **Play:** <https://one-baton-kit.one-baton-edge.workers.dev>
 
@@ -32,6 +40,9 @@ The page is an old paper programme. The stage is an X-ray film clipped to it, dr
 | Chest puffed and chin lifted, more as the belt's score rises | How high the belt's score is |
 | Small skulls along the bottom edge, jaws clacking | Who is here, and cheers |
 | The skeleton looks down at the button and points at it with one finger bone (when you do nothing for about 6 seconds); cups a hand to its ear (when you are silent for 2 seconds on the mic); counts the queue on its finger bones | What to do next, that it cannot hear you, how many wait |
+| A number card on the pelvis or in a hand, a card with the name and how it died, quirks drawn on the bones | Who is on stage, and what to pick on |
+| The plate goes dark, a silhouette, "Entry number 13...", the exposure light, the card pinned | A new contestant has walked on |
+| The next pose's name called in large letters in the last second | The pose is about to change |
 
 The look is eerie, and a first-time visitor still knows what to do within five seconds: on the first screen exactly one control is bright ("Take the mic"), three numbered steps and one example shout are on the plate, and nothing else asks for attention. After the first shout the steps fade to one small line.
 
@@ -41,9 +52,13 @@ Everything the look says is also said in text (`aria-live`). With `prefers-reduc
 
 ## How to play
 
+Look at the contestant first: the card says its number, name and how it died, and a tiny line names the regions to look at. The quirks are drawn on the bones; the smug line under the skeleton is its boast.
+
 1. **Take the mic.** If someone has it, you queue.
-2. **Shout a roast (5 s).** Praise the skeleton for what it lacks. Louder scores higher.
-3. **Beat the belt.** Bite 45 (an unexpected bone joke) + form 15 (it sounds like a bodybuilding call) + fit 10 (it matches the pose) + volume 30 (from your device's loudness). Only a strictly higher score takes the belt.
+2. **Shout a roast (5 s).** Call it like a crowd at a contest: at the number ("Number 13, your ribs are a harp!"), at a quirk ("Nice tape job on the skull!"), or back at its smug line. Praise the skeleton for what it lacks. Louder scores higher.
+3. **Beat the belt.** Bite 45 (an unexpected bone joke; picking on this contestant can add up to 6) + form 15 (it sounds like a bodybuilding call) + fit 10 (it fits the pose and this contestant) + volume 30 (from your device's loudness). Only a strictly higher score takes the belt.
+
+In the last second before a pose changes, the plate calls the next pose like a head judge ("Front Double Biceps!"). At the start of each contestant's set there is a three-second entrance (tap the plate to skip it; you can take the microphone during it).
 
 Without a microphone, in a test arena: `/?arena=test&say=Abs%3F%20That%27s%20a%20xylophone!&loud=80`, then press the button. Typed shouts are refused in the `world` arena. The server cannot prove a voice; that is an honest limit, written in the spec.
 

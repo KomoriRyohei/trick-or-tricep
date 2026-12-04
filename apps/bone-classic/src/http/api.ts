@@ -100,12 +100,17 @@ async function plan(req: ApiRequest): Promise<BonePlan> {
 
   if (path === "/api/judge-preview") {
     if (world) return { reply: json(404, { error: "not found" }) };
-    const body = await readJson(req, ["text", "pose"]);
+    const body = await readJson(req, ["text", "pose", "set", "of"]);
     if (!body || typeof body.text !== "string" || body.text.length > MAX_TEXT_CHARS) return { reply: bad() };
     if (body.pose !== undefined && !POSES.some((p) => p.id === body.pose)) return { reply: bad() };
+    // which contestant to judge for (the eval fixes one): a whole set number and an arena id
+    if (body.set !== undefined && (typeof body.set !== "number" || !Number.isInteger(body.set) || body.set < 0 || body.set > 1_000_000_000)) return { reply: bad() };
+    if (body.of !== undefined && !validArena(body.of)) return { reply: bad() };
     const text = body.text;
     const pose = body.pose as string | undefined;
-    return on((a) => a.preview({ text, ...(pose === undefined ? {} : { pose }) }));
+    const set = body.set as number | undefined;
+    const of = body.of as string | undefined;
+    return on((a) => a.preview({ text, ...(pose === undefined ? {} : { pose }), ...(set === undefined ? {} : { set }), ...(of === undefined ? {} : { of }) }));
   }
 
   return { reply: json(404, { error: "not found" }) };

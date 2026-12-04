@@ -1,10 +1,16 @@
 # Bone Classic
 
-A bodybuilding contest for a skeleton, shown as an X-ray plate clipped to an old paper programme. Built on One Baton Kit. Entry in the Costume Contest category.
+A haunted contestant on an X-ray plate clipped to an old paper programme, with things to heckle. Built on One Baton Kit. Entry in the Costume Contest category.
 
-The skeleton strikes a new pose every 8 seconds, the same pose for everyone (it is a function of the server's clock). There is **one microphone** in the world: you hold it for at most 5 seconds, others queue, and while you hold it you **shout a bodybuilding call turned inside out**. In Japan the crowd shouts praise at bodybuilders ("Nice bulk!"). Here you praise-roast the skeleton for having no body: "Zero percent body fat... zero percent body!", "I can see through your back!", "Abs? That's a xylophone!". The skeleton gets prouder the harder it is roasted.
+**What is this project's own:** a different contestant each round (an entry number, an invented name, one deadpan line about how it died, two or three visible quirks, sometimes a sad prop), made from the arena and the clock so everyone sees the same one and nothing is stored; a skeleton that is a straight-faced fool (smug, deadpan, wrong about itself); **one microphone in the world**; an **AI judge that hears what you picked on**; and the belt.
 
-A judge scores the shout out of 100: **bite 45** (did it roast the boniness in an unexpected way; food and diet jokes score low) + **form 15** (does it sound like a bodybuilding call) + **fit 10** (does it match the pose shown when you took the microphone) + **volume 30** (how loud, measured on your device). If your score is **higher** than the belt's, the belt is yours. The belt keeps your name, your score and your shout; the hall of fame lists the past champions.
+**The contestant.** A set is the whole pose list once: 8 poses x 8 seconds = 64 seconds. `contestantAt(arena, t)` (`src/shared/contestant.ts`) is a function of the arena id and `floor(t / 64000)` and nothing else; the page and the server both call it. It changes exactly at multiples of 64,000 ms. Its quirks come from a list of 16, at most one per zone (head, chest, arms, legs), and every one is drawn in every pose (`src/client/quirkdraw.ts`). Side-on, the body is nearly one thin line; the skull, the number card and the quirks keep their size. At the start of each set there is a three-second entrance (dark, a silhouette, "Entry number 13...", the exposure light, the card pinned; tap to skip; the microphone can be taken during it; the number may be spoken if the browser has speech synthesis and sound is on). In the last second before a pose changes the plate calls the next pose in large letters.
+
+**How to play.** Look at the card. Take the mic. Shout one call in five seconds, at the number ("Number 13, your ribs are a harp!"), at a quirk ("Nice tape job on the skull!") or back at its smug line. Beat the belt.
+
+**The shout.** There is **one microphone** in the world: you hold it for at most 5 seconds, others queue, and while you hold it you **shout a bodybuilding call turned inside out**. In Japan the crowd shouts praise at bodybuilders ("Nice bulk!"). Here you praise-roast the skeleton for having no body: "Zero percent body fat... zero percent body!", "I can see through your back!", "Abs? That's a xylophone!". The skeleton gets prouder the harder it is roasted. Crowd calls at Japanese bodybuilding contests are the inspiration; praising thinness in a bodybuilding call is an existing comedy routine, and is not claimed here.
+
+A judge scores the shout out of 100: **bite 45** (did it roast the boniness in an unexpected way; food and diet jokes score low; picking on this contestant can add up to 6) + **form 15** (does it sound like a bodybuilding call) + **fit 10** (does it fit the pose shown when you took the microphone and this contestant) + **volume 30** (how loud, measured on your device). If your score is **higher** than the belt's, the belt is yours. The belt keeps your name, your score and your shout; the hall of fame lists the past champions.
 
 Spec: [`.kiro/specs/bone-classic`](../../.kiro/specs/bone-classic) (requirements in EARS form, a design with the free-plan arithmetic and correctness properties, tasks).
 
@@ -40,6 +46,20 @@ Where the code is: the decisions are pure and tested (`src/shared/haunt.ts`, `sr
 
 The kit is not edited: the app is `payload`, a rule and a clock.
 
+## A belt worth showing: eligibility, and starting the world again
+
+**What may reach the belt.** A shout is scored as always (bite, form, fit, volume; the sum). But it may take the belt, and so be written to the hall of fame, only if it is *eligible* (requirements 20, `src/shared/eligible.ts`): at least 2 words and at least 8 letters after normalising; the judge says it makes sense as a call at the skeleton (the boolean `call` in its answer; the house judge uses a call form or a bone, pose, body-part, number or quirk word); and `bite + form + fit` is at least 12, so loudness alone never wins. A shout that is not eligible still shows its score, its four parts and the judge's line, plus a bone joke and one plain sentence ("it did not make sense as a call, so the belt stays"). It is not written to the hall or to the public record. Only the shouter's own page lists it, as `not entered: not a call` (kept in the arena object's memory, never the words, lost when the object is evicted).
+
+**Nothing is fabricated.** There is no endpoint, option or script that writes a belt, a hall entry or a record line into the world arena. The world belt is written only by the eligibility rule from a voiced shout (a typed shout and the judge preview are refused in `world`). The arena takes its rule as a parameter only so that the belt's tests can use short fake shouts; `server.ts` and `apps/edge` never pass one (`test/world-closed.test.ts` reads their source to check it).
+
+**Starting the world again (the reset procedure).** The world arena's Durable Object name includes a season, the Worker variable `WORLD_SEASON` (default `"1"`, which is the object the world has always had, `arena:world`). To give the world a clean belt, hall and record:
+
+1. Edit `apps/edge/wrangler.jsonc`: raise `"WORLD_SEASON"` under `vars` (for example `"1"` to `"2"`; letters, digits and dashes, up to 16 characters; anything else counts as `"1"`).
+2. Deploy (`wrangler deploy` in `apps/edge`, run by the owner).
+3. Check: `curl "https://one-baton-kit.one-baton-edge.workers.dev/api/state?me=check"` shows `belt` as the house skeleton with score 0 and version 0, an empty `hall` and an empty `record`.
+
+The old season's object keeps its data and is simply not read any more (nothing is deleted, no migration is needed). Named arenas (`?arena=<id>`) have no season and are not affected. The page shows nothing about seasons. The Node host reads the same from the environment variable `WORLD_SEASON` (for example `WORLD_SEASON=2 node server.ts`), and a restart of the Node host also starts the world again, since its state is memory.
+
 ## Run
 
 ```sh
@@ -63,7 +83,9 @@ Other addresses: `/?arena=<id>` (letters, digits, dash, up to 32) is a separate 
 - **Moderation**: a fixed word list first (`src/shared/moderation.ts`), the model second. A moderated shout scores 0, is shown to nobody and is stored nowhere.
 - **Free plan**: about 40 neurons a judgement, about 250 a day inside the 10,000 free neurons; the arena caps itself (200 in `world`, 20 elsewhere) and caches repeats. The arithmetic: `.kiro/specs/bone-classic/design.md`.
 
-`eval/judge-eval.mjs` sends 20 fixed shouts twice each to `POST /api/judge-preview` (not in the world arena; it changes no game state) and prints how steady the judge is.
+The prompt also carries the contestant as data (`<contestant>number | name | quirks | smug line</contestant>`, every field cleaned and cut). "Fit" is fit to the pose and to this contestant; a shout that picks on the number, a quirk or the smug line can earn up to 6 more bite. The house judge matches the number and the quirks' keywords. The judge cache key includes the contestant.
+
+`eval/judge-eval.mjs` sends 26 fixed shouts twice each to `POST /api/judge-preview` (not in the world arena; it changes no game state), against one fixed contestant for the whole run, and prints how steady the judge is. Four of the shouts pick on that contestant's number or a quirk (band: fit at least 6 and bite at least 25).
 
 ```sh
 node eval/judge-eval.mjs --base=http://127.0.0.1:8787     # wrangler dev, real model
@@ -81,9 +103,9 @@ node eval/judge-eval.mjs --base=http://127.0.0.1:8787     # wrangler dev, real m
 ```
 index.html            the page (a paper programme with the X-ray plate; the name field is the only text input)
 server.ts             local server (Node, house judge only)
-src/shared/           pure modules shared by the browser and the tests: poses, score, moderation, names, loudness, poll, params, challenge, haunt, xylophone
-src/client/           the page: main, plate (the animation loop), skeleton (SVG), sound (generated), api, voice (recognition and loudness)
-src/copy/en.ts        all the wording
+src/shared/           pure modules shared by the browser and the tests: poses (and the 64 s set), score, moderation, names, loudness, poll, params, challenge, haunt, xylophone, contestant, quirks, entrance
+src/client/           the page: main, plate (the animation loop), skeleton (SVG), quirkdraw (quirks, props, acts, the card), sound (generated, and speech), api, voice (recognition and loudness)
+src/copy/en.ts        all the wording of the page; src/copy/cast.ts the contestants' words (names, death lines, smug lines, quirks)
 src/judge/            prompt, parse (untrusted output), house judge, judge (AI, cache, budget, fallback)
 src/game/             mic (queue baton), belt (pick baton), arena (state, take, shout, record, audience), storage
 src/http/api.ts       the request logic: (method, path, query, body) -> (status, json), shared with apps/edge

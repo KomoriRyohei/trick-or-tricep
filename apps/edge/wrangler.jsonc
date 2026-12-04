@@ -39,6 +39,10 @@
   "vars": {
     // The judge's model. Workers AI, JSON Mode supported. Do not use a model that needs a paid billing method.
     "JUDGE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    // The season of the world arena. To start the world again (a clean belt, hall and record) raise this number and deploy:
+    // the object of the old season is simply not read any more. Season "1" is the object the world has always had. Named
+    // arenas (?arena=...) have no season. Nothing about it is shown on the page. See apps/bone-classic/README.md.
+    "WORLD_SEASON": "1",
     // The archived ghost's match score (its class is still bound). Not used by Bone Classic.
     "NOPPERA_THRESHOLD": "60",
     // Deploy Baton's hold time in milliseconds: 10 minutes. For a try-out, run `wrangler dev --var BATON_HOLD_MS:3000`.

@@ -1,5 +1,6 @@
 import { createCallerAuth } from "@one-baton/kit";
 import { planBone } from "../../bone-classic/src/http/api.ts";
+import { arenaKey } from "../../bone-classic/src/shared/params.ts";
 import { planBaton, type LogEntry } from "../../../archive/deploy-baton/src/api.ts";
 import { gate, readAuthSecrets } from "../../../archive/deploy-baton/src/gate.ts";
 import { createBaton } from "../../../archive/deploy-baton/src/baton.ts";
@@ -25,6 +26,8 @@ export interface RouterEnv {
   GHOST?: ObjectNamespace;
   /** Static Assets. Only reached for a path that is not an API path (the page, /src, /board). */
   ASSETS?: { fetch(request: Request): Promise<Response> };
+  /** The season of the world arena (`vars.WORLD_SEASON`, default "1"). Raising it starts the world again: see apps/bone-classic/README.md. */
+  WORLD_SEASON?: string;
   /** The Worker secret `BATON_AUTH_SECRETS` (`wrangler secret put`): comma-separated, the first signs, all verify. Not set: no team tokens. */
   BATON_AUTH_SECRETS?: string;
 }
@@ -82,7 +85,8 @@ export async function route(request: Request, env: RouterEnv): Promise<Response>
       const body = request.method === "POST" ? await readLimited(request, MAX_BODY_BYTES) : "";
       const plan = await planBone({ method: request.method, path, query: url.searchParams, body: async () => body });
       if ("reply" in plan) return jsonResponse(plan.reply, API_JSON);
-      return await stubOf(env.ARENA, `arena:${plan.arena}`).fetch(forwardTo(path + url.search, request.method, body ?? ""));
+      // the world arena's object has the season in its name (WORLD_SEASON, default "1" = "arena:world"); a named arena never does
+      return await stubOf(env.ARENA, `arena:${arenaKey(plan.arena, env.WORLD_SEASON)}`).fetch(forwardTo(path + url.search, request.method, body ?? ""));
     }
 
     return env.ASSETS ? await env.ASSETS.fetch(request) : text(404, "not found");

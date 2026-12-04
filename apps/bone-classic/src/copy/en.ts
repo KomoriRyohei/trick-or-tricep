@@ -84,6 +84,25 @@ export const en = {
     turned: "The skeleton turns its back.",
   },
   sound: { on: "Sound on", off: "Sound off", label: "Sound" },
+  /** The contestants (requirements 19). The names, lines and quirks themselves are in copy/cast.ts. */
+  entry: {
+    line: (n: number) => `Entry number ${n}…`,
+    say: (n: number, name: string) => `Entry number ${n}. ${name}.`,
+    announce: (n: number, name: string, death: string) => `Entry number ${n}, ${name}. ${death}`,
+  },
+  card: {
+    no: (n: number) => `No. ${n}`,
+  },
+  /** The text alternative of the skeleton: the pose, the contestant, what to see, what it gets wrong, and what the plate does. */
+  alt: {
+    pose: (pose: string) => `The skeleton strikes the pose: ${pose}.`,
+    contestant: (n: number, name: string, death: string) => `Entry number ${n}, ${name}. ${death}`,
+    quirks: (list: string[]) => `To be seen: ${list.join("; ")}.`,
+    side: "Seen side-on, a skeleton is nearly one line. That is the joke.",
+    prop: (plain: string) => `It has ${plain}.`,
+    smug: (line: string) => `It says: “${line}”`,
+    still: "With reduced motion, the moving parts stand still.",
+  },
   /** After the first shout the three steps fade to this one line. */
   howtoLine: "Take the mic, shout a roast, beat the belt.",
   mischief: {
@@ -105,6 +124,8 @@ export const en = {
     noRecognition: { joke: "This browser cannot hear you. I cannot either: no ears.", plain: "This browser cannot turn voice into words. Try Chrome or Edge." },
     judgeResting: { joke: "The judge stepped out. The house rules will do; they have no heart either.", plain: "The AI judge did not answer, so the house judge scored it. The score counts." },
     network: { joke: "The line went dead. Fitting.", plain: "The page could not reach the server. Check your connection and try again." },
+    /** A shout that is not an intelligible call (requirements 20.4): the score is shown, the belt stays, nothing is written to the hall or the record. */
+    notACall: { joke: "I listened with the ears I do not have. That was not a call.", plain: "It did not make sense as a call, so the belt stays and the shout is not entered. Your score is shown above. Try again." },
   },
   day: (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC",
 } as const;

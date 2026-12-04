@@ -29,11 +29,13 @@ export function createArenaObject(options: ArenaObjectOptions) {
   let arena: Arena | undefined;
 
   /** The arena is made on the first request, when the plan says whether it is the world arena. */
-  const arenaFor = (world: boolean): Arena => {
+  const arenaFor = (world: boolean, id: string): Arena => {
     if (!arena) {
       const ai = options.ai;
-      arena = createArena({ storage, now, world, ...(ai ? { ai: (request) => ai.run(model, request) } : {}) });
+      arena = createArena({ storage, now, world, arenaId: id, ...(ai ? { ai: (request) => ai.run(model, request) } : {}) });
       storage.kv.put("meta:world", world);
+      // the arena's own id: its contestants are made from it and the clock (requirements 19)
+      storage.kv.put("meta:arena", id);
     }
     return arena;
   };
@@ -43,7 +45,7 @@ export function createArenaObject(options: ArenaObjectOptions) {
       const plan = await planBone(req);
       if ("reply" in plan) return plan.reply;
       try {
-        return await plan.run(arenaFor(plan.world));
+        return await plan.run(arenaFor(plan.world, plan.arena));
       } catch (error) {
         console.error(error instanceof Error ? error.message : error);
         return { status: 400, body: { error: "bad request" } };
@@ -52,7 +54,7 @@ export function createArenaObject(options: ArenaObjectOptions) {
 
     /** The alarm rang. After a restart the arena is made again from what was stored. */
     async alarm(): Promise<void> {
-      await arenaFor(storage.kv.get<boolean>("meta:world") ?? false).alarm();
+      await arenaFor(storage.kv.get<boolean>("meta:world") ?? false, storage.kv.get<string>("meta:arena") ?? "world").alarm();
     },
   };
 }

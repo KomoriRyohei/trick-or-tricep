@@ -43,13 +43,18 @@ export interface Attempt {
   owner: string;
   /** The whole answer the shouter will see. Kept as the kit's `drawn`, so a resend gets it again. */
   result: Record<string, unknown>;
+  /**
+   * Eligible for the belt (shared/eligible.ts, requirements 20.1). The arena always says it. A shout that is not eligible never
+   * takes the belt and so never writes a hall entry, whatever its score. Left out, it counts as true: only for the unit tests of the rule.
+   */
+  eligible?: boolean;
 }
 
-/** The rule of the belt: strictly higher takes it. Equal or lower changes nothing. A score that is not a number never wins. */
+/** The rule of the belt: an eligible shout with a strictly higher score takes it. Equal or lower changes nothing. A score that is not a number never wins. */
 export function beltRule(attempt: Attempt): PickRule<BeltPayload> {
   return {
     pick(payload, _index, ctx) {
-      const wins = Number.isFinite(attempt.total) && attempt.total > payload.score;
+      const wins = attempt.eligible !== false && Number.isFinite(attempt.total) && attempt.total > payload.score;
       if (!wins) {
         return { handover: false, payload, drawn: { ...attempt.result, took: false, beltScore: payload.score } };
       }

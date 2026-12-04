@@ -8,11 +8,15 @@ import {
   SNAP_MS, TREMBLE_MS, TURN_MS, beltFx, darkness, engraving, exampleIndex, fuseLeft, gazeFor, loudLook, moodAt, poseClock, prideOf, prideStep,
   rattleOffset, snapOffset, trembleX, type Gaze, type StageEvent,
 } from "../shared/haunt.ts";
-import { POSES, poseAt } from "../shared/poses.ts";
+import { cast } from "../copy/cast.ts";
+import { contestantAt, smugFor, type Contestant } from "../shared/contestant.ts";
+import { callAt, dropAt, entranceAt, entranceSince, glanceAt, glintAt, ribPopAt, swayAt } from "../shared/entrance.ts";
+import { POSES, poseAt, setIndexAt } from "../shared/poses.ts";
+import { quirkOf } from "../shared/quirks.ts";
 import type { Parts } from "../shared/score.ts";
 import { SPEECH_LEVEL, cupDue, fingersFor, gestureAt, nudgeKind, secretTap } from "../shared/mischief.ts";
 import { SECRET_BARS, STEP_MS, freqOf, litSteps, stepsFor, type Step } from "../shared/xylophone.ts";
-import { buildSkeleton, renderSkeleton, type Gesture, type SkeletonModel } from "./skeleton.ts";
+import { STANCES, buildSkeleton, renderSkeleton, type Gesture, type SkeletonModel } from "./skeleton.ts";
 import type { Sound } from "./sound.ts";
 
 export interface BeltInfo {
@@ -29,6 +33,12 @@ export interface PlateOptions {
   announce(text: string): void;
   /** Words for what the skeleton is doing (a line on the plate); `null` clears it. */
   say(text: string | null): void;
+  /** The arena whose contestants are on stage (the contestant is made from it and the clock). */
+  arena: string;
+  /** Say the entry aloud (speech synthesis; may do nothing). */
+  speak(text: string): void;
+  /** Stop speaking. */
+  hush(): void;
 }
 export interface Plate {
   start(): void;
@@ -64,6 +74,18 @@ export interface Plate {
 }
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
+
+/** The middle of the shapes of one quirk, or null when none is drawn. */
+function centreOf(m: SkeletonModel, q: string): { x: number; y: number } | null {
+  const pts: [number, number][] = [];
+  for (const l of m.lines) if (l.q === q) pts.push([l.x1, l.y1], [l.x2, l.y2]);
+  for (const c of m.circles) if (c.q === q) pts.push([c.cx, c.cy]);
+  for (const e of m.ellipses) if (e.q === q) pts.push([e.cx, e.cy]);
+  for (const s of m.paths) if (s.q === q) for (const g of s.segs) if (g[0] !== "Z") pts.push([g[g.length - 2] as number, g[g.length - 1] as number]);
+  if (pts.length === 0) return null;
+  return { x: pts.reduce((a, p) => a + p[0], 0) / pts.length, y: pts.reduce((a, p) => a + p[1], 0) / pts.length };
+}
+
 const SKULL = `<svg viewBox="0 0 20 24" aria-hidden="true" fill="none" stroke="var(--bone)" stroke-width="1.3" stroke-linecap="round"><ellipse cx="10" cy="9" rx="7" ry="7.5" fill="var(--bone-tint)"/><circle cx="7.3" cy="9" r="1.9" fill="var(--void)"/><circle cx="12.7" cy="9" r="1.9" fill="var(--void)"/><path d="M10 12 L9 14 L11 14Z" fill="var(--void)"/><g class="mj"><path d="M5.5 15 Q5.5 21 10 21 Q14.5 21 14.5 15" fill="var(--plate)"/><path d="M8 15 V17 M10 15 V17 M12 15 V17"/></g></svg>`;
 
 interface Refs {
@@ -89,6 +111,22 @@ export function createPlate(o: PlateOptions): Plate {
   const fuseSpark = $("fuseSpark");
   const exampleEl = $("howtoExample");
   const stand = $("stand");
+  const cardEl = $("card");
+  const cardNumber = $("cardNumber");
+  const cardName = $("cardName");
+  const cardDeath = $("cardDeath");
+  const smugEl = $("smug");
+  const callEl = $("call");
+  const entryEl = $("entry");
+
+  // the contestant on stage, and the entrance (requirements 19)
+  let who: Contestant | null = null;
+  let shownAt: number | null = null;
+  let skippedAt: number | null = null;
+  let spokeKey = -1;
+  let drawnSmug = "";
+  let drawnCall = "";
+  let fxList: { el: Element; kind: string; i: number; p: number[] }[] = [];
 
   let raf = 0;
   let width = 0;
@@ -171,6 +209,39 @@ export function createPlate(o: PlateOptions): Plate {
     refs.text!.textContent = engraving(beltShown?.name ?? "", beltShown?.score ?? 0);
     cache = {};
     applyLit();
+    // the props and acts that move: found again after every redraw
+    fxList = [...svg.querySelectorAll("[data-fx]")].map((el) => {
+      const [kind, idx] = (el.getAttribute("data-fx") ?? "").split(":");
+      return { el, kind: kind ?? "", i: Number(idx ?? 0) || 0, p: (el.getAttribute("data-p") ?? "").split(" ").filter((s) => s !== "").map(Number) };
+    });
+  }
+
+  /** The card, the entry words and an announcement for a new contestant. */
+  function showWho(c: Contestant): void {
+    cardNumber.textContent = en.card.no(c.number);
+    cardName.textContent = c.name;
+    cardDeath.textContent = c.death;
+    entryEl.textContent = en.entry.line(c.number);
+    o.announce(en.entry.announce(c.number, c.name, c.death));
+  }
+
+  /** Everything the picture says, in words (requirements 19.6, 19.9, 19.10, 19.16). */
+  function altText(c: Contestant, poseId: string, poseName: string, smug: string, red: boolean): string {
+    const parts = [en.alt.pose(poseName), en.alt.contestant(c.number, c.name, c.death), en.alt.quirks(c.quirks.map((q) => quirkOf(q).plain))];
+    if (STANCES[poseId]?.view === "side") parts.push(en.alt.side);
+    const misread = cast.misread[poseId];
+    if (misread) parts.push(misread);
+    const prop = c.prop === null ? undefined : cast.props[c.prop];
+    if (prop) parts.push(en.alt.prop(prop.plain));
+    parts.push(en.alt.smug(smug));
+    if (red) parts.push(prop ? prop.still : "", en.alt.still);
+    return parts.filter((s) => s !== "").join(" ");
+  }
+
+  /** A tap on the stage, or taking the microphone, ends the entrance. */
+  function skip(): void {
+    skippedAt = o.now();
+    o.hush();
   }
 
   function newPose(index: number, red: boolean): void {
@@ -208,6 +279,21 @@ export function createPlate(o: PlateOptions): Plate {
     const t = o.now();
     const clock = poseClock(t);
     if (clock.index !== lastIndex) newPose(clock.index, red);
+
+    // the contestant of this set (the same for everyone: a function of the arena and the clock), and the entrance
+    if (!who || who.set !== setIndexAt(t)) {
+      who = contestantAt(o.arena, t);
+      showWho(who);
+      modelKey = "";
+    }
+    if (shownAt === null) shownAt = t;
+    const since = entranceSince(t, shownAt, skippedAt);
+    const ent = entranceAt(since, red);
+    const startKey = since === null ? -1 : Math.round(t - since);
+    if (startKey !== spokeKey) {
+      spokeKey = startKey;
+      if (since !== null) o.speak(en.entry.say(who.number, who.name));
+    }
 
     // the belt move waits for the xylophone to finish, then the shown belt changes
     if (pending && ts >= pending.at) {
@@ -276,11 +362,28 @@ export function createPlate(o: PlateOptions): Plate {
       gestureSnapAt = ts;
     }
 
-    const key = `${poseAt(t).pose.id}|${pride}|${mood}|${gazeCur}|${beltShown?.name ?? ""}|${beltShown?.score ?? 0}|${gesture ?? ""}|${fingers ?? ""}|${Math.round(eyes * 4)}`;
+    // when the visitor is idle and the skeleton is calm, it may glance at one of its own quirks (requirements 19.31)
+    let peek: { x: number; y: number } | undefined;
+    const glance = glanceAt(ts - idleSince, who.quirks.length, red);
+    if (glance.active && calm && !nudge.active && !cup && !listening && nudgeAt < 0 && !ent.active && model) {
+      const at = centreOf(model, who.quirks[glance.index] ?? "");
+      if (at) {
+        const sx = Math.abs(at.x - model.head.x) < 10 ? 0 : Math.sign(at.x - model.head.x);
+        const sy = Math.abs(at.y - model.head.y) < 10 ? 0 : Math.sign(at.y - model.head.y);
+        if (sx !== 0 || sy !== 0) peek = { x: sx, y: sy };
+      }
+    }
+    const key = `${poseAt(t).pose.id}|${pride}|${mood}|${gazeCur}|${beltShown?.name ?? ""}|${beltShown?.score ?? 0}|${gesture ?? ""}|${fingers ?? ""}|${Math.round(eyes * 4)}|${who.set}|${red ? 1 : 0}|${peek?.x ?? 0},${peek?.y ?? 0}`;
+    const smug = smugFor(who, poseAt(t).pose.id);
     if (key !== modelKey) {
       modelKey = key;
       const id = poseAt(t).pose.id;
-      mount(buildSkeleton(id, pride, { mood, gaze: gazeCur, ...(gesture ? { gesture } : {}), ...(fingers !== undefined ? { fingers } : {}), look: eyes }), `The skeleton strikes the pose: ${poseAt(t).pose.name}`);
+      const label = altText(who, id, poseAt(t).pose.name, smug, red);
+      mount(buildSkeleton(id, pride, { mood, gaze: gazeCur, ...(gesture ? { gesture } : {}), ...(fingers !== undefined ? { fingers } : {}), look: eyes, ...(peek ? { peek } : {}), cast: { quirks: who.quirks, number: who.number, card: who.card, prop: who.prop } }), label);
+    }
+    if (smug !== drawnSmug) {
+      drawnSmug = smug;
+      smugEl.textContent = smug;
     }
     if (!refs || !model) {
       raf = requestAnimationFrame(frame);
@@ -373,7 +476,39 @@ export function createPlate(o: PlateOptions): Plate {
     // light: exposure follows the voice; the belt moving flashes; the plate goes dark at the end of a hold
     const exposure = Math.max(look.exposure, fx.bloom);
     style(bloom, "bl", "opacity", (exposure * 0.9).toFixed(2));
-    style(host, "ho", "opacity", (0.8 + 0.2 * exposure).toFixed(2));
+    style(host, "ho", "opacity", (ent.skeleton * (0.8 + 0.2 * exposure)).toFixed(2));
+
+    // the card is pinned at the end of the entrance; the entry words and the pose call share one place and the words win
+    style(cardEl, "cdo", "opacity", ent.card.toFixed(2));
+    style(cardEl, "cdt", "transform", `translateY(${ent.cardDy.toFixed(1)}px)`);
+    style(smugEl, "smo", "opacity", ent.card.toFixed(2));
+    style(entryEl, "eno", "opacity", ent.text.toFixed(2));
+    const call = callAt(t, red);
+    const showCall = call.active && !ent.active;
+    if (showCall && call.text !== drawnCall) {
+      drawnCall = call.text;
+      callEl.textContent = call.text;
+    }
+    style(callEl, "cao", "opacity", showCall ? call.opacity.toFixed(2) : "0");
+    style(callEl, "cas", "transform", `scale(${(showCall ? call.scale : 1).toFixed(3)})`);
+
+    // the props and acts that move: a drop falls, a towel sways, a rib pops out, a gold tooth glints (still when reduced)
+    const popOn = mood === "pose" && !gesture;
+    for (let n = 0; n < fxList.length; n++) {
+      const f = fxList[n]!;
+      if (f.kind === "glint") put(`fx${n}`, f.el, "opacity", glintAt(ts, red).toFixed(2));
+      else if (f.kind === "drop") {
+        const d = dropAt(ts, f.i, 4, red);
+        put(`fx${n}`, f.el, "transform", `translate(0 ${(d.progress * (f.p[0] ?? 0)).toFixed(1)})`);
+        put(`fo${n}`, f.el, "opacity", d.opacity.toFixed(2));
+      } else if (f.kind === "sway") {
+        const deg = swayAt(ts, red);
+        put(`fx${n}`, f.el, "transform", deg === 0 ? "" : `rotate(${deg.toFixed(2)} ${f.p[0] ?? 0} ${f.p[1] ?? 0})`);
+      } else if (f.kind === "pop") {
+        const pp = popOn ? ribPopAt(clock.sinceMs, red) : { dx: 0, dy: 0, rot: 0 };
+        put(`fx${n}`, f.el, "transform", pp.dx === 0 && pp.rot === 0 ? "" : `translate(${pp.dx.toFixed(2)} ${pp.dy.toFixed(2)}) rotate(${pp.rot.toFixed(2)} ${f.p[0] ?? 0} ${f.p[1] ?? 0})`);
+      }
+    }
     style(flash, "fl", "opacity", fx.flash.toFixed(2));
     style(after, "ao", "opacity", fx.afterimage.toFixed(2));
     style(after, "at", "transform", `scale(${fx.afterScale.toFixed(3)})`);
@@ -414,6 +549,7 @@ export function createPlate(o: PlateOptions): Plate {
       if (typeof ResizeObserver === "function") new ResizeObserver(measure).observe(stage);
       else window.addEventListener("resize", measure);
       document.addEventListener("visibilitychange", onVisibility);
+      stage.addEventListener("pointerdown", skip, { passive: true });
       // the idle clock starts when the page is ready (after the preface), not when the script loaded
       idleSince = performance.now();
       host.addEventListener("click", (e) => {
@@ -440,6 +576,8 @@ export function createPlate(o: PlateOptions): Plate {
       recompute();
     },
     setListening(on) {
+      // taking the microphone ends the entrance: it never blocks the game
+      if (on) skip();
       listening = on;
       if (!on) level = 0;
       recompute();

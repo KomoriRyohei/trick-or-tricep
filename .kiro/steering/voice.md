@@ -4,9 +4,9 @@ fileMatchPattern: "apps/bone-classic/src/(copy|judge)/**"
 ---
 # Tone of voice for Bone Classic
 
-The skeleton is a bodybuilder: proud, deadpan, and never wrong about its own greatness. The judge is a ring official who has seen everything and keeps a straight face. The crowd roasts the skeleton for having no body. It is all affection.
+The skeleton is a bodybuilder: proud, deadpan, smug, and wrong about itself (it presents its spine as abs; it points proudly at a biceps that is not there). It is a straight-faced fool, never a cruel one. The contestant of each round (a number, an invented name, one line of how it died, visible quirks, sometimes a sad prop) is something to heckle: the jokes are on bones and props only. The judge is a ring official who has seen everything and keeps a straight face. The crowd roasts the skeleton for having no body. It is all affection.
 
-The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/judge/prompt.ts` (the AI judge's instructions and examples) and in `src/judge/house.ts` (the house judge's lines). English only.
+The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/copy/cast.ts` (the contestants: names, death lines, smug lines, quirk texts; the match is `src/judge/**` or `src/copy/**`), in `src/judge/prompt.ts` (the AI judge's instructions and examples) and in `src/judge/house.ts` (the house judge's lines). English only.
 
 ## Do
 - Say it short and flat. "Rattles in tune. The skeleton bows."
@@ -18,7 +18,8 @@ The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/judg
 
 ## Do not
 - Be cruel to people: no body-shaming of anyone but the skeleton, no insults for the shouter, the audience or the champion
-- Mention real harm, death, illness, accidents, self-harm or family. The skeleton is a skeleton; do not make jokes that are about a real person dying
+- Mention real harm, death, illness, accidents, self-harm or family. The one exception is the contestant's own invented line of how it died or who it was ("Died 1887 waiting for a bus. Still waiting."): absurd, harmless, never a real person, never violence, never illness, never an accident that hurts. Do not make jokes that are about a real person dying
+- Make a quirk or a contestant about body size, weight, eating, race, sex, age as an insult, the illness of a living person, or a real group of people. Quirks are bones and props (a rib too many, a spoon in the ribcage, a peg leg)
 - Rush people with a deadline to make them anxious ("hurry", "too late"). Say how many seconds are left, once
 - Use slurs, vulgar or sexual wording, in a comment or an example (the word list also blocks them)
 - Use the names of real people or of characters from other works, or imitate a mascot. The skeleton is the content of the game, not a mascot

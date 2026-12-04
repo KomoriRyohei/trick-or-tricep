@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createArena, type Arena } from "./src/game/arena.ts";
 import { memoryStorage } from "./src/game/storage.ts";
 import { handleBone, MAX_BODY_CHARS, type ApiReply } from "./src/http/api.ts";
-import { WORLD } from "./src/shared/params.ts";
+import { arenaKey, WORLD, worldSeason } from "./src/shared/params.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** The folders the browser loads. The server-side folders (game, http, judge) are never sent. */
@@ -26,6 +26,8 @@ interface Entry {
 
 export interface BoneOptions {
   now?: () => number;
+  /** The season of the world arena (requirements 20.11). Default: the environment variable `WORLD_SEASON`, else "1". */
+  worldSeason?: string;
 }
 
 /** The text of a request body, or `null` if it is longer than any real request. */
@@ -92,12 +94,15 @@ export function createBoneHandler(options: BoneOptions = {}): (req: IncomingMess
     entry.timer.unref();
   }
 
+  const season = worldSeason(options.worldSeason ?? process.env.WORLD_SEASON);
   const arenaFor = (id: string): Arena => {
-    let entry = arenas.get(id);
+    // the world of each season is its own arena in memory; the arena still knows itself as "world"
+    const key = arenaKey(id, season);
+    let entry = arenas.get(key);
     if (!entry) {
       const storage = memoryStorage();
-      entry = { arena: createArena({ storage, now, world: id === WORLD }), storage, timer: null };
-      arenas.set(id, entry);
+      entry = { arena: createArena({ storage, now, world: id === WORLD, arenaId: id }), storage, timer: null };
+      arenas.set(key, entry);
     }
     return entry.arena;
   };

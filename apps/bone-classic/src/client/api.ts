@@ -22,11 +22,15 @@ export interface BeltView {
 export interface StateView {
   now: number;
   pose: { index: number; id: string; name: string; msLeft: number };
+  /** The contestant the server works out too (the page makes its own from the clock; this is for tests). */
+  contestant?: { set: number; number: number; name: string; quirks: string[] };
   mic: MicView;
   belt: BeltView;
   hall: { name: string; score: number; shout: string | null; at: number }[];
   audience: { here: number; shown: number; cheers: number; recent: number };
   record: { seq: number; at: number; text: string }[];
+  /** Mine only: attempts that were not entered ("not entered: not a call"). Never the words. */
+  notEntered?: { at: number; fence: number; text: string }[];
   judge: "ai" | "house";
 }
 
@@ -49,6 +53,8 @@ export interface ShoutResult {
   fence: number;
   took: boolean;
   beltScore: number;
+  /** False when the shout was not a call the belt could take (not moderated, not empty): the score is the same. */
+  entered?: boolean;
 }
 
 export type ShoutAnswer = ShoutResult | { refused: true; reason: string; fence: number; currentFence: number } | { error: string };

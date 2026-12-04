@@ -6,6 +6,21 @@ export const WORLD = "world";
 /** Letters, digits and dashes, 1 to 32 characters. */
 export const validArena = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9-]{1,32}$/.test(v);
 
+/** A season of the world arena (requirements 20.10): letters, digits and dashes, 1 to 16 characters. Anything else counts as "1". */
+export const DEFAULT_SEASON = "1";
+export const worldSeason = (raw: unknown): string => (typeof raw === "string" && /^[A-Za-z0-9-]{1,16}$/.test(raw) ? raw : DEFAULT_SEASON);
+
+/**
+ * The key of the state of an arena: its id, except for the world, whose key has the season in it. Season "1" is `world` (the name
+ * the world has always had, so deploying changes nothing); another season is `world:s<season>`, a state of its own and clean. A named
+ * arena never has a season, and no arena id can contain ":" (`validArena`), so no key is another arena's.
+ */
+export const arenaKey = (arena: string, season?: unknown): string => {
+  if (arena !== WORLD) return arena;
+  const s = worldSeason(season);
+  return s === DEFAULT_SEASON ? WORLD : `${WORLD}:s${s}`;
+};
+
 export interface PageParams {
   arena: string;
   world: boolean;

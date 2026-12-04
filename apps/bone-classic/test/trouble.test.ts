@@ -13,6 +13,7 @@ const JOKES: Record<string, string> = {
   noRecognition: "This browser cannot hear you. I cannot either: no ears.",
   judgeResting: "The judge stepped out. The house rules will do; they have no heart either.",
   network: "The line went dead. Fitting.",
+  notACall: "I listened with the ears I do not have. That was not a call.",
 };
 
 const plainOf = (entry: { plain: string | ((fence: number) => string) }): string => (typeof entry.plain === "function" ? entry.plain(12) : entry.plain);
@@ -20,7 +21,7 @@ const plainOf = (entry: { plain: string | ((fence: number) => string) }): string
 describe("P35: bone jokes with a plain instruction", () => {
   const keys = Object.keys(en.trouble);
 
-  it("has an entry for each of the nine error states, and no other", () => {
+  it("has an entry for each error state (the nine of 18.34 and the not-a-call of 20.4), and no other", () => {
     expect(keys.sort()).toEqual(Object.keys(JOKES).sort());
   });
 

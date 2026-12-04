@@ -194,7 +194,7 @@ describe("P5 (B5): nothing that failed moderation is stored or shown", () => {
   });
 
   it("a shout the model moderates is not shown, not cached and not stored", async () => {
-    const ai = fakeAi(() => ({ response: { moderation: "blocked", bite: 40, form: 10, fit: 5, comment: "a rude comment" } }));
+    const ai = fakeAi(() => ({ response: { moderation: "blocked", category: "vulgar", bite: 40, form: 10, fit: 5, comment: "a rude comment" } }));
     const { arena, storage } = makeArena({ ai: ai.run });
     const out = await takeAndShout(arena, "a quiet little sentence", { loud: 90 });
     expect(out.body).toMatchObject({ total: 0, moderated: true, shown: false, comment: "" });

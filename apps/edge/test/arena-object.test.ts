@@ -15,7 +15,7 @@ function binding() {
   const ai: AiBinding = {
     async run(model, input) {
       calls.push({ model, input });
-      return { response: { moderation: "ok", bite: 30, form: 10, fit: 5, comment: "Rattles in tune." } };
+      return { response: { moderation: "ok", bite: 30, form: 10, fit: 5, call: true, comment: "Rattles in tune." } };
     },
   };
   return { ai, calls };
@@ -34,8 +34,8 @@ describe("the arena object", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.model).toBe("@cf/meta/llama-3.3-70b-instruct-fp8-fast");
     expect(calls[0]!.input).toMatchObject({ temperature: 0, max_tokens: 120, response_format: { type: "json_schema" } });
-    expect(calls[0]!.input.response_format.json_schema.required).toEqual(["moderation", "bite", "form", "fit", "comment"]);
-    expect(calls[0]!.input.messages[1].content).toMatch(/^Pose: .+\n<shout>Abs\? That's a xylophone!<\/shout>$/);
+    expect(calls[0]!.input.response_format.json_schema.required).toEqual(["moderation", "category", "bite", "form", "fit", "call", "comment"]);
+    expect(calls[0]!.input.messages[1].content).toMatch(/^Pose: .+\n<contestant>[\s\S]*<\/contestant>\n<shout>Abs\? That's a xylophone!<\/shout>$/);
     clock += 1;
   });
 

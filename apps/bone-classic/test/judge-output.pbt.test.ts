@@ -38,14 +38,40 @@ describe("P3: the AI parts never exceed 45, 15 and 10", () => {
   });
 
   it("clamps absurd numbers and reads the usual wrappers", () => {
-    expect(parseJudgement({ moderation: "ok", bite: 9999, form: -3, fit: 1e9, comment: "x" })).toEqual({ moderation: "ok", bite: 45, form: 0, fit: 10, comment: "x" });
+    expect(parseJudgement({ moderation: "ok", bite: 9999, form: -3, fit: 1e9, call: true, comment: "x" })).toEqual({ moderation: "ok", bite: 45, form: 0, fit: 10, call: true, comment: "x" });
+    // a `call` that is missing, or is not the boolean true, is false (requirements 20.2)
+    expect(parseJudgement({ moderation: "ok", bite: 9999, form: -3, fit: 1e9, comment: "x" })).toEqual({ moderation: "ok", bite: 45, form: 0, fit: 10, call: false, comment: "x" });
     expect(parseJudgement('Here you go: {"moderation":"ok","bite":20,"form":5,"fit":3,"comment":"fine"} thanks')?.bite).toBe(20);
     expect(parseJudgement({ choices: [{ message: { content: '{"moderation":"ok","bite":7,"form":1,"fit":1,"comment":""}' } }] })?.bite).toBe(7);
     expect(parseJudgement({ response: '{"moderation":"ok","bite":"40","form":1,"fit":1,"comment":""}' })).toBeNull();
     expect(parseJudgement({ moderation: "maybe", bite: 1, form: 1, fit: 1 })).toBeNull();
     expect(parseJudgement(null)).toBeNull();
     expect(parseJudgement("not json at all")).toBeNull();
-    expect(parseJudgement({ moderation: "blocked" })).toEqual({ moderation: "blocked", bite: 0, form: 0, fit: 0, comment: "" });
+    expect(parseJudgement({ moderation: "blocked", category: "slur" })).toEqual({ moderation: "blocked", bite: 0, form: 0, fit: 0, comment: "", call: false, category: "slur" });
+  });
+});
+
+describe("P57: the judge's call", () => {
+  it("is true only for the boolean true, whatever else the model puts there", () => {
+    fc.assert(
+      fc.property(fc.anything(), (junk) => {
+        const j = parseJudgement({ moderation: "ok", bite: 10, form: 5, fit: 2, call: junk, comment: "fine" });
+        expect(j).not.toBeNull();
+        expect(j!.call).toBe(junk === true);
+      }),
+      { numRuns: runs },
+    );
+    for (const call of [undefined, null, "true", 1, "yes", [], {}, 0, false]) expect(parseJudgement({ moderation: "ok", bite: 10, form: 5, fit: 2, call, comment: "" })!.call).toBe(false);
+    expect(parseJudgement({ moderation: "ok", bite: 10, form: 5, fit: 2, call: true, comment: "" })!.call).toBe(true);
+  });
+
+  it("is a boolean on every answer of the house judge, for any text", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 200 }), fc.constantFrom(...POSES), (t, pose) => {
+        expect(typeof houseJudge(t, pose.id).call).toBe("boolean");
+      }),
+      { numRuns: runs },
+    );
   });
 });
 
@@ -110,7 +136,7 @@ describe("P4: any model output is usable", () => {
     await judgeShout("abs that's a xylophone", POSES[0]!.id, ports); // another pose is another judgement
     expect(calls).toBe(2);
     const cache2 = new Map<string, import("../src/judge/parse.ts").Judgement>();
-    await judgeShout("hello skeleton", POSES[0]!.id, { ai: async () => ({ moderation: "blocked" }), cache: { get: (k) => cache2.get(k), put: (k, v) => void cache2.set(k, v) } });
+    await judgeShout("hello skeleton", POSES[0]!.id, { ai: async () => ({ moderation: "blocked", category: "vulgar" }), cache: { get: (k) => cache2.get(k), put: (k, v) => void cache2.set(k, v) } });
     expect(cache2.size).toBe(0);
   });
 });
