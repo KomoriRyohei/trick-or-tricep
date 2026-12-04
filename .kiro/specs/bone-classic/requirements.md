@@ -608,3 +608,38 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 24.23 A seated person's name flag SHALL show at least 8 characters before it is cut and SHALL be as wide as the name (up to 12 characters). AN entrant's name under its costume SHALL take up to two lines before it is cut. ON the placing a row's `house` and `you` tags SHALL never be cut: the name wraps to a second line, or is cut, instead.
 24.24 ON the athlete's view the judges and their table SHALL be the foreground, as large as the scene allows (the three SHALL stand wider than the scene, shoulder to shoulder), with no large empty band between the lowest row of seats and the table. A cheer's speech bubble SHALL pop at its seat and land in the band above the table, rest there, then fade.
 24.25 THE title ("Costume Contest") SHALL stay on one line at 390 px. WHEN the header is too narrow for the title and the leave button, THE button SHALL go under the title.
+
+## 25. The hall as a real contest (after the owner's look at the first recording: "the framing is wrong")
+
+The owner's verdict on the first recording: the two views read as flat posters. The hall is rebuilt to feel like standing in a real physique contest, and the round follows a real contest's order. 23.19 (three pose calls drawn from four) and the flat layouts of 23.38 to 23.45 and 24.15, 24.16 are superseded where they differ. Privacy, the house and staged labels, the judge, the cool-down, the text for every event (`aria-live`) and the test parameters stay.
+
+**First-person depth (25.1 to 25.4)**
+
+25.1 BOTH views SHALL be drawn as layers in one CSS `perspective` scene: a far layer is smaller and darker, a near layer is larger and blurred (`filter: blur`), and nothing in a layer changes its information.
+25.2 THE athlete's view SHALL show, from near to far: the overhead stage lights shining into the eyes from the top edge (back-light flares); the judges' table directly in front, the three judges facing the athlete; behind them the rows of seats rising, each row smaller and darker than the one before; in the rows, paper fans (uchiwa) and the small lights of phones.
+25.3 THE seats' view SHALL show, from near to far: the backs of the heads of the people in the row in front, with their fans (large, blurred); the backs of the three judges in a row; the bright stage at the far end with the five entrants in one line, each with a number.
+25.4 THE scene SHALL fit 390x844 and 1280x720 without scrolling, with the main control visible (as 23.45), and WITH `prefers-reduced-motion` nothing moves.
+
+**The crowd (25.5 to 25.9)**
+
+25.5 EVERY seat of the hall that no person holds SHALL be drawn with a member of the crowd (a simple figure; which seats hold a fan or a phone light is a function of the contest id and the seat only). THE crowd is drawing only: it never cheers, scores or counts as a person.
+25.6 A seated person SHALL be drawn as a small Halloween costume character (one of at least four kinds, a function of the person's name) in a seat that is a function of the order of joining, and SHALL keep that seat for as long as the person is seated.
+25.7 A seat's favourite SHALL be known to the hall: the seat's page sends the favourite place (or none) with its heartbeat, and the state lists it with each seated person. Only the number of the place is sent.
+25.8 ON the athlete's view, EXACTLY the seated people whose favourite is the athlete's place SHALL be lit by a spotlight and SHALL hold up a fan with the athlete's number; the others SHALL not be lit.
+25.9 WHEN a seated person's cheer is shown, THE speech bubble SHALL come out of that person's seat on the athlete's view (as 23.28, now from the costume character).
+
+**The line-up moves (25.10 to 25.12)**
+
+25.10 AFTER the scores of a call are held up, THE five SHALL be re-arranged: the entrant with the highest running total stands in the centre, the next two beside it, the last two at the ends (`lineupOrder`, pure; a tie keeps the lower place nearer the centre). BEFORE any score, the five stand in the order of their numbers.
+25.11 THE re-arranging SHALL be seen on both views: on the seats' view the entrants slide to their new positions; on the athlete's view a line-up strip at the athlete's feet shows the five numbers in the current order with the athlete's own number marked, and slides the same way. Both say it in text ("No.1 moves to the centre").
+25.12 THE numbers on the entrants never change; only the positions do.
+
+**The order of a real contest (25.13 to 25.19)**
+
+25.13 A round SHALL run in this order on the server's clock: the number call; the front double biceps; the back double biceps; the posedown; the awards.
+25.14 THE number call SHALL last `INTRO_MS` before the first pose: the round's first pose starts `INTRO_MS` after the round is started. DURING it the page shows the call as a caption in English ("No.1, No.2, step forward." then "No.3, No.4, No.5, step forward.") and speaks it with the browser's speech synthesis where there is one (no recording, nothing sent). No cheer is taken during the number call.
+25.15 THE three scored calls SHALL always be: "Front double biceps", "Back double biceps", "Posedown". THE camera scores the first against the front double biceps, the second against the same arm angles (the back is turned), and the posedown against the best match among the poses the camera can score (free posing).
+25.16 DURING the posedown THE page SHALL say that everyone poses freely and that this is the time to cheer, and the crowd SHALL be at its liveliest (every fan up, the phone lights swaying).
+25.17 AFTER the posedown THE awards SHALL announce the placing from the last place up, one place every `AWARD_STEP_MS`, the winner last (`awardsShown`, pure, from the server's clock): the list shows only the places announced so far, each announcement is a caption ("In fifth place: No.4, <name>") and is said in text.
+25.18 WHEN the winner is announced, THE confetti SHALL fall (as 24.12) and the big line ("You placed 1st" / "Number 1 placed 1st") SHALL appear; not before.
+25.19 THE placing itself (who, which total, house and staged labels) SHALL be unchanged from 23.24, and two phones SHALL show the same list once every place is announced.

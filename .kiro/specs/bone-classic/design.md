@@ -750,3 +750,40 @@ The audience's fitted view box is 108 units wide (the body's width, centred) and
 - **H27 (the body)** For any kind, variant, front pose and pride the body is finite, is the first group of the drawing, uses only palette tokens and the head is between 18 % and 32 % of the figure's height; the bounds hold every joint with a limb's width; the four kinds have four different fills; every fitted costume has its class and a box 108 wide inside the drawing. `costume-body.pbt.test.ts`
 - **H28 (never faint)** No rule dims an entrant below 85 %; the favourite has a star. `costume-body.pbt.test.ts`
 - **H29 (names and the header)** The flag is at least 8 characters, the entrant's name may take two lines, the placing's tags do not shrink, the title does not wrap. `costume-body.pbt.test.ts`. How it looks at 390x844 and 1280x720 is `e2e/hall.mjs` and the owner's eyes.
+
+## The hall as a real contest (requirements 25)
+
+The smallest change that gives the order of a real contest and the first-person depth. The server's rules for cheers, scores and the placing do not change.
+
+### The clock
+
+- `shared/round.ts`: `INTRO_MS = 7000`, `AWARD_STEP_MS = 2200`, `CALL_NAMES = ["Front double biceps", "Back double biceps", "Posedown"]`. `CALLS`, `CALL_MS`, `phaseOf`, `roundAt`, `revealed`, `callAt`, `cheerWindowOpen` keep their meaning: `start` is still the start of the FIRST POSE.
+- The server, when a round is started at `now`, stores `start = now + INTRO_MS` (one line in `game/rounds.ts`). Before `start`, `callAt` is `null` and `cheerWindowOpen` is false, so no cheer is taken during the number call (25.14) with no new rule.
+- `introAt(start, now)`: `null` outside the number call, else `{ step: 0 | 1, leftMs }` (the first half calls numbers 1 and 2, the second half numbers 3, 4 and 5). The state says `intro: true` while `now < start` so that "running" stays true for the page.
+- `roundPoses(contest, n)` returns the fixed three ids: `front-double-biceps`, `back-double-biceps`, `posedown`. `shared/angles.ts`: the back double biceps is scored with the front double biceps' targets; `posedown` is the best score among `TAG_POSES`. House entrants strike a pose drawn from `TAG_POSES` by seed during the posedown.
+- `awardsShown(start, now, n = 5)`: 0 before the round ends; then one more every `AWARD_STEP_MS`, at most `n`. The k-th announcement is rank `n - k + 1`. Pure; both phones compute it from the state's `now`.
+
+### The favourite of a seat
+
+- The seat's heartbeat (the existing state request) carries `fav: number | null` (a place 0 to 4; anything else is `null`). `game/contest.ts` keeps it with the seated person and the state's audience list says `{ name, fav }` (the order is the order of joining, as today).
+
+### The line-up
+
+- `shared/lineup.ts` (pure): `runningTotals(round state) -> number[5]` from the calls whose scores are held up (`revealed`), `lineupOrder(totals) -> place[]` by slot (slot 2 is the centre; fill order of slots: 2, 1, 3, 0, 4; ties: lower place first). A permutation of 0..4 for any input.
+- Both views move an entrant with `transform: translateX(...)` and a CSS transition (0.8 s); the DOM order never changes, so that the accessibility order stays the number order.
+
+### The depth
+
+- One wrapper per view with `perspective: 700px`; layers are absolutely placed children with `translateZ` and a class per depth: `.far` (scale down by the perspective, `filter: brightness(.55)`), `.mid`, `.near` (`filter: blur(2px)`, larger). No canvas, no new loop; the existing timers.
+- Athlete's view layers (far to near): seat rows 4..1 (crowd figures and the seated costume characters; fans and phone lights), the judges facing the athlete with their table, the back-light flares at the top edge (radial gradients, `mix-blend-mode: screen`), the line-up strip at the bottom, the stage monitor (kept).
+- Seats' view layers (far to near): the bright stage and the five (numbers on stickers), the judges' backs, the front row's back heads and fans (blurred).
+- `shared/scene.ts`: `crowdOf(contest, seats)` (which empty seats hold a fan or a phone light; a function of the contest id and the seat index), `seatOfPerson(i)` (the seat of the i-th person to join: fixed, front rows first, spread), `kindOfPerson(name)` (one of four small costume kinds), `litSeats(audience, myPlace)` (exactly the people whose `fav` is `myPlace`).
+
+### Correctness Properties (the real contest)
+
+- R1 `introAt` and `roundAt` never overlap: for any `start` and `now`, the number call is over exactly when the first pose starts; no cheer window is open during the number call.
+- R2 `roundPoses` is always the three fixed ids in order.
+- R3 `awardsShown` is monotonic in `now`, 0 before the round ends, and reaches `n` and stays there; the announced ranks go from `n` down to 1.
+- R4 `lineupOrder` is a permutation of 0..4 for any totals; the highest total is in slot 2; equal totals keep the lower place nearer the centre.
+- R5 `litSeats` is exactly the people whose favourite is the athlete's place; with no place, nobody.
+- R6 `seatOfPerson` gives different seats for different people and does not depend on how many people are seated; `crowdOf` never puts a crowd member in a person's seat.
