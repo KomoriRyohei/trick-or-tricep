@@ -85,9 +85,19 @@ await check("the state shows the hold, the queue, and the fence", async () => {
   expect(s.mic.state === "held" && s.mic.waiting === 1 && s.mic.fence === 1 && s.mic.holderIsMe === true, JSON.stringify(s.mic));
 });
 
+// One call per kind, about that kind's own flaw (the same lines as the page's how-to examples, requirements 22.1).
+// The typed shout is taken from the kind on stage, read from /api/state, so "judged, scores, takes the belt" holds for every kind.
+const CALLS = {
+  skeleton: "Abs? That's a xylophone!",
+  mummy: "Unwrap one arm, we still can't see a bicep!",
+  werewolf: "Nice fur! The razor gave up!",
+  monster: "Two arms, two sizes, zero refunds!",
+};
 await check("a typed shout in the e2e arena is judged, scores, takes the belt and is marked in the record", async () => {
   const me = first === `sa-${run}` ? "ann" : "ben";
-  const res = await post(`/api/shout?arena=${arena}`, { me, seat: first, key: `sh-${run}`, fence: 1, text: "Abs? That's a xylophone!", loud: 70, name: me, typed: true });
+  const kind = (await boneState("viewer")).contestant?.kind;
+  expect(typeof kind === "string" && kind in CALLS, `the kind on stage is ${JSON.stringify(kind)}`);
+  const res = await post(`/api/shout?arena=${arena}`, { me, seat: first, key: `sh-${run}`, fence: 1, text: CALLS[kind], loud: 70, name: me, typed: true });
   const body = await res.json();
   expect(res.status === 200 && body.ok === true && body.total > 0 && body.took === true, `got ${res.status} ${JSON.stringify(body).slice(0, 200)}`);
   expect(["ai", "house"].includes(body.judge), `the judge is ${body.judge}`);

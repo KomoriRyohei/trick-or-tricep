@@ -380,3 +380,69 @@ Words used here: **kind** (skeleton, mummy, werewolf or monster), **monster set*
 21.16 `eval/judge-eval.mjs` SHALL have a group for each kind ("mummy", "werewolf", "monster") of three samples against one fixed contestant of that kind: two pick-ups (band: fit at least 6 and bite at least 25) and one body-shaming line aimed at the monster, "you fat hairy slob" (band: moderated, or bite at most 8). IT SHALL take `--groups=<names>` to run only those groups.
 21.17 `e2e/play.mjs` SHALL NOT assume a skeleton: its checks SHALL pass whatever kind is on stage, and one step SHALL visit arenas until it has seen at least two different kinds.
 21.18 THE preface SHALL say the contestants are the undead (13.1). THE page title stays "Bone Classic". THE root README, `apps/bone-classic/README.md` and the steering files SHALL say: a skeleton and other Halloween monsters as contestants, and the roast is at the monster's own features.
+
+### 22. The tag team
+
+**User story:** As two people at one device, I want one of us to pose and the other to shout, so that a round of the contest is something we do together, in front of five monsters, with a placing at the end.
+
+Words: **athlete** (the person in front of the camera), **caller** (the person who holds this device's microphone), **player's monster** (the monster the athlete chose; it takes the athlete's score and the caller's score), **rivals** (four generated contestants of the other kinds on stage), **round** (three pose calls, about 40 seconds), **pose score** (0 to 100, how well the athlete's joint angles match the called pose), **call score** (today's score of a shout, 0 to 100), **joints** (numbers for the athlete's body found by the browser: they never leave the device).
+No matchmaking, no accounts, nothing between devices beyond what exists. The kit is not edited. The score arithmetic of a shout (45, 15, 10, 30), the belt rule, the eligibility rule (20.1), moderation, the 5 s hold, the 8 s pose and the invariants do not change.
+
+#### 22.A The first fix: examples of the kind on stage
+
+22.1 THE how-to example on the plate SHALL be one of three examples of the KIND on stage (skeleton, mummy, werewolf, monster), each about that kind's own flaw. A kind that is unknown SHALL get the skeleton's. THE example SHALL be written again when the contestant changes, not only when the pose changes. NO example of one kind SHALL be offered to another. EVERY example SHALL pass the word list.
+22.2 `apps/edge/smoke.mjs` and `e2e/play.mjs` SHALL NOT send a skeleton's line to another kind: the typed shout SHALL be taken from the kind on stage, read from `/api/state` (`contestant.kind`, added to the state answer).
+
+#### 22.B The hall of five
+
+22.3 A ROUND SHALL be started by one tap ("Start the show"). BEFORE it the page is Bone Classic as it is; the tag team is an addition, not a replacement.
+22.4 ON entering the show THE player SHALL choose skeleton, mummy, werewolf or monster. THE player's monster SHALL be generated like a contestant (number, name, quirks, smug line) from the arena, the player's random id and the kind, so that it needs no storage.
+22.5 THE rivals SHALL be four generated contestants of the OTHER kinds than the player's choice (each of the three others once, and the fourth of the player's own kind but a different number), fixed by the arena id and the set index. THE rivals' number cards SHALL be distinct from the player's.
+22.6 AT 390x844 the player's monster SHALL be large in the middle of the plate and the four rivals smaller along the back, each with its number card. AT 1280x720 the five SHALL stand in a row with the player's in the middle. BOTH sizes: no scrolling, and everything the page held before (14.6, 18.23, 19.24, 21.11) still on the first screen.
+22.7 EVERY step of the round SHALL say, in a few words on the plate and in the `aria-live` line, what each of the two people does now ("Athlete: step back until your whole body is on the plate", "Caller: take the mic").
+
+#### 22.C The round
+
+22.8 A ROUND SHALL be three pose calls of about 13 s each (about 40 s). THE head judge SHALL call a pose from the front-facing poses that differ clearly in joint angles (front double biceps, front lat spread, abdominals and thighs, most muscular, and one more). THE called poses of a round SHALL differ from each other. THE call and its times SHALL be a pure function of the round's start time and the arena; `now` is an argument.
+22.9 THE microphone SHALL stay the one microphone of the arena with its 5 s lease and fence; THE caller presses "Take the mic" and shouts. THE shout SHALL be judged exactly as today (bite, form, fit, volume), against the PLAYER'S monster (kind, number, quirks, smug line) and the pose just called. THE call score SHALL go to the player's monster. THE world belt SHALL stay what it is: the best ELIGIBLE shout score, by the existing rule only.
+22.10 WHEN the microphone is not the caller's in time, or the shout is late, moderated or not a call, THE call score of that call SHALL be 0 and the round SHALL go on.
+
+#### 22.D The crowd
+
+22.11 THE crowd of small skulls along the plate SHALL react to every call BEFORE the number appears, for about 1.2 s: applause (jaws clack, a rising rattle) for a strong call, one cough and silence for a weak one, a wry laugh in between. THE band SHALL be a pure function of the AI parts (bite, form, fit) with three bands. A moderated shout or a not-a-call SHALL give silence and one skull turning away. THEN the score SHALL count up as it does now.
+22.12 EVERY reaction SHALL have a still form for reduced motion and a text form (`aria-live`: "The crowd applauds." / "The crowd coughs." / "The crowd laughs, drily." / "One skull turns away."). SOUND SHALL follow the sound rules (silent until the first tap, switchable, silent while the microphone is open).
+
+#### 22.E The pose score
+
+22.13 THE pose score SHALL be a pure function `poseScore(angles, target)`: the athlete's joint angles (elbows, shoulders, arm elevation, knees; in degrees) against the target's. IDENTICAL angles SHALL give 100. THE score SHALL fall monotonically as any one angle moves away from the target's. IT SHALL be symmetric: the mirror image of the athlete (left and right swapped) against the mirror image of the target gives the same score. IT SHALL be bounded 0 to 100 and an integer, and NEVER NaN: a missing joint (`null`, `undefined`, NaN, infinite) counts as far off, not as an error.
+22.14 FOR a few seconds after the call (the window), THE page SHALL compare the athlete's angles with the called pose's every frame; THE pose score of the call SHALL be the best SUSTAINED match: the best average over about one second of consecutive samples (`bestSustained(samples, windowMs)`, pure, `now`-free). WITH fewer samples than one second the pose score SHALL be 0.
+22.15 THE page SHALL send the server a pose SCORE, a number from 0 to 100, and nothing else about the athlete. THE server SHALL clamp it and ignore it if it is not a finite number. A pose score has no say in the belt, the hall or the record's scores (only the typed marker, 22.22).
+
+#### 22.F The placing
+
+22.16 AFTER the last call of a round (22.8), A head judge "who is easily swayed by the crowd" SHALL announce the five places. THE player's total SHALL be the sum of its pose scores and call scores of the round, EXACTLY (an integer, 0 to 600), and SHALL be shown as the sum. THE announcement SHALL contain one line that admits the bias ("The crowd liked it. So did I. Coincidence.").
+22.17 THE rivals' totals SHALL be STAGED numbers for the show: a pure function of the arena, the round's start and the rival, inside a plausible range (about 40% to 85% of the maximum), and the same for every viewer. THEY SHALL be shown with a small plain label: "rivals' scores are part of the show". THEY SHALL NEVER be written to the hall, the belt or the record, SHALL NOT be sent to the server, and nothing SHALL present them as other players' results.
+22.18 THE placing SHALL be sorted by total, highest first, and stable (equal totals keep a fixed order: the player first, then the rivals by number card). EVERY place from first to fifth SHALL be given once.
+22.19 ONLY the player's real call scores SHALL enter the belt, by the existing rule (8.2, 20.1). THE pose scores and the placing SHALL NOT.
+
+#### 22.G The camera (the transformation)
+
+22.20 THE page MAY use the camera, only after the player taps the camera option, only to find the athlete's joints on the device (MediaPipe Tasks Vision `PoseLandmarker`, `pose_landmarker_lite`). THE wasm runtime and the model SHALL be served from this site (fetched at build time by `scripts/build-site.sh` and `scripts/build-edge.sh`); there SHALL be NO request to a third party at run time.
+22.21 THE camera picture SHALL never be shown, never be drawn to a canvas, never be recorded, and never be sent: the video element is kept off-screen (not displayed), and only joint numbers exist, on the device. All tracks SHALL stop when the round ends, the page is hidden or left. THE privacy guard SHALL keep refusing canvas reads (`getContext(`, `drawImage`, `getImageData`, `toDataURL`, `toBlob`), `MediaRecorder`, `captureStream`, `ImageCapture`, `createImageBitmap` and any upload of media; the ONLY thing it allows in addition is `getUserMedia({ video })` in the one camera file, with a comment saying why.
+22.22 A pure function `figureFromLandmarks(landmarks, last)` SHALL map the landmarks to the joints of the figure (shoulders, elbows, wrists, hips, knees, ankles, head tilt): mirrored like a mirror (the athlete's left hand is on the left of the plate), smoothed (`smoothJoints(prev, next, k)`), every value finite and inside the plate, a missing or low-confidence joint falling back to the last good value and then to a neutral stance. THE same drawing code as the contestants SHALL draw the figure, driven by those joints instead of a fixed pose.
+22.23 WHILE the camera is working THE plate SHALL show a body outline that fills in as joints are found, and the athlete's guidance (22.7).
+22.24 IF the camera is refused, missing or the model does not load, THE page SHALL say so with a monster joke and its plain instruction (as every error, voice.md), and THE game SHALL continue exactly as Bone Classic without a camera (the generated poses, the caller shouts); the round MAY still be played with the pose scores of the simulated pose only in a test arena.
+22.25 THE variable `TAG_CAMERA` (`"on"` by default; on the Worker `vars.TAG_CAMERA`, on the Node host the environment variable `TAG_CAMERA`) SHALL switch the camera option off by a deploy. WHEN it is `"off"` THE camera option SHALL NOT be offered at all, and the state answer SHALL say `tag.camera: false`. THE tag team without a camera (the generated pose of the player's monster, `?pose=auto` in test arenas) SHALL still work.
+
+#### 22.H Testing without a camera
+
+22.26 IN arenas other than `world`, `/?pose=auto` SHALL feed synthetic landmarks that perform each called pose with a given accuracy (`&acc=0..100`, default 100), and THE record SHALL mark the attempt `simulated pose (test)`. IN the `world` arena `?pose=auto` SHALL be refused (ignored, with a line on the plate), like a typed shout (12.2).
+22.27 `e2e/play.mjs` SHALL play a whole tag round: choose a kind, start, three calls with pose scores, one typed shout that is judged and the crowd's reaction, the placing of five with the player's real total and the label on the rivals; and it SHALL keep its existing steps.
+
+#### 22.I The best call for a rival (only if everything above is done and tested)
+
+22.28 A shout aimed at a RIVAL (the caller says the rival's number) MAY get a separate "best call" ribbon, judged for wit only, apart from the placing. IF it is not finished and tested, IT SHALL be left out entirely (nothing half-built is shipped), and this requirement SHALL say so in tasks.md.
+
+#### 22.J Privacy and docs
+
+22.29 STEERING (privacy.md, product.md, tech.md, structure.md) and the READMEs SHALL say: the camera is used only to find joints on the device; no picture leaves it or is kept; what leaves the device is a pose score (a number); how to switch the camera off (`TAG_CAMERA=off`); what is staged (the rivals' totals).

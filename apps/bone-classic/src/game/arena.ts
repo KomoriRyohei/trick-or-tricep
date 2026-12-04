@@ -222,7 +222,7 @@ export function createArena(options: ArenaOptions) {
       body: {
         now: t,
         pose: { index: p.index, id: p.pose.id, name: p.pose.name, msLeft: p.msLeft },
-        contestant: { set: who.set, number: who.number, name: who.name, quirks: who.quirks },
+        contestant: { set: who.set, kind: who.kind, number: who.number, name: who.name, quirks: who.quirks },
         mic: {
           state: m.state,
           holder: holderName,

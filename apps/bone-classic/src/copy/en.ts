@@ -73,7 +73,15 @@ export const en = {
   howto: {
     steps: ["Take the mic", "Shout a roast (5 s)", "Beat the belt"],
     step: (n: number, text: string) => `${n} ${text}`,
-    examples: ["Abs? That's a xylophone!", "I can see through your back!", "Zero percent body fat... zero percent body!"],
+    /** Three example calls per kind, each about that kind's OWN flaw (requirements 22.1). A call that fits a skeleton scores badly on a wolf. */
+    examples: {
+      skeleton: ["Abs? That's a xylophone!", "I can see through your back!", "Zero percent body fat... zero percent body!"],
+      mummy: ["Unwrap one arm, we still can't see a bicep!", "Four thousand years of cardio, all of it linen!", "Nice wrapping! Your biceps are a bandage!"],
+      werewolf: ["Nice fur! The razor gave up!", "Full moon pump! The coat hides every vein!", "Those claws are the only thing getting shorter!"],
+      monster: ["Two arms, two sizes, zero refunds!", "Nice seams! The left arm is a loan!", "Bolts tight, arms uneven, calves on backorder!"],
+    } as Record<string, string[]>,
+    /** The examples of the kind on stage; a kind this table does not know gets the skeleton's. */
+    examplesFor: (kind?: string): string[] => kind !== undefined && Object.hasOwn(en.howto.examples, kind) ? en.howto.examples[kind]! : en.howto.examples.skeleton!,
     quote: (text: string) => `“${text}”`,
   },
   plate: {

@@ -239,12 +239,18 @@ export function createPlate(o: PlateOptions): Plate {
     o.hush();
   }
 
+  /** The how-to example is one of the three of the kind on stage (requirements 22.1); it is written again when the contestant changes. */
+  function showExample(poseIndex: number): void {
+    const list = en.howto.examplesFor(who?.kind);
+    exampleEl.textContent = en.howto.quote(list[exampleIndex(poseIndex, list.length)]!);
+  }
+
   function newPose(index: number, red: boolean): void {
     const first = lastIndex < 0;
     lastIndex = index;
     const p = POSES[index]!;
     poseEl.textContent = en.pose(p.name);
-    exampleEl.textContent = en.howto.quote(en.howto.examples[exampleIndex(index, en.howto.examples.length)]!);
+    showExample(index);
     if (first) return;
     o.sound.click();
     if (!red && typeof poseEl.animate === "function") poseEl.animate([{ transform: "rotate(-1.2deg) scale(1.35)", opacity: 0 }, { transform: "rotate(-1.2deg) scale(1)", opacity: 1 }], { duration: 280, easing: "ease-out" });
@@ -279,6 +285,7 @@ export function createPlate(o: PlateOptions): Plate {
     if (!who || who.set !== setIndexAt(t)) {
       who = contestantAt(o.arena, t);
       showWho(who);
+      if (lastIndex >= 0) showExample(lastIndex);
       modelKey = "";
     }
     if (shownAt === null) shownAt = t;

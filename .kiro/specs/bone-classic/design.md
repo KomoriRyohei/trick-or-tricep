@@ -492,3 +492,62 @@ The house judge counts the kind's keywords as ideas (only for a contestant of th
 - **P71 (the stage with any kind)** The page's checks pass whatever kind is on stage, the text alternative and `data-kind` agree, and visiting arenas shows at least two kinds. `e2e/play.mjs` (needs a browser; not run by vitest)
 
 Changed properties: P37 (zones through `quirkOf`, a prop may be `canopic`), P45 and P22 (the prompt is per kind; the skeleton's edition is `SYSTEM_PROMPT`), P49 (the same text, in every edition).
+
+## The tag team (requirements 22)
+
+### Shape
+
+Everything of the round lives on the page and in pure functions. The server learns only what it already learns (a shout, judged as today) plus one optional number, `pose` (0 to 100), in the shout body. No new storage, no new object, nothing between devices. The kit is not edited.
+
+New pure modules, all in `src/shared/` (no DOM, run in tests and in the browser, `now` is an argument):
+
+| Module | What it decides |
+|---|---|
+| `tag.ts` | The round: `roundPlan(arena, startMs)` gives three calls (pose id, call start, window end, shout deadline); `roundStep(plan, now)` says which step it is (`idle`, `call 1..3`, `placing`); the guidance lines for the athlete and the caller per step. `TAG_POSES` = four or five front-facing poses with clearly different angles |
+| `hall.ts` | The five: `hallOf(arena, playerId, kind, startMs)` gives the player's monster (a `Contestant` made with the existing generator) and four rivals of the other kinds (different number cards); `layoutFor(width, height)` gives the player's and rivals' boxes (390x844: player large in the middle, rivals small along the back; 1280x720: a row of five, player in the middle), all inside the plate |
+| `crowd.ts` | `crowdBand(parts)` gives `applaud`, `laugh`, `cough` (three bands from bite, form, fit) or `silence` (moderated or not a call); `crowdAt(band, since, reduced)` is the 1.2 s timeline of jaws, rattle and the one turning skull; text lines |
+| `angles.ts` | `anglesOf(joints)`: elbows, shoulders, arm elevation, knees in degrees, `null` for a missing joint; `TARGET_ANGLES[poseId]`; `poseScore(angles, target)`; `bestSustained(samples, windowMs)` |
+| `figure.ts` | `figureFromLandmarks(landmarks, last)` and `smoothJoints(prev, next, k)`: the joints of the figure, mirrored, smoothed, finite, inside the plate, with fallbacks (last good, then the neutral stance); `neutralStance`; `outlineFill(joints)` (how much of the body outline is found) |
+| `placing.ts` | `stagedTotal(arena, startMs, rivalNumber)` (about 40 % to 85 % of 600), `placeFive(player, rivals)` (sorted, stable, the player first among equals, then by number), `playerTotal(poseScores, callScores)` (the exact sum), the bias line |
+| `simpose.ts` | `simulatedLandmarks(poseId, acc, t)`: synthetic landmarks that perform a called pose with accuracy `acc` (0..100); used only by `?pose=auto` outside `world` |
+
+Client (DOM, Web Audio, camera), `src/client/`: `tag.ts` (the round's controller and the DOM of the show), `camera.ts` (the ONLY file that opens the camera: `getUserMedia({ video })` for the landmarker, an off-screen `<video>`, tracks stopped at the end; loads the landmarker from this site; it hands only joint numbers on), `crowd draw` in `plate.ts`/`quirkdraw.ts` (the five figures use `renderSkeleton` and `monsterdraw.ts` with a joints argument instead of a fixed `Stance`).
+
+Server: `arena.shout` takes an optional `pose` (finite number, clamped to 0..100, otherwise ignored; not part of the idempotency key). It is NOT part of the total, the belt, the hall or the cache key. A typed attempt made with `?pose=auto` is marked `simulated pose (test)` in the record (the body key `simpose: true`, refused in `world`). The state answer gets `contestant.kind` and `tag: { camera: boolean }`, the second from `TAG_CAMERA`.
+
+`TAG_CAMERA`: `vars.TAG_CAMERA` ("on") in `wrangler.jsonc`, read by the Worker/object and passed as `options.tagCamera`; `process.env.TAG_CAMERA` on the Node servers. "off" (any other value than "on", case-insensitive, counts as on only for the exact word "on" and an empty/missing value) hides the camera option: the page asks `tag.camera` from the state.
+
+### Judging the call against the player's monster
+
+The shout request carries what it carries today. The page makes the contestant of the shout the player's monster by sending its `of` (kind-fixed contestant) like the judge preview's `of` and `set`: in a TEST arena only the server rebuilds the player's monster from `hallOf` (arena, player id, kind), so the client never sends a contestant. In `world` the tag team judges against the contestant of the clock, as today (the player's monster is shown, but the judge's data stays the one the server can derive: the honest limit, said on the plate when it matters). OPEN POINT, decided at (b): the body gets an optional `tagKind` (one of the four kinds) which the server turns into the player's monster by the same pure `hallOf`; a body with an unknown value is refused like any extra key.
+
+### Pose score
+
+`anglesOf` measures, for the left and right side, elbow (shoulder-elbow-wrist), shoulder (elbow-shoulder-hip), arm elevation (angle of the upper arm from the vertical) and knee (hip-knee-ankle). `poseScore` = 100 minus the mean of the per-angle penalties, each penalty `min(1, |d| / 60) * 100`, where a missing angle has the penalty 100 (far off). The mirror symmetry follows from the left/right pairing being summed. `bestSustained` slides a window of `windowMs` over `{t, score}` samples (sorted by `t`) and returns the best mean over windows that cover at least 80 % of `windowMs`; fewer samples than that give 0. The window opens when the call is made and lasts 6 s; the sampling rate is the camera's (about 15 per second, limited by the page).
+
+### The placing
+
+`playerTotal` is the plain sum of the three pose scores and three call scores (each an integer 0..100; a missed call counts 0). `stagedTotal` is a hash of arena, start and rival number mapped into 240..510. `placeFive` sorts by total descending, then the player first, then rival number ascending; it returns places 1..5 with a `real` flag that is true only for the player. Nothing but the player's call scores (already written by the shout, by the existing rule) reaches storage.
+
+### The camera
+
+`camera.ts` builds `PoseLandmarker.createFromOptions` with the wasm files and `pose_landmarker_lite.task` from `/vendor/mediapipe/` (written by the build scripts: `scripts/build-site.sh` and `scripts/build-edge.sh` fetch them; the Worker serves them as static assets; no third party at run time). `runningMode: "VIDEO"`, one pose; `detectForVideo(video, now)` in the ONE animation loop of the plate, at most about 15 times a second. The result's `landmarks` go to `figureFromLandmarks`; the video frame itself is never read into a canvas, a buffer or an object that is kept. The guard (`scripts/guard-privacy.sh`) keeps its image bans (canvas reads, `getContext(`, `drawImage`, `getImageData`, `toDataURL`, `toBlob`, `createImageBitmap`, `MediaRecorder`, `captureStream`, `ImageCapture`). What it allows on purpose is `getUserMedia({ video })` in `src/client/camera.ts` and nowhere else, and the landmarker's own use of the video element.
+
+### Correctness Properties (the tag team)
+
+- **P72 (the examples)** Every kind has three different, clean examples; none is shared between kinds; an unknown kind gets the skeleton's; every pose picks one of the kind's own. Validates 22.1. `howto-examples.pbt.test.ts`
+- **P73 (the hall of five)** For any arena, player id, kind and start, the hall has five figures, the rivals are four contestants of other kinds' numbers distinct from the player's, the same for every call with the same arguments, and every layout box is inside the plate with the player's box the largest and in the middle (both sizes). Validates 22.4 to 22.6. `hall.pbt.test.ts`
+- **P74 (the round)** For any start, the three called poses differ and are front-facing poses; the calls are in order and the steps cover the 40 s without gaps; every step has a line for the athlete and one for the caller. Validates 22.7, 22.8. `tag.pbt.test.ts`
+- **P75 (the crowd)** `crowdBand` is a pure function of the three AI parts, monotone (a higher part never gives a lower band), a moderated shout or a not-a-call gives silence, `crowdAt` lasts 1.2 s then rests, and with reduced motion every effect is its still form. Validates 22.11, 22.12. `crowd.pbt.test.ts`
+- **P76 (the pose score)** Identical angles give 100; the score is monotone non-increasing as any one angle moves away; the mirror image of both gives the same score; it is an integer in 0..100 and never NaN for any input including `null`, `undefined`, NaN and infinite joints; a missing joint scores worse than a present joint that is exactly on target; `bestSustained` is in 0..100, 0 for too few samples, never lower than the mean of any window and never higher than the best sample. Validates 22.13, 22.14. `angles.pbt.test.ts`
+- **P77 (landmarks to the figure)** For any landmarks (including missing, NaN, out-of-range and low-confidence ones) every joint of `figureFromLandmarks` is finite and inside the plate; the mirror image of the input gives the mirrored figure; a missing joint takes the last good value, then the neutral stance; `smoothJoints` stays between its two inputs and `k = 0` keeps the old, `k = 1` takes the new. Validates 22.22. `figure.pbt.test.ts`
+- **P78 (the placing)** `placeFive` is sorted by total descending and stable by the rule above, gives places 1..5 once each, only the player's entry is `real`, the player's total is exactly the sum of its six scores, and `stagedTotal` is a function of its arguments inside the range. Validates 22.16 to 22.18. `placing.pbt.test.ts`
+- **P79 (nothing staged is stored)** Over any round played through the arena object, the belt, the hall and the record contain only the player's own shouts by the existing rule; no rival total, no pose score and no placing is written anywhere; a body with a `pose` that is not a finite number is accepted without it, and a body with any other extra key is still refused. Validates 22.15, 22.17, 22.19. `tag-arena.pbt.test.ts`
+- **P80 (camera off)** With `TAG_CAMERA` "off" the state says `tag.camera: false`, and the page's camera option is not offered (`cameraOffered(state)` is false); with "on", missing or empty it is true; a refused or failed camera leaves the round playable with the generated pose. Validates 22.24, 22.25. `tag-camera.test.ts`
+- **P81 (the privacy guard)** `scripts/guard-privacy.sh` refuses a file that reads pixels, draws a video to a canvas, records or uploads media, and accepts `getUserMedia({ video })` only in `src/client/camera.ts`. Validates 22.21. `guard.test.ts` (runs the script on small fixture strings; not on the repo's own files)
+- **P82 (the simulated pose)** `simulatedLandmarks(pose, acc, t)` with `acc` 100 gives angles whose `poseScore` is 100 and a lower `acc` never gives a higher score on average; in `world` the option is refused and nothing is recorded. Validates 22.26. `simpose.pbt.test.ts`, `api.test.ts`
+- **P83 (a whole tag round, measured)** In a test arena: choose a kind, start, three calls with pose scores, one typed shout that is judged and the crowd's reaction, the placing of five with the player's real total and the label on the rivals. `e2e/play.mjs` (needs a browser; not run by vitest)
+
+### Honest limits
+
+The pose score is computed on the athlete's device and the server cannot check it (as it cannot prove a voice, 12.4). It is only a number for the show and decides nothing that is stored. The placing is a show: four of its five totals are staged.

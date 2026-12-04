@@ -243,7 +243,7 @@ describe("the arena judges against the contestant of its own clock", () => {
     const { arena } = makeArena({ arenaId: "t2", clock });
     const s = await stateOf(arena);
     const c = contestantAt("t2", clock.now());
-    expect(s.contestant).toEqual({ set: c.set, number: c.number, name: c.name, quirks: c.quirks });
+    expect(s.contestant).toEqual({ set: c.set, kind: c.kind, number: c.number, name: c.name, quirks: c.quirks });
     const other = makeArena({ arenaId: "t3", clock });
     expect((await stateOf(other.arena)).contestant.set).toBe(c.set);
   });

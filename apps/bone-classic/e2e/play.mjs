@@ -95,6 +95,15 @@ async function step(name, fn) {
 const expectThat = (cond, what) => { if (!cond) throw new Error(what); };
 const url = (me, extra = "") => `${base}/?arena=${arena}&me=${me}${extra}`;
 const stateOf = async () => (await fetch(`${base}/api/state?arena=${arena}&me=e2e-viewer`)).json();
+/** A call about the OWN flaw of each kind (the page's how-to examples), so no step sends a skeleton's line to a wolf (requirements 22.1). */
+const CALLS = {
+  skeleton: SHOUT,
+  mummy: "Unwrap one arm, we still can't see a bicep! Four thousand years of cardio, all of it linen!",
+  werewolf: "Nice fur! The razor gave up! Full moon pump, the coat hides every vein!",
+  monster: "Two arms, two sizes, zero refunds! Nice seams, the left arm is a loan!",
+};
+/** The call for the kind on stage right now, read from /api/state. */
+const shoutNow = async () => CALLS[(await stateOf()).contestant?.kind] ?? SHOUT;
 /** The kind on stage, read from the text alternative ("The mummy strikes the pose: ..."), or null. Nothing here assumes a skeleton. */
 const kindOfLabel = (label) => /^The (skeleton|mummy|werewolf|monster) strikes the pose/.exec(label ?? "")?.[1] ?? null;
 
@@ -104,7 +113,7 @@ try {
   console.log(`arena ${arena} on ${base}`);
 
   await step("the preface shows, says the words, and can be skipped", async () => {
-    first = await open(url(`ann-${run}`, `&name=Ann&say=${enc(SHOUT)}&loud=60`));
+    first = await open(url(`ann-${run}`, `&name=Ann&say=${enc(await shoutNow())}&loud=60`));
     await first.until(`!document.getElementById("preface").hidden`, "the preface");
     expectThat((await first.text("prefaceText")) === "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly.", "the preface says something else");
     await first.js(`document.getElementById("skip").click()`);
@@ -200,7 +209,7 @@ try {
 
   await step("the challenge link shows the target above the stage; a second visitor with a lower score does not take the belt", async () => {
     const link = (await first.js(`document.getElementById("challengeLink").getAttribute("href")`));
-    const second = await open(`${base}${link}&me=bob-${run}&name=Bob&say=${enc(SHOUT)}&loud=0`);
+    const second = await open(`${base}${link}&me=bob-${run}&name=Bob&say=${enc(await shoutNow())}&loud=0`);
     await second.until(`!document.getElementById("preface").hidden || document.getElementById("beltLine").textContent !== "Reading the belt…"`, "the page");
     await second.ready();
     const banner = await second.text("challenge");
@@ -217,7 +226,7 @@ try {
   });
 
   await step("a third visitor with a higher score takes the belt, and the old champion is in the hall", async () => {
-    const third = await open(url(`carl-${run}`, `&beat=${target}&by=Ann&name=Carl&say=${enc(SHOUT)}&loud=100`));
+    const third = await open(url(`carl-${run}`, `&beat=${target}&by=Ann&name=Carl&say=${enc(await shoutNow())}&loud=100`));
     await third.ready();
     await third.press();
     const r = await third.result();
@@ -234,7 +243,7 @@ try {
   let champion;
   await step("a shout that arrives after the 5 seconds is refused, and the record says the microphone had moved on", async () => {
     champion = (await stateOf()).belt;
-    const late = await open(url(`dee-${run}`, `&name=Dee&say=${enc(SHOUT)}&loud=100&wait=6500`));
+    const late = await open(url(`dee-${run}`, `&name=Dee&say=${enc(await shoutNow())}&loud=100&wait=6500`));
     await late.ready();
     await late.press();
     await late.until(`/Refused: the microphone had moved on \\(fence \\d+ is stale\\)\\./.test(document.getElementById("status").textContent)`, "the refusal", 25000);
