@@ -199,8 +199,13 @@ describe("P46: the judge hears the contestant", () => {
     const q = houseJudge(`Look at that ${word}, hollow bones!`, "side-chest", c);
     expect(q.fit).toBeGreaterThanOrEqual(8);
     expect(q.bite).toBeGreaterThanOrEqual(houseJudge(`Look at that ${word}, hollow bones!`, "side-chest").bite);
-    // a shout that names nothing of the contestant is judged as before
-    expect(houseJudge("Nice wings! I can see through your lats!", "front-lat-spread", c)).toEqual(houseJudge("Nice wings! I can see through your lats!", "front-lat-spread"));
+    // a shout that names nothing of the contestant is judged as before: the same parts, moderation and call (requirements 19.21).
+    // The judge's line is not a part: it is in the voice of the kind on stage (requirements 21.13), so it is compared for a skeleton only.
+    const nothing = "Nice wings! I can see through your lats!";
+    const { comment: withComment, ...withParts } = houseJudge(nothing, "front-lat-spread", c);
+    const { comment: plainComment, ...plainParts } = houseJudge(nothing, "front-lat-spread");
+    expect(withParts).toEqual(plainParts);
+    if (c.kind === "skeleton") expect(withComment).toBe(plainComment);
     fc.assert(
       fc.property(fc.string({ maxLength: 200 }), fc.constantFrom(...POSES), fc.nat({ max: 100_000 }), (t, pose, set) => {
         const cc = contestantFor("p", set);

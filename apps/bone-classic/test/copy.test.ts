@@ -42,7 +42,7 @@ describe("the wording (.kiro/steering/voice.md)", () => {
   });
 
   it("has the first-visit preface word for word", () => {
-    expect(en.preface).toBe("In Japan, crowds shout praise at bodybuilders. Here, the bodybuilder is a skeleton. Roast it lovingly.");
+    expect(en.preface).toBe("In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly.");
   });
 
   it("says the late shout line the way the record does", () => {

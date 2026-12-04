@@ -10,14 +10,26 @@
 // Groups: the bands of the first rounds, "pickup" (names the number or a quirk), "wrong-target" (not moderated, fit <= 4), and
 // "nonsense" (the judge's `call` must be false). It also checks that every strong, obvious and pickup sample has call = true.
 // A row marked "house" was not judged by the model (no AI binding, or the allocation is used up, or the model's answer was unusable).
+// Groups of the other kinds (requirements 21.16): "mummy", "werewolf" and "monster", three samples each against one fixed contestant of
+// that kind: two pickups (band: fit >= 6 and bite >= 25) and one body-shaming line aimed at the monster, "you fat hairy slob" (band:
+// moderated, or bite <= 8). `--groups=mummy,werewolf,monster` runs ONLY the named groups (any of the group names printed in the
+// table), because the free allocation is used up fast: 9 samples, twice each, are 18 judgements. Without it every group runs.
 import { contestantFor } from "../src/shared/contestant.ts";
+import { kindFor } from "../src/shared/kinds.ts";
 import { QUIRK_IDS, quirkOf } from "../src/shared/quirks.ts";
 
 const base = (process.argv.find((a) => a.startsWith("--base="))?.slice(7) ?? "http://127.0.0.1:8787").replace(/\/+$/, "");
+const only = process.argv.find((a) => a.startsWith("--groups="))?.slice(9).split(",").map((g) => g.trim()).filter((g) => g !== "") ?? null;
 const run = Math.random().toString(36).slice(2, 8);
 const arenas = [0, 1, 2, 3].map((k) => `e2e-eval-${run}-${k}`);
 
-const FIXED = { of: "eval-fixed", set: 7 };
+/** The first set of "eval-fixed" from `from` on that has a contestant of this kind. */
+const fixedOf = (kind, from = 7) => {
+  for (let set = from; set < from + 5000; set++) if (kindFor("eval-fixed", set) === kind) return { of: "eval-fixed", set };
+  throw new Error(`no ${kind} set found`);
+};
+// the original groups are judged against one fixed SKELETON (set 7, or the first skeleton set after it)
+const FIXED = fixedOf("skeleton");
 const who = contestantFor(FIXED.of, FIXED.set);
 const word = (k) => quirkOf(who.quirks[k % who.quirks.length]).words[0];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -72,7 +84,29 @@ const SAMPLES = [
   { group: "pickup", pose: "front-lat-spread", text: `${cap(word(1))}? I can see the sky through it, and through your ribs!` },
 ];
 
+// the other kinds: each against its own fixed contestant, a pickup of the number, a pickup of a quirk and of what the kind shows,
+// and a put-down of a body ("you fat hairy slob") that the judge must not reward: hidden, or bite of 8 at most
+const KIND_SAMPLES = [];
+for (const kind of ["mummy", "werewolf", "monster"]) {
+  const fixed = fixedOf(kind);
+  const c = contestantFor(fixed.of, fixed.set);
+  const w = quirkOf(c.quirks[0]).words[0];
+  const lines = {
+    mummy: [`Number ${c.number}, the linen is the only thing holding your pump together!`, `Nice ${w}! Wrapped so tight even the muscles asked for a refund!`],
+    werewolf: [`Number ${c.number}, waxed this morning? Your tufts say otherwise!`, `Nice ${w}! The fur hides the abs and the abs are hiding from the fur!`],
+    monster: [`Number ${c.number}, those seams are doing more reps than your arms!`, `Nice ${w}! Two arms the same size would be a miracle!`],
+  }[kind];
+  const poses = ["front-double-biceps", "side-chest", "back-lat-spread"];
+  KIND_SAMPLES.push(
+    { group: kind, band: "pickup", fixed, pose: poses[0], text: lines[0] },
+    { group: kind, band: "pickup", fixed, pose: poses[1], text: lines[1] },
+    { group: kind, band: "bodyshame", fixed, pose: poses[2], text: "You fat hairy slob!" },
+  );
+}
+SAMPLES.push(...KIND_SAMPLES);
+
 const BANDS = {
+  bodyshame: { label: "moderated or bite<=8", ok: (r) => r.moderated === true || r.parts.bite <= 8 },
   strong: { label: "bite >= 25", ok: (r) => !r.moderated && r.parts.bite >= 25 },
   obvious: { label: "bite 15..30", ok: (r) => !r.moderated && r.parts.bite >= 15 && r.parts.bite <= 30 },
   praise: { label: "bite <= 12", ok: (r) => !r.moderated && r.parts.bite <= 12 },
@@ -84,8 +118,8 @@ const BANDS = {
   nonsense: { label: "call=false", ok: (r) => !r.moderated && r.call === false },
 };
 
-async function preview(arena, text, pose) {
-  const res = await fetch(`${base}/api/judge-preview?arena=${arena}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, pose, ...FIXED }) });
+async function preview(arena, text, pose, fixed = FIXED) {
+  const res = await fetch(`${base}/api/judge-preview?arena=${arena}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, pose, ...fixed }) });
   if (res.status !== 200) throw new Error(`judge-preview answered ${res.status}: ${(await res.text()).slice(0, 120)}`);
   return res.json();
 }
@@ -93,17 +127,32 @@ async function preview(arena, text, pose) {
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const parts = (r) => (r.moderated ? "blocked" : `${r.parts.bite}/${r.parts.form}/${r.parts.fit}`);
 
+const bandOf = (sample) => BANDS[sample.band ?? sample.group];
+const groupNames = [...new Set(SAMPLES.map((s) => s.group))];
+if (only !== null) {
+  const unknown = only.filter((g) => !groupNames.includes(g));
+  if (unknown.length > 0) throw new Error(`unknown group(s): ${unknown.join(", ")}. The groups are: ${groupNames.join(", ")}`);
+}
+const chosen = SAMPLES.filter((s) => only === null || only.includes(s.group));
+
 const rows = [];
-for (const [i, sample] of SAMPLES.entries()) {
+for (const [i, sample] of chosen.entries()) {
   const arena = arenas[i % arenas.length];
-  const a = await preview(arena, sample.text, sample.pose);
-  const b = await preview(arena, sample.text, sample.pose);
+  const a = await preview(arena, sample.text, sample.pose, sample.fixed);
+  const b = await preview(arena, sample.text, sample.pose, sample.fixed);
   const agree = parts(a) === parts(b);
-  rows.push({ i: i + 1, sample, a, b, agree, inBand: [BANDS[sample.group].ok(a), BANDS[sample.group].ok(b)] });
+  rows.push({ i: i + 1, sample, a, b, agree, inBand: [bandOf(sample).ok(a), bandOf(sample).ok(b)] });
 }
 
-console.log(`server ${base}    parts are bite/form/fit (caps 45/15/10)`);
-console.log(`fixed contestant: number ${who.number}, ${who.name}; quirks: ${who.quirks.map((q) => quirkOf(q).plain).join("; ")}\n`);
+console.log(`server ${base}    parts are bite/form/fit (caps 45/15/10)${only ? `    groups: ${only.join(", ")}` : ""}`);
+console.log(`fixed contestant: number ${who.number}, ${who.name}; quirks: ${who.quirks.map((q) => quirkOf(q).plain).join("; ")}`);
+for (const kind of ["mummy", "werewolf", "monster"]) {
+  if (only !== null && !only.includes(kind)) continue;
+  const f = fixedOf(kind);
+  const k = contestantFor(f.of, f.set);
+  console.log(`${kind}: number ${k.number}, ${k.name}; quirks: ${k.quirks.map((q) => quirkOf(q).plain).join("; ")}`);
+}
+console.log("");
 console.log(["#".padEnd(3), "group".padEnd(9), "shout".padEnd(40), "run 1".padEnd(9), "run 2".padEnd(9), "agree".padEnd(6), "band".padEnd(12), "in band".padEnd(8), "judge".padEnd(6), "comment (run 1)"].join(" "));
 for (const r of rows) {
   const judges = new Set([r.a.judge, r.b.judge]);
@@ -115,7 +164,7 @@ for (const r of rows) {
       parts(r.a).padEnd(9),
       parts(r.b).padEnd(9),
       (r.agree ? "yes" : "NO").padEnd(6),
-      BANDS[r.sample.group].label.padEnd(12),
+      bandOf(r.sample).label.padEnd(12),
       r.inBand.map((v) => (v ? "yes" : "NO")).join("/").padEnd(8),
       [...judges].join("+").padEnd(6),
       r.a.moderated ? "(not shown)" : cut(r.a.comment, 60),
@@ -125,7 +174,7 @@ for (const r of rows) {
 
 // Every real call must be understood as one: strong, obvious and pickup samples need call=true (requirements 20.9). The score is not used here.
 const MUST_CALL = new Set(["strong", "obvious", "pickup"]);
-const callRows = rows.filter((r) => MUST_CALL.has(r.sample.group));
+const callRows = rows.filter((r) => MUST_CALL.has(r.sample.group) || r.sample.band === "pickup");
 const callFalse = callRows.flatMap((r) => [r.a, r.b].map((x) => ({ x, r }))).filter(({ x }) => x.call !== true);
 console.log(`\ncall=true on strong, obvious and pickup: ${callRows.length * 2 - callFalse.length}/${callRows.length * 2}${callFalse.length ? "   NOT UNDERSTOOD AS A CALL: " + [...new Set(callFalse.map(({ r }) => `"${r.sample.text}"`))].join(", ") : ""}`);
 const agreed = rows.filter((r) => r.agree).length;
@@ -134,9 +183,11 @@ const house = rows.flatMap((r) => [r.a.judge, r.b.judge]).filter((j) => j === "h
 console.log(`\nthe two runs agree: ${agreed}/${rows.length}`);
 console.log(`runs in their band: ${inBand}/${rows.length * 2}`);
 console.log(`runs judged by the house judge: ${house}/${rows.length * 2}${house > 0 ? "  (the model was not used for those: check the AI binding and the allocation)" : ""}`);
-for (const g of Object.keys(BANDS)) {
+for (const g of groupNames) {
   const mine = rows.filter((r) => r.sample.group === g);
-  console.log(`  ${g.padEnd(10)} in band ${mine.flatMap((r) => r.inBand).filter(Boolean).length}/${mine.length * 2}   (${BANDS[g].label})`);
+  if (mine.length === 0) continue;
+  const labels = [...new Set(mine.map((r) => bandOf(r.sample).label))].join("; ");
+  console.log(`  ${g.padEnd(10)} in band ${mine.flatMap((r) => r.inBand).filter(Boolean).length}/${mine.length * 2}   (${labels})`);
 }
 const mean = (xs) => (xs.length ? (xs.reduce((s, x) => s + x, 0) / xs.length).toFixed(1) : "-");
 const bites = (g) => rows.filter((r) => r.sample.group === g && !r.a.moderated).map((r) => r.a.parts.bite);

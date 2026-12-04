@@ -91,7 +91,7 @@ export async function judgeShout(text: string, poseId: string, ports: JudgePorts
       }
       if (parsed) {
         if (parsed.moderation === "blocked") return { source: "ai", cached: false, j: parsed };
-        const comment = parsed.comment === "" || isBlocked(parsed.comment) ? houseComment(parsed.bite) : parsed.comment;
+        const comment = parsed.comment === "" || isBlocked(parsed.comment) ? houseComment(parsed.bite, contestant?.kind) : parsed.comment;
         const j = { ...parsed, comment };
         ports.cache?.put(key, j);
         return { source: "ai", cached: false, j };

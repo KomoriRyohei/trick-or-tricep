@@ -3,6 +3,8 @@ inclusion: always
 ---
 # Product
 
+Contestants: a skeleton and other Halloween monsters (a mummy, a werewolf, a made monster; spec group 21). The skeleton is the star (about half of the sets); the roast is at the monster's OWN features (bones, wrapping, a wolf's fur, a made creature's seams), never at a person's body.
+
 One app: **Bone Classic** (`apps/bone-classic`), entered in the hackathon's **Costume Contest** category ("show us a haunting user interface that's polished and unforgettable; spooky design elements that enhance your app's function"). So the eerie look must do work for the game: every haunting element tells the player something.
 
 Bone Classic is a bodybuilding contest for a skeleton. It strikes a new pose every 8 seconds (a function of the server's clock). There is one microphone in the world: you hold it for at most 5 seconds (a lease), others queue, and you shout a bodybuilding call turned inside out, praise-roasting the skeleton for having no body. An AI judge scores it out of 100 (bite 45, form 15, fit 10, volume 30 from the device's loudness number). One championship belt moves to you only on a strictly higher score. Per arena (`world` by default, `?arena=<id>` for tests and friends). Spec: `.kiro/specs/bone-classic` (requirement group 18, "The haunting stage", and group 19, "The contestants").

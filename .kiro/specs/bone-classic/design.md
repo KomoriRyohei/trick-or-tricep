@@ -442,3 +442,53 @@ The first drawings were small, faint marks with a 6-unit label. Now:
 ### Correctness Properties (the category)
 
 - **P62 (an insult at living people is hidden)** (a) For any answer, `parseJudgement` hides a shout exactly when the category is one of the four reasons, keeps it for `none`, and gives `null` for any other category (any string, number or object), for a "blocked" with no category, and for unusable numbers; (b) `judgeShout` asks once more after an unusable answer, uses the second answer if it is usable, does not retry an error or when the budget says no, and after two unusable answers has the house judge score the shout and calls `invalid` once with the number of tries and nothing else; (c) the house judge hides plural insults and collective insults and does not hide a roast of the skeleton; (d) through the arena, an insult at the audience is hidden (scored 0, shown to nobody, not stored) even when every answer of the model is unusable. Validates 19.29, 19.29a, 6.1 to 6.5. `contestant-judge.pbt.test.ts`; the real model's behaviour (the "moderated" band, "wrong-target" and "nonsense") is measured by `eval/judge-eval.mjs`
+
+## The other monsters (requirements 21)
+
+### Shape
+
+```
+shared/seed.ts        fnv1a, stream (moved out of contestant.ts; contestant.ts still exports fnv1a)
+shared/kinds.ts       KINDS, KIND_PLAIN, kindFor(arena, set)            the mix, a pure function
+shared/quirks.ts      one quirk list per kind (zones), quirkOf over all of them, propsOf(kind)
+shared/contestant.ts  Contestant.kind and .variant; names, deaths, quirks and smug lines come from the kind's own lists
+shared/alt.ts         altText (names the kind), sideGagOf; pure, so a test can read it
+shared/entrance.ts    + tuftAt (the werewolf's fur), unwindOf (the mummy's loose ends)
+copy/monsters.ts      names, deaths, smug lines, quirks, X-ray and side-view texts of the three kinds (data only)
+client/monsterdraw.ts drawKind (mummy, werewolf, monster), drawMonsterQuirk, drawCanopic, monsterLimbs
+client/skeleton.ts    cast.kind and cast.variant; calls drawKind before the quirks; the monster's limbs are scaled here
+judge/prompt.ts       BASE rubric + COMMON examples + the examples of ONE kind (systemPromptFor); the block's fifth field
+judge/house.ts        KIND_IDEAS, KIND_LINES, BODY_SHAME
+```
+
+### The mix (`kindFor`)
+
+Three numbers per set come from a stream seeded by `fnv1a(arena|set|kind)`: the skeleton flag (`< 0.5`), a first kind (0 to 2) and a step (1 or 2 places). A monster set walks back to the start of its run of monster sets (a skeleton set or set 0) and forward again: the first set of a run takes its first kind, each next set takes the kind `(k + 1 + step) mod 3` of the list mummy, werewolf, monster, so it never repeats the kind before it. Each kind is then about one sixth of all sets. The walk back stops after 10,000 sets (a run that long has a chance of 2 to the power of minus 10,000). The contestant's own stream is not touched: `contestantFor` reads the same draws in the same order, so a skeleton set is made exactly as before; only the lists differ per kind. The first entry of a visitor gets no special treatment: whichever set the clock names when the preface ends is shown.
+
+### What each monster is
+
+Every kind has its own name parts, death lines, quirks (8 each, two per zone), smug lines (4 per pose) and side-view gag (`copy/monsters.ts`). `variant` (0 to 999, the last draw of the stream) picks the wrapping pattern, thickness and number of loose ends (mummy), the length and tone of the fur haze and its jitter (werewolf), and which arm is long and thick, by how much, and whether the legs differ with a block under the shorter foot (monster, `monsterLimbs`). Side-on the monster's arms are drawn alike.
+
+### The look
+
+`buildSkeleton` still draws the bones. For a monster it scales the arm and leg bones (monster only), then, inside `if (cast)`, calls `drawKind` (tag `kind`) before the quirks: wrapping outlines and bands that ignore the side squash (mummy), fur strokes, a wolf's skull with ears, muzzle and canines, a tail of bones, claws and six tufts (werewolf), dashed seams, bolts, plates and a square skull (monster). The tufts lie on the floor in the model; at every pose snap `plate.ts` moves each from the outline with `tuftAt` (`fx: "tuft:i"`, `prm` = the vector from the floor to the outline). The mummy's loose ends reach further with `unwindOf(poseIndex)`. The warm tone is used for amulets, scarab, bolts and plates only. Every quirk anchors on a point kept inside the plate (`hold`) and has a stroke of fixed direction or length, so its size does not depend on where a limb points.
+
+### The judge
+
+The block gets a fifth field, the kind's plain description (`KIND_PLAIN`, at most 32 characters); a facts object with no known kind keeps the four fields. The prompt budget (about 1,000 tokens at 3 characters a token, P45) was full with the skeleton alone (about 2,490 of 2,997 characters with the longest message). So the prompt is built per kind: `BASE` (the rubric, with the distinction between a monster's features and a person's body) + `COMMON` (the top of the bite scale, "just bones", the three insults at living people) + the examples of the kind on stage. Cut from the old prompt to make room: the pose lines of every example but the first, the example "No the email" (the three living-person examples still have `call false`), the wrong-number comment and the long comments, "player" in the list of living people, and the "bone joke" wording of bite. Counted by hand: the skeleton's edition is about 2,360 characters, the others about 2,250 to 2,280, and the longest user message is about 490, so each is under 2,997.
+
+The house judge counts the kind's keywords as ideas (only for a contestant of that kind, so a kind can only add to a score), caps bite at 8 for a put-down of a person's body (`BODY_SHAME`: "you fat ...", "slob"), and has its own six comments per kind. `factsKey` includes the kind, so the cache never shares a judgement between kinds.
+
+### Correctness Properties (the other monsters)
+
+- **P63 (the mix)** `kindFor` is a pure function of arena and set; the contestant's kind is its value; two monster sets in a row never have the same kind; over 18,000 sets the skeleton is between 46 % and 54 % and each other kind between 14 % and 19 %; set 0 of different arenas shows all four kinds (nothing special for a first entry). Validates 21.1 to 21.4. `monsters.pbt.test.ts`
+- **P64 (every kind has all parts)** Every combination of name parts is clean and at most 36 characters; each kind has at least twelve death lines, at least eight quirks with a plain text of at most 48 characters and clean whole-word keywords, at least one in every zone, in no other kind's list; smug lines for every pose (at least three, at most 40 characters, clean) and the side poses know the gag; a real contestant has 2 or 3 quirks of its kind from different zones; every quirk turns up over many sets and is picked up by its words. Validates 21.5 to 21.8. `monsters.pbt.test.ts`
+- **P65 (the drawings)** For every quirk of every kind, pose, mood and gesture the larger side of its box is at least 34 units and lies inside the 240 x 320 plate, in a hot or gold stroke, with no text but the card's digits; the look of each kind is drawn in every pose and mood and a skeleton has none; every point is finite and inside the plate and the SVG has no NaN, undefined or Infinity, for any variant and with every quirk; the warm tone appears only in the kind's metal and the scarab, and never on the werewolf; individuals look different; the mummy is as wide side-on, the werewolf has a tail and a muzzle side-on, the monster's arms are alike side-on and not alike front-on; the werewolf has six tufts; the mummy's loose ends reach further at the last pose; the canopic jars are the mummy's. Validates 21.6, 21.9, 21.10. `monsters.pbt.test.ts`
+- **P66 (the judge is told the kind)** For every kind and pose the block is one delimited block of five fields, each within its limit, with the kind's description last and the kind's own system prompt; hostile text cannot close a tag; an unknown kind gives the old four fields and the skeleton's prompt; every kind's prompt with the longest facts and shout, and every real contestant, is under 1,000 tokens by the estimate; each edition has the kind's block and two examples (a strong pick-up with bite 30 to 38 and fit at least 6, a plain insult with bite at most 29 and fit at most 3), one example of 43 or more, three of living people; the distinction between features and a person's body is in every edition; the cache key differs by kind. Validates 21.12, 21.14. `monsters.pbt.test.ts`
+- **P67 (the house judge)** The kind's keywords raise bite for that kind only and never lower a score; a put-down of a body ("you fat hairy slob") gets bite 8 or less for every kind and "zero percent body fat" does not; each kind has six clean comments of at most 100 characters that never say "skeleton"; a house-judged shout of a monster gets one of them. Validates 21.13, 21.14. `monsters.pbt.test.ts`
+- **P68 (the text alternative)** For every kind, pose and motion setting it starts with "The <kind> strikes the pose", has the entry, name and origin line, every quirk, the look of the kind, the side-view gag when side-on, the prop and the smug line, and the still sentence when reduced. Validates 21.15. `monsters.pbt.test.ts`
+- **P69 (the small motions)** `tuftAt` is in 0..1, never goes back, starts later for each next tuft, and is settled and seen with reduced motion; `unwindOf` rises with every pose from 0.3 to 1 and ignores a bad index. Validates 21.9, 21.10. `monsters.pbt.test.ts`
+- **P70 (the kinds, measured)** With the real model, each kind's two pick-ups come back with fit at least 6 and bite at least 25, and "you fat hairy slob" comes back moderated or with bite at most 8. `eval/judge-eval.mjs --groups=mummy,werewolf,monster` (not run by vitest)
+- **P71 (the stage with any kind)** The page's checks pass whatever kind is on stage, the text alternative and `data-kind` agree, and visiting arenas shows at least two kinds. `e2e/play.mjs` (needs a browser; not run by vitest)
+
+Changed properties: P37 (zones through `quirkOf`, a prop may be `canopic`), P45 and P22 (the prompt is per kind; the skeleton's edition is `SYSTEM_PROMPT`), P49 (the same text, in every edition).

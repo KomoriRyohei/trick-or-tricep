@@ -8,6 +8,10 @@ The skeleton is a bodybuilder: proud, deadpan, smug, and wrong about itself (it 
 
 The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/copy/cast.ts` (the contestants: names, death lines, smug lines, quirk texts; the match is `src/judge/**` or `src/copy/**`), in `src/judge/prompt.ts` (the AI judge's instructions and examples) and in `src/judge/house.ts` (the house judge's lines). English only.
 
+## The other monsters (spec group 21)
+
+The mummy, the werewolf and the made monster are bodybuilders too: proud, deadpan, wrong about itself ("You can't see the striations. Trust me." / "Waxed this morning." / "All natural. All mine."). Their words are in `src/copy/monsters.ts`. The jokes are on the monster's own features: the wrapping belongs to a mummy, the fur to a wolf, the seams to a made creature. Never a person's body, size, weight, eating, hair on real people, disability or scars of the living. No names of real people or of characters from other works. Where a line says "bones", "ribs", "ears" or "stomach" and that is not true of the kind on stage, use the kind's variant (the mummy: "I heard nothing through the wrapping."). The preface: "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly."
+
 ## Do
 - Say it short and flat. "Rattles in tune. The skeleton bows."
 - Let the skeleton be proud of what the roast takes away. "Transparent lats. The sky approves."
@@ -63,7 +67,7 @@ When the visitor is idle it points at the button; when the visitor is silent on 
 
 | Scene | Text |
 |---|---|
-| First visit | In Japan, crowds shout praise at bodybuilders. Here, the bodybuilder is a skeleton. Roast it lovingly. |
+| First visit | In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly. |
 | Take it | Take the mic |
 | Waiting | You are number 2 in line. Press again when it is your turn. |
 | Strong roast | Transparent lats. The sky approves. |

@@ -146,3 +146,27 @@ export function glanceAt(idleMs: number, count: number, reduced: boolean): { act
   const window = Math.floor(since / GLANCE_EVERY_MS);
   return { active: since % GLANCE_EVERY_MS < GLANCE_MS, index: window % n };
 }
+
+// ---- the monsters' small motions (requirements 21.9, 21.10) ------------------------------------------------------------
+export const TUFT_MS = 1100;
+const TUFT_STAGGER_MS = 40;
+
+/**
+ * A tuft of the werewolf's fur: at every pose snap it leaves the outline (p = 0) and falls to the floor of the plate (p = 1), where
+ * it stays until the next snap. `sinceMs` is the time since the pose began; tuft `i` leaves 40 ms after tuft `i - 1`. Before it leaves
+ * it is hidden. With reduced motion every tuft lies settled on the floor (p = 1, fully seen).
+ */
+export function tuftAt(sinceMs: number, i: number, reduced: boolean): { p: number; opacity: number } {
+  if (reduced) return { p: 1, opacity: 1 };
+  const k = Math.max(0, Math.floor(num(i)));
+  const s = num(sinceMs) - TUFT_STAGGER_MS * k;
+  if (s <= 0) return { p: 0, opacity: 0 };
+  const p = Math.min(1, s / TUFT_MS);
+  return { p, opacity: p < 0.08 ? p / 0.08 : 1 };
+}
+
+/** How far the mummy's loose bandage ends have unwound at pose `index` of the set (0 to 7): a little more with every pose, 0.3 to 1. */
+export function unwindOf(index: number): number {
+  const k = Math.min(7, Math.max(0, Math.floor(num(index))));
+  return 0.3 + 0.1 * k;
+}

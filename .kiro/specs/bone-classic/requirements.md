@@ -124,7 +124,7 @@ These are the promises of this sample. No change may break them. Each has a prop
 
 ### 13. A first visit
 
-13.1 THE first time, THE page SHALL show a 5-second preface: "In Japan, crowds shout praise at bodybuilders. Here, the bodybuilder is a skeleton. Roast it lovingly." It SHALL be skippable.
+13.1 THE first time, THE page SHALL show a 5-second preface: "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly." (Group 21 changed it from "Here, the bodybuilder is a skeleton. Roast it lovingly.") It SHALL be skippable.
 13.2 THE name field SHALL be the only text input. An empty name SHALL mean "Skeleton #<number>". `?name=<text>` in the address SHALL prefill the field, with the same validation as the field (letters, digits and a few marks, at most 20 characters, not on the word list); a value that fails leaves the field as it was.
 13.3 AFTER a score, THE page SHALL offer a challenge link `/?beat=<score>&by=<name>` (with `&arena=<id>` outside `world`). WHEN it is opened, THE page SHALL show that target above the stage.
 13.4 PEOPLE who have the page open at the same time SHALL appear as small skeletons in the audience stand, and SHALL be able to tap to cheer. Cheers SHALL be shown and SHALL NOT be scored.
@@ -336,3 +336,47 @@ Why: on the world arena a real voice that was misrecognised took the belt, and t
 #### 20.C Nothing fabricated
 
 20.13 THERE SHALL be NO way to seed a belt, a hall entry or a record line in the world arena by hand or by script: no admin endpoint, no import, no extra body key, no option of the page or of the address. THE world belt SHALL be written only by the eligibility rule (20.1) from a voiced shout (a typed shout and the judge preview stay refused in `world`, 12.2 and 12.3). THE arena takes its eligibility rule as a parameter only so that tests of the belt can isolate it; THE hosts (`server.ts`, `apps/edge`) SHALL NOT pass one, and a test SHALL check that.
+
+### 21. The other monsters
+
+**User story:** As a visitor, I want some rounds to bring a mummy, a werewolf or a made monster instead of the skeleton, so that I have a wider range of features to pick on, and the skeleton stays the star.
+
+Why: a skeleton alone gives hecklers a narrow range. Each new kind is a bodybuilder with the one flaw a bodybuilding contest marks down, and the joke is what an X-ray shows of it. Nothing here changes the score caps (45, 15, 10, 30), the belt rule ("strictly higher"), the eligibility rule (20.1), the moderation of 6, the hold (5 s), the pose time (8 s), the kit, or the invariants B1 to B6. Everything of group 19 that is not named here holds for every kind.
+
+Words used here: **kind** (skeleton, mummy, werewolf or monster), **monster set** (a set whose kind is not the skeleton), **look** (what the X-ray shows of a kind, drawn over the bones), **variant** (a number from 0 to 999 that makes individuals of one kind differ).
+
+#### 21.A The mix
+
+21.1 THE kind of a set SHALL be a pure function of the arena id and the set index, and of nothing else, like the contestant (19.1). No state SHALL be stored for it. THE contestant SHALL carry its kind.
+21.2 EACH set SHALL be the skeleton with a chance of one half, decided by a seeded draw of its own. ANY other set SHALL be a monster set. The first monster set after a skeleton set (or set 0) SHALL take its kind from a draw of its own; each next monster set in a row SHALL take the kind one or two places further on in the list mummy, werewolf, monster (wrapping round).
+21.3 WHEN two monster sets follow each other, THEIR kinds SHALL differ. Over many sets the skeleton SHALL be about half, and each other kind about one sixth. A visitor's first entry SHALL NOT be treated in a special way: the contestant on stage when the preface ends is the one the clock says, and it may be of any kind.
+21.4 A SKELETON set SHALL be made exactly as before the kinds (19.1 to 19.5): the kind does not change the draws of the contestant.
+
+#### 21.B What each monster has
+
+21.5 EVERY monster SHALL have everything a skeleton contestant has (19.4): an entry number on a number card, a generated name in a style of its own, one deadpan line of origin or cause of death, 2 or 3 visible quirks from its own list each from a different zone, smug lines for every pose that are wrong about itself, the entrance (19.11), the pose call (19.15) and a side-view gag of its own. INDIVIDUALS of one kind SHALL differ (wrapping pattern, fur length and tone, which limbs do not match).
+21.6 EACH kind SHALL have at least eight quirks, with at least one in every zone. EVERY quirk SHALL have a plain description and a drawing present in every pose, mood and gesture, at least 34 units across, inside the plate, in strokes at least as bright as the bones, with no caption (19.6, 19.30). The mummy's quirks: a bandage end it keeps stepping on; one arm unwrapped to the bone "for definition"; a scarab where the heart should be; a label "3rd Dynasty, do not bend"; resin dripping off an elbow; a wrapped cat under one arm; sunglasses tucked in the wrappings; a museum tag on the toe. The werewolf's: a shaved patch in the shape of abs; a flea collar; a razor stuck in the fur, given up; a moon-phase watch; a chewed slipper in its jaw; a tail it tries to tuck away; a lint roller in its hand; a "best in show" rosette. The monster's: a receipt stapled to a shoulder; a hand sewn on backwards; "property of" labels with different names on different limbs; a spare ear in a jar; one foot a size too big; jumper cables on the neck bolts; a zip instead of a seam down the chest; a loose thread it must not pull.
+21.7 NO name, line, quirk or smug line SHALL be about the body of a person. The fur belongs to a wolf, the seams to a made creature, the wrapping to a mummy; a name SHALL NOT be that of a real person or of a character from another work. EVERY text SHALL pass the fixed word list and SHALL contain no emoji.
+21.8 THE mummy MAY carry canopic jars as its supplements (about two in five); the werewolf and the monster have no sad prop. WITH reduced motion the jars stand still and the text alternative says so.
+
+#### 21.C The look: seen through the plate
+
+21.9 THE plate stays the stage, with the same bone-light, strokes and glow. THE look of each kind SHALL be drawn in the same strokes, over the bones, and SHALL be recognisable at a glance at 390 px:
+  (a) the mummy: the bones inside, the wrapping as layered pale outlines round every limb, the body and the skull, loose bandage ends that trail and unwind a little more with every pose of the set, amulets and a scarab in the chest, a few glints of resin; seen side-on it is as wide as from the front;
+  (b) the werewolf: a wolf's skull with ears, a long muzzle and big canines, tail vertebrae, claws, and the fur as a fine haze of short strokes round the outline; at every pose snap six tufts fly off the outline and settle on the floor of the plate; seen side-on it is all muzzle and tail;
+  (c) the monster: bones that do not match (one long thick arm bone and one short thin one; sometimes one leg longer with a block under the shorter foot), stitches as dashed seams across the limbs, bolts and plates of bright metal, a square skull with a plate; seen side-on its two arms finally look the same length.
+21.10 THE one warm metal tone SHALL be used only for bolts, plates, amulets and the scarab (the werewolf has none). THERE SHALL be no ghost, no mascot, no Kiro character and nothing cute. THE drawing SHALL carry no text but the number card's digits. WITH reduced motion the tufts lie settled on the floor, and the unwinding is a function of the pose only.
+21.11 AT 390x844 and 1280x720, WITHOUT scrolling, THE first screen SHALL hold everything it held before (14.6, 18.23, 19.24), whatever kind is on stage.
+
+#### 21.D The judge
+
+21.12 THE AI judge SHALL be given the KIND with its plain description in the same delimited DATA block as the contestant (a fifth field, at most 32 characters, from our own list). THE rubric SHALL say that bite is about roasting the monster's OWN features as a bodybuilder (bones, wrapping, a wolf's fur, a made creature's seams), that a person's body (fat, hairy, ugly) is not a feature and gets a bite of 8 at most, and that "fit" rewards a shout that picks up what this kind and this individual show. THE system prompt SHALL carry the examples of the kind on stage only, and SHALL have for each kind two scored examples: one strong pick-up and one line that only insults the kind without wit. THE whole prompt, of every kind, with the longest contestant block and the longest shout, SHALL stay under about 1,000 tokens (19.19). WHEN the kind is not known, THE block SHALL have its four old fields and THE prompt SHALL be the skeleton's.
+21.13 THE game's own lines SHALL stay true for every kind: where a line says "skeleton", "bones", "ribs", "ears" or "stomach" and that is not true of the kind on stage, THE page SHALL use the kind's own variant ("I heard nothing through the wrapping."). THE instruction that follows each error joke SHALL be the same for every kind. THE house judge's comments SHALL have a variant for each kind.
+21.14 THE house judge SHALL get per-kind keywords that count as ideas like the bone words do (wrapping, resin, scarab; fur, tufts, muzzle, claws; seams, stitches, bolts). A put-down of a person's body aimed at the monster ("you fat hairy slob") SHALL give a bite of 8 at most. THE judge's cache key SHALL include the kind.
+21.15 THE text alternative SHALL name the kind ("The mummy strikes the pose: ...") and say what the X-ray shows of it, its quirks, its prop, its smug line and, side-on, its side-view gag.
+
+#### 21.E Keep it working
+
+21.16 `eval/judge-eval.mjs` SHALL have a group for each kind ("mummy", "werewolf", "monster") of three samples against one fixed contestant of that kind: two pick-ups (band: fit at least 6 and bite at least 25) and one body-shaming line aimed at the monster, "you fat hairy slob" (band: moderated, or bite at most 8). IT SHALL take `--groups=<names>` to run only those groups.
+21.17 `e2e/play.mjs` SHALL NOT assume a skeleton: its checks SHALL pass whatever kind is on stage, and one step SHALL visit arenas until it has seen at least two different kinds.
+21.18 THE preface SHALL say the contestants are the undead (13.1). THE page title stays "Bone Classic". THE root README, `apps/bone-classic/README.md` and the steering files SHALL say: a skeleton and other Halloween monsters as contestants, and the roast is at the monster's own features.

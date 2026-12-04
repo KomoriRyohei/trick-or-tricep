@@ -1,5 +1,6 @@
 import { en } from "../copy/en.ts";
 import { challengeLink, challengeVerdict, readChallenge } from "../shared/challenge.ts";
+import { contestantAt } from "../shared/contestant.ts";
 import { loudFrom } from "../shared/loudness.ts";
 import { cleanName } from "../shared/names.ts";
 import { readParams } from "../shared/params.ts";
@@ -99,6 +100,13 @@ function say(text: string | null): void {
   drawPlateText();
 }
 const plate = createPlate({ now: () => Date.now() + offset, sound, reduced: () => motionQuery.matches, announce, say, arena: params.arena, speak: (text) => sound.speak(text), hush: () => sound.hush() });
+
+/**
+ * The joke of an error. The skeleton's own, or the one of the kind on stage when the joke is about its body ("I heard nothing
+ * through the wrapping."). The instruction that follows it is the same for every kind (requirements 21.13).
+ */
+type JokeKey = "quiet" | "nothingHeard" | "moderated" | "noRecognition" | "judgeResting" | "notACall";
+const jokeOf = (key: JokeKey): string => en.kindJokes[contestantAt(params.arena, Date.now() + offset).kind]?.[key] ?? en.trouble[key].joke;
 
 function drawStand(): void {
   const a = view?.audience;
@@ -332,15 +340,15 @@ function showResult(r: ShoutResult): void {
     link.hidden = true;
   }
   // the skeleton's joke, then in plain words what happened and what to do (voice.md: the joke is on the skeleton)
-  if (r.moderated) setTrouble(en.trouble.moderated.joke, en.trouble.moderated.plain, false);
-  else if (r.empty) setTrouble(en.trouble.nothingHeard.joke, en.trouble.nothingHeard.plain, false);
+  if (r.moderated) setTrouble(jokeOf("moderated"), en.trouble.moderated.plain, false);
+  else if (r.empty) setTrouble(jokeOf("nothingHeard"), en.trouble.nothingHeard.plain, false);
   // the words did not make sense as a call: the score is shown, the belt stays, nothing is entered (requirements 20.4)
-  else if (r.entered === false) setTrouble(en.trouble.notACall.joke, en.trouble.notACall.plain, false);
-  else if (r.parts.volume < QUIET_VOLUME) setTrouble(en.trouble.quiet.joke, en.trouble.quiet.plain, false);
+  else if (r.entered === false) setTrouble(jokeOf("notACall"), en.trouble.notACall.plain, false);
+  else if (r.parts.volume < QUIET_VOLUME) setTrouble(jokeOf("quiet"), en.trouble.quiet.plain, false);
   else setStatus(en.status.idle, false);
   const rest = $("judgeNote");
   rest.hidden = !(r.judge === "house" && !r.moderated && !r.empty);
-  rest.textContent = rest.hidden ? "" : `${en.trouble.judgeResting.joke} ${en.trouble.judgeResting.plain}`;
+  rest.textContent = rest.hidden ? "" : `${jokeOf("judgeResting")} ${en.trouble.judgeResting.plain}`;
   if (challenge) drawChallenge(r.total);
   // the plate: a moderated shout turns the skeleton's back; otherwise the ribs sound the score, then the belt moves or the skeleton shrugs
   if (r.moderated) {
@@ -460,7 +468,7 @@ async function press(): Promise<void> {
   drawNotice();
   if (support.kind === "none") {
     phase = "idle";
-    setTrouble(en.trouble.noRecognition.joke, en.trouble.noRecognition.plain, false);
+    setTrouble(jokeOf("noRecognition"), en.trouble.noRecognition.plain, false);
     drawButton();
     return;
   }

@@ -8,9 +8,13 @@
  * rib xylophone (shared/xylophone.ts). A contestant (requirements 19) adds quirks, a prop, a number card and, in three poses,
  * an act; seen side-on the body is nearly one thin line while the skull, the card and the quirks keep their size.
  */
+import { unwindOf } from "../shared/entrance.ts";
 import { chestLift, chinDeg, puffOf, type Gaze, type Mood } from "../shared/haunt.ts";
-import { isQuirkId } from "../shared/quirks.ts";
+import { isKind, type Kind } from "../shared/kinds.ts";
+import { POSES } from "../shared/poses.ts";
+import { isMonsterQuirkId, isQuirkId } from "../shared/quirks.ts";
 import { COLLAR_BAR, RIB_PAIRS } from "../shared/xylophone.ts";
+import { drawCanopic, drawKind, drawMonsterQuirk, monsterLimbs } from "./monsterdraw.ts";
 import { drawAct, drawCard, drawProp, drawQuirk, type Limb, type P, type QCtx } from "./quirkdraw.ts";
 
 export const VIEW_W = 240;
@@ -143,6 +147,10 @@ export interface SkeletonCast {
   number: number;
   card: "pinned" | "held";
   prop: string | null;
+  /** The kind (requirements 21). Left out, or not a known kind, it is a skeleton. */
+  kind?: string;
+  /** Makes individuals of one kind differ (0 to 999). */
+  variant?: number;
 }
 
 export interface BuildOptions {
@@ -183,6 +191,10 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   const quirkIds = new Set((cast?.quirks ?? []).filter(isQuirkId));
   const unevenArms = quirkIds.has("uneven-arms");
   const noFinger = quirkIds.has("missing-finger");
+  const kind: Kind = cast && isKind(cast.kind) ? cast.kind : "skeleton";
+  const variant = Math.abs(Math.floor(finite(cast?.variant ?? 0, 0))) % 1000;
+  // the monster's limbs do not match: one arm long and thick, one short and thin, sometimes one leg longer (requirements 21.9)
+  const limbs = kind === "monster" ? monsterLimbs(variant, side) : null;
 
   const lines: Line[] = [];
   const circles: Circle[] = [];
@@ -276,18 +288,19 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     const shoulder = { x: CX + s * sx, y: sy };
     const ua = rad(st.upper[i]!);
     const fa = rad(st.fore[i]!);
-    const stretch = unevenArms && s === -1 ? 1.4 : 1;
+    const stretch = unevenArms && s === -1 ? 1.4 : (limbs?.arm[i!] ?? 1);
+    const thick = limbs?.armW[i!] ?? 1;
     const elbow = { x: shoulder.x + s * Math.sin(ua) * 44 * stretch, y: shoulder.y + Math.cos(ua) * 44 * stretch };
     const wrist = { x: elbow.x + s * Math.sin(fa) * 38 * stretch, y: elbow.y + Math.cos(fa) * 38 * stretch };
     armAt[s] = { a: shoulder, b: elbow, c: wrist };
-    longBone(shoulder.x, shoulder.y, elbow.x, elbow.y, 3.6, 5.2, 4.4, "arms");
+    longBone(shoulder.x, shoulder.y, elbow.x, elbow.y, 3.6 * thick, 5.2 * thick, 4.4 * thick, "arms");
     const len = Math.hypot(wrist.x - elbow.x, wrist.y - elbow.y) || 1;
     const dx = (wrist.x - elbow.x) / len;
     const dy = (wrist.y - elbow.y) / len;
     const nx = -dy;
     const ny = dx;
-    line(elbow.x + nx * 1.5, elbow.y + ny * 1.5, wrist.x + nx * 1.2, wrist.y + ny * 1.2, 2.2, "arms");
-    line(elbow.x - nx * 1.5, elbow.y - ny * 1.5, wrist.x - nx * 1.2, wrist.y - ny * 1.2, 2.2, "arms");
+    line(elbow.x + nx * 1.5, elbow.y + ny * 1.5, wrist.x + nx * 1.2, wrist.y + ny * 1.2, 2.2 * thick, "arms");
+    line(elbow.x - nx * 1.5, elbow.y - ny * 1.5, wrist.x - nx * 1.2, wrist.y - ny * 1.2, 2.2 * thick, "arms");
     knob(wrist.x, wrist.y, 3.2, nx, ny, "arms");
     // the quirk "missing finger" draws a bigger left hand of its own (client/quirkdraw.ts)
     if (noFinger && s === -1) {
@@ -329,9 +342,10 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   for (const [s, i] of sides) {
     const hip = { x: CX + s * hipX, y: hipY };
     const ta = rad(st.legs[i]!);
-    const knee = { x: hip.x + s * Math.sin(ta) * 58, y: hip.y + Math.cos(ta) * 58 };
+    const lk = limbs?.leg[i!] ?? 1;
+    const knee = { x: hip.x + s * Math.sin(ta) * 58 * lk, y: hip.y + Math.cos(ta) * 58 * lk };
     const sa = rad(st.legs[i]! * 0.4);
-    const ankle = { x: knee.x + s * Math.sin(sa) * 56, y: knee.y + Math.cos(sa) * 56 };
+    const ankle = { x: knee.x + s * Math.sin(sa) * 56 * lk, y: knee.y + Math.cos(sa) * 56 * lk };
     legAt[s] = { a: hip, b: knee, c: ankle };
     longBone(hip.x, hip.y, knee.x, knee.y, 4.6, 5.4, 5.2, "legs");
     const len = Math.hypot(ankle.x - knee.x, ankle.y - knee.y) || 1;
@@ -443,16 +457,28 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     Z,
   };
   if (cast) {
+    // what the X-ray shows of a mummy, a werewolf or a monster: over the bones, under the quirks (requirements 21)
+    if (kind !== "skeleton") {
+      curQ = "kind";
+      drawKind(kind, ctx, { variant, unwind: unwindOf(Math.max(0, POSES.findIndex((p) => p.id === poseId))), quirks: quirkIds, limbs });
+    }
     for (const id of quirkIds) {
       curQ = id;
-      drawQuirk(id, ctx);
+      if (isMonsterQuirkId(id)) drawMonsterQuirk(id, ctx);
+      else drawQuirk(id, ctx);
     }
     if (cast.prop !== null && ["shaker", "towel", "oil"].includes(cast.prop)) {
       curQ = `prop:${cast.prop}`;
       drawProp(cast.prop, ctx);
+    } else if (cast.prop === "canopic" && kind === "mummy") {
+      curQ = "prop:canopic";
+      drawCanopic(ctx);
     }
-    curQ = "act";
-    drawAct(poseId, ctx);
+    // the fool's act of the three poses is the skeleton's own
+    if (kind === "skeleton") {
+      curQ = "act";
+      drawAct(poseId, ctx);
+    }
     curQ = "card";
     drawCard(cast.number, cast.card, ctx);
     curQ = undefined;

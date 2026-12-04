@@ -95,6 +95,8 @@ async function step(name, fn) {
 const expectThat = (cond, what) => { if (!cond) throw new Error(what); };
 const url = (me, extra = "") => `${base}/?arena=${arena}&me=${me}${extra}`;
 const stateOf = async () => (await fetch(`${base}/api/state?arena=${arena}&me=e2e-viewer`)).json();
+/** The kind on stage, read from the text alternative ("The mummy strikes the pose: ..."), or null. Nothing here assumes a skeleton. */
+const kindOfLabel = (label) => /^The (skeleton|mummy|werewolf|monster) strikes the pose/.exec(label ?? "")?.[1] ?? null;
 
 let first;
 let target;
@@ -104,7 +106,7 @@ try {
   await step("the preface shows, says the words, and can be skipped", async () => {
     first = await open(url(`ann-${run}`, `&name=Ann&say=${enc(SHOUT)}&loud=60`));
     await first.until(`!document.getElementById("preface").hidden`, "the preface");
-    expectThat((await first.text("prefaceText")) === "In Japan, crowds shout praise at bodybuilders. Here, the bodybuilder is a skeleton. Roast it lovingly.", "the preface says something else");
+    expectThat((await first.text("prefaceText")) === "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly.", "the preface says something else");
     await first.js(`document.getElementById("skip").click()`);
     await first.ready();
   });
@@ -117,7 +119,7 @@ try {
     expectThat((await first.js(`document.querySelectorAll("input,textarea").length`)) === 1, "the page has a text box besides the name");
   });
 
-  await step("the plate says how to play before the first shout, the skeleton is drawn, the footer points nowhere else", async () => {
+  await step("the plate says how to play before the first shout, the figure is drawn (whatever kind is on stage), the footer points nowhere else", async () => {
     const steps = await first.text("howtoSteps");
     expectThat(/1 Take the mic\s*2 Shout a roast \(5 s\)\s*3 Beat the belt/.test(steps), `how-to steps: ${steps}`);
     // The example is written with the first pose from the server: wait for it for a moment.
@@ -153,7 +155,11 @@ try {
       expectThat(page.label.includes(`Entry number ${server.number}, ${server.name}.`) && page.label.includes("To be seen:"), `text alternative: ${page.label}`);
       const drawn = await first.js(`[...new Set([...document.querySelectorAll("#skeleton svg [data-q]")].map(e=>e.getAttribute("data-q")))]`);
       for (const q of server.quirks) expectThat(drawn.includes(q), `quirk ${q} is not drawn (${drawn.join(",")})`);
-      expectThat(drawn.includes("card"), "the number card is not drawn on the skeleton");
+      expectThat(drawn.includes("card"), "the number card is not drawn on the contestant");
+      const kind = kindOfLabel(page.label);
+      expectThat(kind !== null, `the text alternative does not name a kind: ${page.label}`);
+      expectThat((await first.js(`document.getElementById("skeleton").getAttribute("data-kind")`)) === kind, "the stage's data-kind does not match the text alternative");
+      if (kind !== "skeleton") expectThat(drawn.includes("kind"), `the ${kind}'s own look is not drawn (${drawn.join(",")})`);
       // the quirks are to be seen at a glance on a phone: each at least about 9% of the plate's width (8.5% allowed for rounding)
       const m = await first.sideways(390, 844);
       const plateWidth = m.stage.right - m.stage.left;
@@ -331,6 +337,26 @@ try {
     expectThat(s.hall.length === 0, "the hall has an entry");
     expectThat(!s.record.some((l) => /^attempt:/.test(l.text) || /not entered/.test(l.text)), `the public record shows it: ${JSON.stringify(s.record.map((l) => l.text))}`);
     expectThat(s.notEntered.length === 0 && !JSON.stringify(s).includes("the email"), "another visitor can see it");
+  });
+
+  await step("different arenas show different kinds: at least two kinds are seen, each with its card, its look and no console error (requirements 21.17)", async () => {
+    // each arena has its own contestant, and about half the sets are the skeleton, so a handful of arenas show at least two kinds
+    const seen = new Set();
+    for (let i = 0; i < 12 && seen.size < 2; i++) {
+      const page = await open(`${base}/?arena=${arena}-k${i}&me=kay-${run}-${i}`);
+      await page.ready();
+      await page.until(`document.querySelector("#skeleton svg")?.getAttribute("aria-label")?.includes("strikes the pose")`, "the figure");
+      const label = await page.js(`document.querySelector("#skeleton svg").getAttribute("aria-label")`);
+      const kind = kindOfLabel(label);
+      expectThat(kind !== null, `no kind in the text alternative: ${label}`);
+      expectThat((await page.js(`document.getElementById("skeleton").getAttribute("data-kind")`)) === kind, "data-kind and the text alternative disagree");
+      expectThat(await page.js(`document.querySelectorAll("#skeleton svg [data-g='head'] ellipse").length > 0 && document.querySelectorAll("#skeleton svg .glow").length === 22`), `the ${kind} has no skull or no rib keys`);
+      expectThat(await page.js(`document.querySelector('#skeleton svg [data-q="card"]') !== null`), `the ${kind} has no number card`);
+      if (kind !== "skeleton") expectThat(await page.js(`document.querySelector('#skeleton svg [data-q="kind"]') !== null`), `the ${kind}'s look is not drawn`);
+      seen.add(kind);
+    }
+    expectThat(seen.size >= 2, `only one kind seen in 12 arenas: ${[...seen].join(", ")}`);
+    console.log(`      (kinds seen: ${[...seen].join(", ")})`);
   });
 
   await step("no console errors on any page", async () => {

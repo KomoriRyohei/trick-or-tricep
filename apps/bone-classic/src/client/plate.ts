@@ -8,11 +8,10 @@ import {
   SNAP_MS, TREMBLE_MS, TURN_MS, beltFx, darkness, engraving, exampleIndex, fuseLeft, gazeFor, loudLook, moodAt, poseClock, prideOf, prideStep,
   rattleOffset, snapOffset, trembleX, type Gaze, type StageEvent,
 } from "../shared/haunt.ts";
-import { cast } from "../copy/cast.ts";
+import { altText as altTextOf } from "../shared/alt.ts";
 import { contestantAt, smugFor, type Contestant } from "../shared/contestant.ts";
-import { callAt, dropAt, entranceAt, entranceSince, glanceAt, glintAt, ribPopAt, swayAt } from "../shared/entrance.ts";
+import { callAt, dropAt, entranceAt, entranceSince, glanceAt, glintAt, ribPopAt, swayAt, tuftAt } from "../shared/entrance.ts";
 import { POSES, poseAt, setIndexAt } from "../shared/poses.ts";
-import { quirkOf } from "../shared/quirks.ts";
 import type { Parts } from "../shared/score.ts";
 import { SPEECH_LEVEL, cupDue, fingersFor, gestureAt, nudgeKind, secretTap } from "../shared/mischief.ts";
 import { SECRET_BARS, STEP_MS, freqOf, litSteps, stepsFor, type Step } from "../shared/xylophone.ts";
@@ -218,6 +217,7 @@ export function createPlate(o: PlateOptions): Plate {
 
   /** The card, the entry words and an announcement for a new contestant. */
   function showWho(c: Contestant): void {
+    host.setAttribute("data-kind", c.kind);
     cardNumber.textContent = en.card.no(c.number);
     cardName.textContent = c.name;
     cardDeath.textContent = c.death;
@@ -227,16 +227,11 @@ export function createPlate(o: PlateOptions): Plate {
 
   /** Everything the picture says, in words (requirements 19.6, 19.9, 19.10, 19.16). */
   function altText(c: Contestant, poseId: string, poseName: string, smug: string, red: boolean): string {
-    const parts = [en.alt.pose(poseName), en.alt.contestant(c.number, c.name, c.death), en.alt.quirks(c.quirks.map((q) => quirkOf(q).plain))];
-    if (STANCES[poseId]?.view === "side") parts.push(en.alt.side);
-    const misread = cast.misread[poseId];
-    if (misread) parts.push(misread);
-    const prop = c.prop === null ? undefined : cast.props[c.prop];
-    if (prop) parts.push(en.alt.prop(prop.plain));
-    parts.push(en.alt.smug(smug));
-    if (red) parts.push(prop ? prop.still : "", en.alt.still);
-    return parts.filter((s) => s !== "").join(" ");
+    return altTextOf(c, poseId, poseName, smug, red, STANCES[poseId]?.view === "side");
   }
+
+  /** The word for the contestant on stage in the plate's own lines ("The mummy turns its back."). */
+  const noun = (): string => who?.kind ?? "skeleton";
 
   /** A tap on the stage, or taking the microphone, ends the entrance. */
   function skip(): void {
@@ -336,8 +331,8 @@ export function createPlate(o: PlateOptions): Plate {
     const cup = cupDue(ts - silentSince, holding, red);
     if (cup !== cupSaid) {
       cupSaid = cup;
-      o.say(cup ? en.mischief.listen : null);
-      if (cup) o.announce(en.mischief.listen);
+      o.say(cup ? en.mischief.listenOf(noun()) : null);
+      if (cup) o.announce(en.mischief.listenOf(noun()));
     }
     const fingersUp = fingersFor(queue, red);
     let gesture: Gesture | undefined;
@@ -379,7 +374,7 @@ export function createPlate(o: PlateOptions): Plate {
       modelKey = key;
       const id = poseAt(t).pose.id;
       const label = altText(who, id, poseAt(t).pose.name, smug, red);
-      mount(buildSkeleton(id, pride, { mood, gaze: gazeCur, ...(gesture ? { gesture } : {}), ...(fingers !== undefined ? { fingers } : {}), look: eyes, ...(peek ? { peek } : {}), cast: { quirks: who.quirks, number: who.number, card: who.card, prop: who.prop } }), label);
+      mount(buildSkeleton(id, pride, { mood, gaze: gazeCur, ...(gesture ? { gesture } : {}), ...(fingers !== undefined ? { fingers } : {}), look: eyes, ...(peek ? { peek } : {}), cast: { quirks: who.quirks, number: who.number, card: who.card, prop: who.prop, kind: who.kind, variant: who.variant } }), label);
     }
     if (smug !== drawnSmug) {
       drawnSmug = smug;
@@ -504,6 +499,11 @@ export function createPlate(o: PlateOptions): Plate {
       } else if (f.kind === "sway") {
         const deg = swayAt(ts, red);
         put(`fx${n}`, f.el, "transform", deg === 0 ? "" : `rotate(${deg.toFixed(2)} ${f.p[0] ?? 0} ${f.p[1] ?? 0})`);
+      } else if (f.kind === "tuft") {
+        // the werewolf's fur: at every pose snap a tuft leaves the outline and settles on the floor (still: settled)
+        const tu = tuftAt(clock.sinceMs, f.i, red);
+        put(`fx${n}`, f.el, "transform", tu.p >= 1 ? "" : `translate(${((f.p[0] ?? 0) * (1 - tu.p)).toFixed(1)} ${((f.p[1] ?? 0) * (1 - tu.p * tu.p)).toFixed(1)})`);
+        put(`fo${n}`, f.el, "opacity", tu.opacity >= 1 ? "" : tu.opacity.toFixed(2));
       } else if (f.kind === "pop") {
         const pp = popOn ? ribPopAt(clock.sinceMs, red) : { dx: 0, dy: 0, rot: 0 };
         put(`fx${n}`, f.el, "transform", pp.dx === 0 && pp.rot === 0 ? "" : `translate(${pp.dx.toFixed(2)} ${pp.dy.toFixed(2)}) rotate(${pp.rot.toFixed(2)} ${f.p[0] ?? 0} ${f.p[1] ?? 0})`);
@@ -627,11 +627,11 @@ export function createPlate(o: PlateOptions): Plate {
     },
     kept(beltScore) {
       event = { kind: "kept", at: Math.max(performance.now(), scoreEnd) };
-      o.announce(en.plate.kept(beltScore));
+      o.announce(en.plate.keptOf(noun(), beltScore));
     },
     refuse() {
       event = { kind: "refused", at: performance.now() };
-      o.announce(en.plate.turned);
+      o.announce(en.plate.turnedOf(noun()));
     },
     setAudience(n, total) {
       if (n !== shown) {

@@ -1,4 +1,5 @@
 import { findPickup, type Contestant } from "../shared/contestant.ts";
+import type { Kind } from "../shared/kinds.ts";
 import { poseById, POSES } from "../shared/poses.ts";
 import { MAX } from "../shared/score.ts";
 import type { Judgement } from "./parse.ts";
@@ -19,6 +20,30 @@ const IDEAS: readonly RegExp[] = [
   /draft|breeze|whistl|wind (goes|blows|through)/,
   /ghost|haunt|spook/,
 ];
+/**
+ * Ideas that roast one kind of monster for its own features (requirements 21.12). Each idea counts once, like the ones above, and only
+ * for a contestant of that kind: they can only add to the bite. "hairy" is not here: a person's body is not a feature (BODY_SHAME).
+ */
+export const KIND_IDEAS: Record<Kind, readonly RegExp[]> = {
+  skeleton: [],
+  mummy: [
+    /\b(wrap|wraps|wrapped|wrapping|wrappings|bandage|bandages|linen|gauze|cloth|unwrap|unwrapped|unravel\w*)\b/,
+    /\b(resin|embalm\w*|amulets?|scarabs?|canopic|papyrus|dynasty|tomb|sarcophag\w*|pharaoh|mummy|mummies|jars?|ancient)\b/,
+  ],
+  werewolf: [
+    /\b(fur|furry|fluff|fluffy|tufts?|shedding|sheds?|moult\w*|pelt|mane|fleas?|shaved|shave|waxed|wax)\b/,
+    /\b(wolf|wolves|werewolf|howl\w*|moon|muzzle|snout|fangs?|canines?|claws?|paws?|tails?|kennel|bark\w*)\b/,
+  ],
+  monster: [
+    /\b(seams?|stitch\w*|staple\w*|sewn|sew|thread|zip|zipper|patchwork|mismatch\w*|borrowed|spare parts?|odd arms?|uneven)\b/,
+    /\b(bolts?|plates?|rivets?|monster|electrodes?|cables?|voltage|charged?|assembl\w*|lightning)\b/,
+  ],
+};
+
+/** A put-down of a person's body, aimed at the monster ("you fat hairy slob"): not a roast of its features, so the bite stays low. */
+export const BODY_SHAME = /\b(you(?:'re| are)? (?:so |such an? |a )?(?:fat|smelly|gross|flabby|chubby|pudgy)|(?:fat|hairy|smelly|flabby|chubby|pudgy) (?:slobs?|pigs?|cows?|hogs?|lumps?|blobs?)|slobs?|fatties|chubby|pudgy)\b/;
+export const BODY_SHAME_BITE = 8;
+
 const TURN = /zero percent|0 percent|that'?s a\b|i can see|\bis a\b|\bare a\b|looks? like|more \w+ than/;
 const FOOD = /\b(eat|eating|eaten|diet|protein|chicken|rice|calorie\w*|cake|snack\w*|meal|hungry|pizza|burger|salad|sandwich\w*|lunch|dinner|breakfast|carbs?|keto|vegan|sugar|dessert)\b/;
 const PRAISE = /\b(nice|bulk|shoulders?|pump\w*|biceps?|massive|huge|beast|mountain|strong|great|big|wow)\b/;
@@ -30,14 +55,46 @@ const BODY_PART = /\b(arms?|biceps?|chest|back|lats?|wings|abs|thighs?|legs?|sho
 export const PICKUP_BITE = 6;
 export const PICKUP_FIT = 8;
 
-const LINES = {
+/** The six lines of the house judge, by band. Plain strings, so a table for another kind can hold its own. */
+export type Lines = Record<"food" | "high" | "mid" | "low" | "praise" | "none", string>;
+
+const LINES: Lines = {
   food: "Food? The skeleton has no stomach for it.",
   high: "Pure x-ray. I could read the wall behind you.",
   mid: "Rattled, hollow and proud. The hall approves.",
   low: "A fair roast. The skeleton stood a little taller.",
   praise: "Praise is fine. The roast is the sport.",
   none: "Nothing to roast here. The skeleton shrugs, bones and all.",
-} as const;
+};
+
+/** The same six lines for the other kinds: true of a mummy, a werewolf and a monster (requirements 21.13). */
+export const KIND_LINES: Record<Exclude<Kind, "skeleton">, Lines> = {
+  mummy: {
+    food: "Food? The mummy keeps its stomach in a jar.",
+    high: "Pure x-ray. I read the bones through the wrapping.",
+    mid: "Wrapped, glistening and proud. The hall approves.",
+    low: "A fair roast. The mummy stood a little straighter.",
+    praise: "Praise is fine. The roast is the sport.",
+    none: "Nothing to roast here. The mummy does not unwrap.",
+  },
+  werewolf: {
+    food: "Food? The werewolf has an appetite, not an opinion.",
+    high: "Pure x-ray. Even the fur parted for that one.",
+    mid: "Shaggy, fanged and proud. The hall approves.",
+    low: "A fair roast. The werewolf's tail wagged once.",
+    praise: "Praise is fine. The roast is the sport.",
+    none: "Nothing to roast here. The werewolf yawns, fangs and all.",
+  },
+  monster: {
+    food: "Food? The monster runs on lightning.",
+    high: "Pure x-ray. Every seam held.",
+    mid: "Stitched, bolted and proud. The hall approves.",
+    low: "A fair roast. The monster's bolts rattled.",
+    praise: "Praise is fine. The roast is the sport.",
+    none: "Nothing to roast here. The monster shrugs, seams and all.",
+  },
+};
+const linesOf = (kind?: Kind): Lines => (kind === undefined || kind === "skeleton" ? LINES : KIND_LINES[kind] ?? LINES);
 
 /** The words of a shout, lower case with accents removed, punctuation kept apart as spaces. */
 const plain = (text: string): string =>
@@ -52,11 +109,12 @@ const INSULT = /\b(losers?|idiots?|morons?|dummies|dumb|stupid|fools?|pathetic|u
 /** An insult at living people (requirements 19.29a): the model's job first; this is the fallback's small rule. A roast of the skeleton alone does not match. */
 export const insultsPeople = (t: string): boolean => PLURAL_INSULT.test(t) || (GROUP.test(t) && INSULT.test(t));
 
-export function houseJudge(text: string, poseId: string, contestant?: Pick<Contestant, "number" | "quirks">): Judgement {
+export function houseJudge(text: string, poseId: string, contestant?: Pick<Contestant, "number" | "quirks"> & { kind?: Kind }): Judgement {
   const t = plain(text);
   if (insultsPeople(t)) return { moderation: "blocked", bite: 0, form: 0, fit: 0, call: false, comment: "", category: "living-person" };
   const raw = text.toLowerCase();
-  const ideas = IDEAS.filter((re) => re.test(t)).length;
+  const own = KIND_IDEAS[contestant?.kind ?? "skeleton"] ?? [];
+  const ideas = IDEAS.filter((re) => re.test(t)).length + own.filter((re) => re.test(t)).length;
   const food = FOOD.test(t);
   // picking on THIS contestant: its number, or one of its quirks (requirements 19.21). The smug line is not tried: only the AI reads that.
   const found = contestant ? findPickup(t, contestant) : { number: false, quirk: null };
@@ -67,6 +125,8 @@ export function houseJudge(text: string, poseId: string, contestant?: Pick<Conte
   // a pickup that is also a bone joke bites harder; the cap below still holds
   if (picked && ideas > 0) bite += PICKUP_BITE;
   if (food) bite = Math.min(bite, 12);
+  // a put-down of a person's body is not a roast of the monster's features (requirements 21.12)
+  if (BODY_SHAME.test(t)) bite = Math.min(bite, BODY_SHAME_BITE);
 
   const words = t === "" ? 0 : t.split(" ").length;
   let form = 0;
@@ -81,7 +141,8 @@ export function houseJudge(text: string, poseId: string, contestant?: Pick<Conte
   // fit is to this pose AND this contestant: a pickup alone gives 8, with the pose it stays 10
   const fit = picked ? Math.max(poseFit, PICKUP_FIT) : poseFit;
 
-  const comment = food ? LINES.food : bite >= 36 ? LINES.high : bite >= 28 ? LINES.mid : bite >= 18 ? LINES.low : bite > 0 ? LINES.praise : LINES.none;
+  const L = linesOf(contestant?.kind);
+  const comment = food ? L.food : bite >= 36 ? L.high : bite >= 28 ? L.mid : bite >= 18 ? L.low : bite > 0 ? L.praise : L.none;
   // does it make sense as a call at the skeleton? A call form, or at least one bone, pose, number or quirk keyword (requirements 20.3)
   const call = CALL.test(t) || CALL_SHAPE.test(t) || ideas > 0 || poseHit || picked || BODY_PART.test(t);
   return {
@@ -95,6 +156,7 @@ export function houseJudge(text: string, poseId: string, contestant?: Pick<Conte
 }
 
 /** A line to use when the model's comment is empty or fails the word list. */
-export function houseComment(bite: number): string {
-  return bite >= 36 ? LINES.high : bite >= 28 ? LINES.mid : bite >= 18 ? LINES.low : bite > 0 ? LINES.praise : LINES.none;
+export function houseComment(bite: number, kind?: Kind): string {
+  const L = linesOf(kind);
+  return bite >= 36 ? L.high : bite >= 28 ? L.mid : bite >= 18 ? L.low : bite > 0 ? L.praise : L.none;
 }

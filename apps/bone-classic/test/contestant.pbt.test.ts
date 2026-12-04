@@ -23,11 +23,12 @@ describe("P37: the cast is made from the clock", () => {
         expect(Number.isInteger(a.number) && a.number >= 1 && a.number <= 99).toBe(true);
         expect([2, 3]).toContain(a.quirks.length);
         expect(new Set(a.quirks).size).toBe(a.quirks.length);
-        expect(new Set(a.quirks.map((q) => QUIRK_ZONES[q])).size).toBe(a.quirks.length);
+        expect(new Set(a.quirks.map((q) => quirkOf(q).zone)).size).toBe(a.quirks.length);
         clean(a.name);
         clean(a.death);
         expect(["pinned", "held"]).toContain(a.card);
-        expect(a.prop === null || ["shaker", "towel", "oil"].includes(a.prop)).toBe(true);
+        expect(a.prop === null || ["shaker", "towel", "oil", "canopic"].includes(a.prop)).toBe(true);
+        expect(a.prop === null || a.prop !== "canopic" || a.kind === "mummy").toBe(true);
         for (const pose of POSES) clean(smugFor(a, pose.id));
       }),
       { numRuns: runs },
@@ -63,7 +64,8 @@ describe("P37: the cast is made from the clock", () => {
       for (const q of c.quirks) quirks.add(q);
     }
     expect(numbers.size).toBe(99);
-    expect(quirks.size).toBe(QUIRK_IDS.length);
+    // the skeleton's sixteen all turn up (the other kinds' quirks are covered in monsters.pbt.test.ts)
+    for (const q of QUIRK_IDS) expect(quirks.has(q), q).toBe(true);
   });
 });
 

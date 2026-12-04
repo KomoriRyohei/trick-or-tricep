@@ -43,27 +43,28 @@ export interface QCtx {
   Z: Seg;
 }
 
-const along = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-function unit(a: P, b: P): P {
+export const along = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+export function unit(a: P, b: P): P {
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
 }
 /** A direction turned by `sp` radians the way the finger bones of the builder are (`s` is the side of the body). */
-const turn = (d: P, sp: number, s: number): P => ({ x: d.x * Math.cos(sp) + s * d.y * Math.sin(sp), y: d.y * Math.cos(sp) - s * d.x * Math.sin(sp) });
-const HOT = { tone: "hot" } as const;
-const VOID = { tone: "void" } as const;
-const GOLD = { tone: "gold" } as const;
+export const turn = (d: P, sp: number, s: number): P => ({ x: d.x * Math.cos(sp) + s * d.y * Math.sin(sp), y: d.y * Math.cos(sp) - s * d.x * Math.sin(sp) });
+export const HOT = { tone: "hot" } as const;
+export const VOID = { tone: "void" } as const;
+export const GOLD = { tone: "gold" } as const;
+export const TINT = { tone: "tint" } as const;
 
 /** A closed or open path through points. */
-function poly(c: QCtx, part: Part, w: number, fill: "none" | Fill, pts: P[], closed: boolean, ex?: Extra): void {
+export function poly(c: QCtx, part: Part, w: number, fill: "none" | Fill, pts: P[], closed: boolean, ex?: Extra): void {
   const segs: Seg[] = pts.map((p, i) => (i === 0 ? c.M(p.x, p.y) : c.L(p.x, p.y)));
   if (closed) segs.push(c.Z);
   c.path(part, w, fill, segs, ex);
 }
-const box = (x1: number, y1: number, x2: number, y2: number): P[] => [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
+export const box = (x1: number, y1: number, x2: number, y2: number): P[] => [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
 
 /** A small star of light on metal. The plate makes it glint once every few seconds (`fx: "glint"`). */
-function sparkle(c: QCtx, x: number, y: number, r: number, part: Part): void {
+export function sparkle(c: QCtx, x: number, y: number, r: number, part: Part): void {
   const ex = { tone: "gold", fx: "glint" } as const;
   c.line(x - r, y, x + r, y, 1.6, part, ex);
   c.line(x, y - r, x, y + r, 1.6, part, ex);
@@ -72,7 +73,7 @@ function sparkle(c: QCtx, x: number, y: number, r: number, part: Part): void {
 }
 
 /** Digit finger bones as the builder draws them: spread, first length, second length. */
-const DIGITS = [[-0.17, 6, 5], [0.16, 5.6, 4.6], [-0.5, 5, 4], [0.95, 4, 3]] as const;
+export const DIGITS = [[-0.17, 6, 5], [0.16, 5.6, 4.6], [-0.5, 5, 4], [0.95, 4, 3]] as const;
 
 /** Draw one quirk. An unknown id draws nothing. */
 export function drawQuirk(id: string, c: QCtx): void {

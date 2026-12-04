@@ -3,7 +3,7 @@
  */
 export const en = {
   title: "Bone Classic",
-  preface: "In Japan, crowds shout praise at bodybuilders. Here, the bodybuilder is a skeleton. Roast it lovingly.",
+  preface: "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly.",
   skip: "Skip",
   arenaNote: (arena: string) => `Arena “${arena}”. This is not the world arena: its microphone, belt and hall are its own.`,
   beltLine: (name: string, score: number, shout: string | null) => (shout ? `Belt: ${name}, ${score}. “${shout}”` : `Belt: ${name}, ${score}. Nobody has taken it yet.`),
@@ -82,6 +82,9 @@ export const en = {
     beltMoved: (from: string, to: string, score: number) => `The belt moved from ${from} to ${to}, with ${score}.`,
     kept: (score: number) => `The belt did not move. The skeleton points at ${score}, the number to beat.`,
     turned: "The skeleton turns its back.",
+    /** The same two lines for any kind: `noun` is "skeleton", "mummy", "werewolf" or "monster" (requirements 21.13). */
+    keptOf: (noun: string, score: number) => `The belt did not move. The ${noun} points at ${score}, the number to beat.`,
+    turnedOf: (noun: string) => `The ${noun} turns its back.`,
   },
   sound: { on: "Sound on", off: "Sound off", label: "Sound" },
   /** The contestants (requirements 19). The names, lines and quirks themselves are in copy/cast.ts. */
@@ -95,7 +98,8 @@ export const en = {
   },
   /** The text alternative of the skeleton: the pose, the contestant, what to see, what it gets wrong, and what the plate does. */
   alt: {
-    pose: (pose: string) => `The skeleton strikes the pose: ${pose}.`,
+    /** `noun` names the kind: "skeleton" (the default), "mummy", "werewolf" or "monster". */
+    pose: (pose: string, noun = "skeleton") => `The ${noun} strikes the pose: ${pose}.`,
     contestant: (n: number, name: string, death: string) => `Entry number ${n}, ${name}. ${death}`,
     quirks: (list: string[]) => `To be seen: ${list.join("; ")}.`,
     side: "Seen side-on, a skeleton is nearly one line. That is the joke.",
@@ -108,6 +112,7 @@ export const en = {
   mischief: {
     nudge: "Press the button below.",
     listen: "Louder. The skeleton is listening.",
+    listenOf: (noun: string) => `Louder. The ${noun} is listening.`,
     counting: (n: number) => (n === 1 ? "1 is waiting. The skeleton counts on its finger bones." : `${n} are waiting. The skeleton counts on its finger bones.`),
   },
   /**
@@ -127,6 +132,37 @@ export const en = {
     /** A shout that is not an intelligible call (requirements 20.4): the score is shown, the belt stays, nothing is written to the hall or the record. */
     notACall: { joke: "I listened with the ears I do not have. That was not a call.", plain: "It did not make sense as a call, so the belt stays and the shout is not entered. Your score is shown above. Try again." },
   },
+  /**
+   * The error jokes that say something about the body of the contestant on stage, for the other kinds (requirements 21.13).
+   * The skeleton's are in `trouble` above. A kind or a key that is missing here uses the skeleton's line. The instruction
+   * that follows each joke is the same for every kind.
+   */
+  kindJokes: {
+    mummy: {
+      quiet: "Was that a shout? I heard nothing through the wrapping.",
+      nothingHeard: "That was sand. I know sand: it gets in everywhere.",
+      moderated: "I have no stomach for that. It is in a jar.",
+      noRecognition: "This browser cannot hear you. Neither can I: too much linen.",
+      judgeResting: "The judge stepped out. The house rules will do; they keep well.",
+      notACall: "I listened through the wrapping. That was not a call.",
+    },
+    werewolf: {
+      quiet: "Was that a shout? My ears did not even twitch.",
+      nothingHeard: "That was wind. I know wind: it ruffles my fur.",
+      moderated: "That one stays in the kennel.",
+      noRecognition: "This browser cannot hear you. I can, but I only howl.",
+      judgeResting: "The judge stepped out. The house rules will do; they do not shed.",
+      notACall: "I pricked up my ears. That was not a call.",
+    },
+    monster: {
+      quiet: "Was that a shout? My bolts did not even hum.",
+      nothingHeard: "That was wind. It whistled through a seam.",
+      moderated: "I have no stomach for that. It was borrowed.",
+      noRecognition: "This browser cannot hear you. I wired my ears backwards.",
+      judgeResting: "The judge stepped out. The house rules will do; they come with a warranty.",
+      notACall: "I listened with borrowed ears. That was not a call.",
+    },
+  } as Record<string, Record<string, string>>,
   day: (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC",
 } as const;
 
