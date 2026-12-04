@@ -6,6 +6,7 @@
 import { stanceOf } from "../shared/figure.ts";
 import { POSES } from "../shared/poses.ts";
 import { fromWire, type WirePose } from "../shared/posedata.ts";
+import { BODY_PAD, HEAD_R } from "./costumebody.ts";
 import { buildSkeleton, renderSkeleton, VIEW_H, VIEW_W, type SkeletonModel } from "./skeleton.ts";
 
 export interface DrawnContestant {
@@ -82,6 +83,15 @@ export function figureBounds(model: SkeletonModel): Bounds {
     at(t.x - dx0, t.y - t.size);
     at(t.x + dx, t.y + t.size * 0.2);
   }
+  // the chunky body: every joint with the width of a limb, the big head, the wolf's tail, the mummy's trailing end
+  const bd = model.body;
+  if (bd) {
+    for (const l of [...bd.arms, ...bd.legs]) for (const p of [l.a, l.b, l.c]) at(p.x, p.y, BODY_PAD);
+    at(bd.head.x, bd.head.y, HEAD_R + 4);
+    if (bd.kind === "werewolf") at(bd.cx + 62, bd.pelvis.y + 56, 14);
+    if (bd.kind === "mummy") at(bd.arms[1].c.x + 4, bd.arms[1].c.y + 66, 10);
+    for (const l of bd.legs) at(l.c.x, l.c.y + 6, 20);
+  }
   if (!Number.isFinite(x0) || !Number.isFinite(x1)) return { x0: 0, y0: 0, x1: VIEW_W, y1: VIEW_H };
   return { x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(VIEW_W, x1), y1: Math.min(VIEW_H, y1) };
 }
@@ -128,7 +138,13 @@ export function costumeSvg(c: DrawnContestant, poseId: string | null, label: str
   const v = fitViewBox(figureBounds(model));
   // written to one decimal and ALWAYS rounded down, so that x + w and y + h never pass the drawing's edge by a rounding (23.41)
   const down = (n: number): string => (Math.floor(n * 10 + 1e-6) / 10).toFixed(1);
-  return svg.replace(`viewBox="0 0 ${VIEW_W} ${VIEW_H}"`, `viewBox="${down(v.x)} ${down(v.y)} ${down(v.w)} ${down(v.h)}" preserveAspectRatio="xMidYMax meet"`);
+  // The five stand shoulder to shoulder, so the view box is as wide as the body (head, torso, legs) and as tall as the whole figure:
+  // that is what makes each as tall as its column allows. An arm that reaches out past it is not clipped (the page lets the drawing
+  // overflow its own box, so a flexed arm is drawn over the neighbour's space). The box stays inside the drawing, and 60 wide at least.
+  const half = 54;
+  const w = model.body ? half * 2 : v.w;
+  const x = model.body ? Math.max(0, Math.min(VIEW_W - w, model.body.cx - half)) : v.x;
+  return svg.replace(`viewBox="0 0 ${VIEW_W} ${VIEW_H}"`, `viewBox="${down(x)} ${down(v.y)} ${down(w)} ${down(v.h)}" preserveAspectRatio="xMidYMax meet"`);
 }
 
 export type JudgeId = "symmetry" | "crowd" | "old";

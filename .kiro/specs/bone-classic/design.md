@@ -738,3 +738,15 @@ CSS keyframes for the pop (cards, numbers, bubbles, the bounce, the sign's flick
 - **H24 (confetti)** For any seed and any count the pieces are finite, inside the box, as many as asked up to 40, and the same for the same seed; `isGoodCheer` is true exactly from 60. `party.pbt.test.ts`
 - **H25 (the scene is still whole)** H16, H19 and H20 hold unchanged for the new drawings. `scene.pbt.test.ts`
 - **H26 (still on screen)** At 390x844 and 1280x720 H18 holds with the new drawing. `e2e/hall.mjs` (needs a browser; not run by vitest)
+
+### The chunky costumes and the second polish (requirements 24.21 to 24.25)
+
+`client/costumebody.ts` (`bodySvg`) draws the body from `SkeletonModel.body` (the joints the builder already has, plus the kind and the head's centre: 34 units above the neck, radius 34). `renderSkeleton` writes it first, as `data-g="body"`. Each part is a sticker: its outline copy, then its fill, in the order legs (and the wolf's tail first), torso, neck, arms, head; then the kind's details on top. The bones are the skeleton suit's print (drawn 2.1 times as wide, white on the black body); for the other kinds they and the kind's own skull (and the wolf's bone tail) stay in the drawing with `visibility="hidden"`, so that every mark the plate and the tests read is still there. The kind's overlay (fur lines, wraps, seams, bolts) and the quirks and the card are drawn over the body. Fine fur strokes have no outline copy.
+
+New tokens, set per costume class (`k-skeleton`, `k-mummy`, `k-werewolf`, `k-monster`; the stitched suit's kind id is `monster`): `--fig-fill` (the body), `--fig-alt` (shoes, a monster's second arm, shadows), `--fig-face` (the head), `--fig-line` (bands, stitches). The class on the drawing is `fig k-<kind>`.
+
+The audience's fitted view box is 108 units wide (the body's width, centred) and as tall as the figure; `overflow: visible` lets a flexed arm reach over its neighbour. `fitViewBox` itself is unchanged (it is the bounds' box, and still holds them). The monitor shows the whole 240 x 320 drawing.
+
+- **H27 (the body)** For any kind, variant, front pose and pride the body is finite, is the first group of the drawing, uses only palette tokens and the head is between 18 % and 32 % of the figure's height; the bounds hold every joint with a limb's width; the four kinds have four different fills; every fitted costume has its class and a box 108 wide inside the drawing. `costume-body.pbt.test.ts`
+- **H28 (never faint)** No rule dims an entrant below 85 %; the favourite has a star. `costume-body.pbt.test.ts`
+- **H29 (names and the header)** The flag is at least 8 characters, the entrant's name may take two lines, the placing's tags do not shrink, the title does not wrap. `costume-body.pbt.test.ts`. How it looks at 390x844 and 1280x720 is `e2e/hall.mjs` and the owner's eyes.

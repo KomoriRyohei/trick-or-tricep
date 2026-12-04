@@ -13,7 +13,7 @@ const html = read("hall.html");
 const rootBlock = /:root\{([\s\S]*?)--jh:/.exec(html)?.[1] ?? "";
 const tokens: Record<string, string> = Object.fromEntries([...rootBlock.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1]!, m[2]!]));
 
-const REQUIRED = ["ground", "ground-2", "panel", "ink", "outline", "white", "mute", "mute-ground", "accent1", "accent2", "accent3", "danger", "danger-ground", "fig-bone", "fig-body", "fig-hot", "fig-gold", "fig-tint", "fig-mute"];
+const REQUIRED = ["ground", "ground-2", "panel", "ink", "outline", "white", "mute", "mute-ground", "accent1", "accent2", "accent3", "danger", "danger-ground", "fig-bone", "fig-body", "fig-hot", "fig-gold", "fig-tint", "fig-mute", "fig-fill", "fig-alt", "fig-face", "fig-line"];
 
 /** [text, background, minimum ratio, where it is used]. Large display type needs 3, everything else 4.5. */
 const PAIRS: [string, string, number, string][] = [
@@ -78,7 +78,7 @@ describe("nothing from outside (H22)", () => {
   });
 
   it("the drawings write no colour of their own: only var(--token)", () => {
-    for (const file of ["src/client/halldraw.ts", "src/client/skeleton.ts", "src/client/hallround.ts", "src/client/hall.ts", "src/shared/party.ts"]) {
+    for (const file of ["src/client/halldraw.ts", "src/client/skeleton.ts", "src/client/costumebody.ts", "src/client/hallround.ts", "src/client/hall.ts", "src/shared/party.ts"]) {
       const text = read(file);
       expect(text, file).not.toMatch(/#[0-9a-f]{3,8}\b/i);
       expect(text, file).not.toMatch(/\b(?:rgba?|hsla?)\(/i);
@@ -87,7 +87,7 @@ describe("nothing from outside (H22)", () => {
 
   it("every drawing token the TypeScript names is defined in hall.html", () => {
     const defined = new Set([...html.matchAll(/--([a-z0-9-]+):/gi)].map((m) => m[1]!));
-    for (const file of ["src/client/halldraw.ts", "src/client/skeleton.ts", "src/shared/party.ts"]) {
+    for (const file of ["src/client/halldraw.ts", "src/client/skeleton.ts", "src/client/costumebody.ts", "src/shared/party.ts"]) {
       for (const m of read(file).matchAll(/var\(--([a-z0-9-]+)\)/gi)) expect(defined.has(m[1]!), `${file}: --${m[1]}`).toBe(true);
     }
     // the accents the drawings pick by index

@@ -234,7 +234,7 @@ function drawSeatView(s: StateView): void {
       drawn[i] = sig;
       btn.className = `entrant${p.mine ? " mine" : ""}`;
       btn.setAttribute("aria-label", entrantLabel(p));
-      btn.innerHTML = `<div class="pic">${costumeSvg(p.contestant, poseId, entrantLabel(p), p.pose, true)}</div><div class="num">No. ${p.number}</div><div class="who">${esc(p.name)}</div><div class="tag">${p.house ? hall.houseLabel : esc(COSTUME[p.kind]?.short ?? "")}</div>`;
+      btn.innerHTML = `<svg class="fav" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 L25 15 L38 16 L28 24.5 L31.5 37 L20 30 L8.5 37 L12 24.5 L2 16 L15 15 Z" fill="var(--accent1)" stroke="var(--outline)" stroke-width="3" stroke-linejoin="round"/></svg><div class="pic">${costumeSvg(p.contestant, poseId, entrantLabel(p), p.pose, true)}</div><div class="num">No. ${p.number}</div><div class="who">${esc(p.name)}</div><div class="tag">${p.house ? hall.houseLabel : esc(COSTUME[p.kind]?.short ?? "")}</div>`;
     }
     btn.setAttribute("aria-pressed", favourite === p.place ? "true" : "false");
   });

@@ -18,23 +18,27 @@
   --accent1:#ff8a1f;--accent2:#b6f23c;--accent3:#ff3d9a;
   --danger:#d4145a;--danger-ground:#ff9db3;
   /* the costumes' colours (a class on each drawing, `k-<kind>`, overrides them) */
-  --fig-bone:#ffffff;--fig-body:#1a0e2e;--fig-hot:#ffffff;--fig-gold:#ffc21a;--fig-tint:#ffb3dc;--fig-mute:#fff3c4;
+  --fig-bone:#ffffff;--fig-body:#1a0e2e;--fig-hot:#ffffff;--fig-gold:#ffc21a;--fig-tint:#d9c8ff;--fig-mute:#fff3c4;
+  --fig-fill:#1a0e2e;--fig-alt:#3a2563;--fig-face:#ffffff;--fig-line:#ffffff;
   --font-pop:"Fredoka","Arial Rounded MT Bold","Hiragino Maru Gothic ProN",ui-rounded,system-ui,sans-serif;
   --font-body:ui-rounded,"SF Pro Rounded","Hiragino Maru Gothic ProN","Arial Rounded MT Bold",system-ui,sans-serif;
   --bw:3px;--shadow:4px 4px 0 var(--outline);
   /* the height of the judges' table in both views: a fifth of the plate's width, never taller than a quarter of the window */
   --jh:min(25vh,31vw)}
-.k-skeleton{--fig-bone:#ffffff;--fig-body:#1a0e2e;--fig-hot:#ffffff;--fig-tint:#ffb3dc}
-.k-mummy{--fig-bone:#f4ecd0;--fig-body:#8fd400;--fig-hot:#fffbe8;--fig-tint:#d6f58a;--fig-mute:#fffbe8}
-.k-werewolf{--fig-bone:#e07b1f;--fig-body:#6b3410;--fig-hot:#ffe2b8;--fig-tint:#f2b36b;--fig-mute:#ffe2b8}
-.k-stitched{--fig-bone:#b6f23c;--fig-body:#3f9a1c;--fig-hot:#ff4fa3;--fig-tint:#ffb3dc;--fig-mute:#f1ffcf}
+/* the four costumes, recognisable across a room: a black bodysuit with a bold white bone print; off-white wraps with lime shadows;
+   orange-brown fur with a pale belly; lime green with pink stitches. (the stitched suit's kind is called "monster" in the code) */
+.k-skeleton{--fig-bone:#ffffff;--fig-body:#1a0e2e;--fig-fill:#1a0e2e;--fig-alt:#3a2563;--fig-face:#ffffff;--fig-line:#ffffff;--fig-hot:#ffffff;--fig-tint:#d9c8ff}
+.k-mummy{--fig-bone:#f4ecd0;--fig-body:#8fd400;--fig-fill:#f4ecd0;--fig-alt:#8fd400;--fig-face:#f4ecd0;--fig-line:#8fd400;--fig-hot:#fffbe8;--fig-tint:#d6f58a;--fig-mute:#fffbe8}
+.k-werewolf{--fig-bone:#e07b1f;--fig-body:#6b3410;--fig-fill:#d9701a;--fig-alt:#6b3410;--fig-face:#e8892e;--fig-line:#6b3410;--fig-hot:#ffe2b8;--fig-tint:#f2b36b;--fig-mute:#ffe2b8}
+.k-monster{--fig-bone:#b6f23c;--fig-body:#3f9a1c;--fig-fill:#9be02f;--fig-alt:#5fb41c;--fig-face:#b6f23c;--fig-line:#ff3d9a;--fig-hot:#ff4fa3;--fig-tint:#ffb3dc;--fig-mute:#f1ffcf}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{background:var(--ground)}
 body{margin:0;color:var(--white);background:radial-gradient(circle,var(--ground-2) 0 3px,transparent 3.6px) 0 0/26px 26px,var(--ground);font:16px/1.5 var(--font-body);overflow-wrap:anywhere;-webkit-text-size-adjust:100%;overflow-x:hidden}
 main{height:100vh;height:100svh;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:.5rem 1rem calc(.5rem + env(safe-area-inset-bottom))}
-#headRow{display:flex;align-items:center;gap:.6rem;padding:.2rem 0 .45rem}
-h1{font:600 clamp(1.1rem,5vw,1.7rem)/1.1 var(--font-pop);letter-spacing:.02em;text-transform:uppercase;margin:0 auto 0 .2rem;padding:.25rem .8rem .3rem;color:var(--ink);background:var(--accent1);border:4px solid var(--outline);border-radius:14px;box-shadow:var(--shadow);transform:rotate(-2deg)}
+#headRow{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;padding:.2rem 0 .45rem}
+#leaveButton{flex:0 0 auto;min-height:44px;padding:.25rem .7rem;font-size:.85rem}
+h1{font:600 clamp(.95rem,4.3vw,1.7rem)/1.1 var(--font-pop);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;margin:0 auto 0 .2rem;padding:.25rem .7rem .3rem;color:var(--ink);background:var(--accent1);border:4px solid var(--outline);border-radius:14px;box-shadow:var(--shadow);transform:rotate(-2deg)}
 h2{font:600 1.05rem/1.2 var(--font-pop);margin:0 0 .3rem}
 p{margin:0}
 .small{font-size:13px;line-height:1.4}
@@ -124,12 +128,13 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 
 /* ---- the view from the stage ---- */
 /* the table and the judges are the foreground: the lower third of the scene, a little wider than the scene so that they are larger */
-#stageJudges{position:absolute;left:-3%;right:-3%;bottom:6%;height:36%;z-index:2}
+#stageJudges{position:absolute;left:-11%;right:-11%;bottom:6%;height:40%;z-index:2}
 #stageSeats{position:absolute;inset:0;z-index:1;pointer-events:none}
 .head,.empty{position:absolute;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,0);width:calc(12% * var(--s,1))}
 .head svg,.empty svg{display:block;width:100%;height:auto}
 .empty{opacity:.8}
-.head span{max-width:calc(26% * var(--s,1) * 3);font-size:max(9px,calc(11px * var(--s,1)));font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;color:var(--ink);background:var(--panel);border:2px solid var(--outline);border-radius:3px 8px 8px 3px;padding:0 4px;margin-top:-2px;transform:rotate(-2deg)}
+/* the flag grows with the name: it is as wide as the name, up to twelve characters, wider than the head it hangs under */
+.head span{width:max-content;max-width:12ch;flex:0 0 auto;font-size:max(9px,calc(11px * var(--s,1)));font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;color:var(--ink);background:var(--panel);border:2px solid var(--outline);border-radius:3px 8px 8px 3px;padding:0 4px;margin-top:-2px;transform:rotate(-2deg)}
 .seatsnone{position:absolute;left:4%;top:20%;font-size:11px;font-weight:600;color:var(--white);max-width:55%}
 /* the stage monitor: a chunky TV on wheels at one side, a third of the width */
 #monitor{position:absolute;right:3.5%;top:3.5%;width:33%;aspect-ratio:3/4;max-height:41%;z-index:3;border:4px solid var(--outline);border-radius:14px;background:var(--ground);box-shadow:0 0 0 5px var(--accent1),0 0 0 8px var(--outline)}
@@ -143,9 +148,10 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 @keyframes tvbounce{0%{transform:none}25%{transform:translateY(-6%)}50%{transform:none}75%{transform:translateY(-2%)}100%{transform:none}}
 #flyLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
 /* a cheer lands in a tilted speech bubble at its seat, then flies toward the stage (transform and opacity only) */
-.fly{position:absolute;transform-origin:0 100%;white-space:nowrap;font:600 13px/1.2 var(--font-body);color:var(--ink);background:var(--white);border:var(--bw) solid var(--outline);border-radius:14px;padding:.15rem .6rem;box-shadow:3px 3px 0 var(--outline);animation:fly 2.6s ease-in forwards}
+.fly{position:absolute;transform-origin:0 100%;white-space:nowrap;font:600 13px/1.2 var(--font-body);color:var(--ink);background:var(--white);border:var(--bw) solid var(--outline);border-radius:14px;padding:.15rem .6rem;box-shadow:3px 3px 0 var(--outline);animation:fly 3.2s ease-in-out forwards}
 .fly::after{content:"";position:absolute;left:14px;bottom:-9px;width:12px;height:12px;background:var(--white);border-right:var(--bw) solid var(--outline);border-bottom:var(--bw) solid var(--outline);transform:rotate(45deg)}
-@keyframes fly{0%{transform:translate(0,0) scale(.2) rotate(var(--r,-3deg));opacity:0}8%{transform:translate(0,0) scale(1.25) rotate(var(--r,-3deg));opacity:1}16%{transform:translate(0,0) scale(1) rotate(var(--r,-3deg))}70%{opacity:1}100%{transform:translate(var(--dx,0),var(--dy,-170px)) scale(1.1) rotate(var(--r,-3deg));opacity:0}}
+/* pops at its seat, floats down to land in the band above the judges' table, rests there, then fades */
+@keyframes fly{0%{transform:translate(0,0) scale(.2) rotate(var(--r,-3deg));opacity:0}8%{transform:translate(0,0) scale(1.25) rotate(var(--r,-3deg));opacity:1}16%{transform:translate(0,0) scale(1) rotate(var(--r,-3deg))}50%{transform:translate(var(--dx,0),var(--dy,0)) scale(1.1) rotate(var(--r,-3deg));opacity:1}58%{transform:translate(var(--dx,0),var(--dy,0)) scale(1) rotate(var(--r,-3deg))}85%{transform:translate(var(--dx,0),var(--dy,0)) scale(1) rotate(var(--r,-3deg));opacity:1}100%{transform:translate(var(--dx,0),var(--dy,0)) scale(1) rotate(var(--r,-3deg));opacity:0}}
 /* confetti and sweets: small drawings that fall through the plate */
 .bit{position:absolute;top:-30px;animation:fall 2.4s ease-in forwards}
 .bit svg{display:block;width:100%;height:auto}
@@ -160,9 +166,13 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 .entrant>*{position:relative}
 /* the figure's own bounds (props and card included) fill its fifth: the drawing's view box is cropped to them, feet on the bottom line */
 .entrant .pic{flex:1 1 0;min-height:0;width:94%;transform-origin:50% 100%}
-.entrant .pic svg{position:absolute;inset:0;width:100%;height:100%}
+.entrant .pic svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.entrant .fav{display:none;position:absolute;left:50%;top:-6px;width:30px;height:30px;margin-left:-15px;z-index:3;pointer-events:none;animation:starhop .7s ease-in-out infinite alternate}
+.entrant[aria-pressed=true] .fav{display:block}
+@keyframes starhop{from{transform:translateY(0) rotate(-8deg)}to{transform:translateY(-8px) rotate(8deg)}}
 .entrant .num{font:700 12px/1.2 var(--font-body);color:var(--ink);background:var(--accent3);border:2px solid var(--outline);border-radius:8px;padding:0 5px;white-space:nowrap;transform:rotate(-3deg)}
-.entrant .who{max-width:100%;font:600 11px/1.2 var(--font-body);color:var(--ink);background:var(--panel);border:2px solid var(--outline);border-radius:6px;padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a name may take two lines before it is cut (a word is not broken unless one word is wider than the column) */
+.entrant .who{max-width:100%;font:600 11px/1.15 var(--font-body);color:var(--ink);background:var(--panel);border:2px solid var(--outline);border-radius:6px;padding:0 3px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .entrant .tag{max-width:100%;font:600 9px/1.15 var(--font-body);letter-spacing:.02em;text-transform:uppercase;color:var(--ink);background:var(--accent1);border:2px solid var(--outline);border-radius:6px;padding:0 2px;white-space:normal;overflow-wrap:normal;word-break:normal}
 .entrant.mine .num{background:var(--accent2)}
 .entrant.bounce .pic{animation:bounce .6s cubic-bezier(.3,1.5,.5,1)}
@@ -171,7 +181,7 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 .entrant::before{content:"";position:absolute;left:-8%;right:-8%;top:0;bottom:0;z-index:0;pointer-events:none;opacity:0;background:var(--accent2);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);transition:opacity .25s}
 .entrant[aria-pressed=true]::before{opacity:.4}
 .entrant[aria-pressed=true] .num{background:var(--accent2);transform:rotate(-3deg) scale(1.15)}
-#seatStage.has-fav .entrant[aria-pressed=false]{opacity:.55}
+/* the favourite is shown by its spotlight, its lime number sticker and a star that hops over its head; the others are not dimmed */
 #seatJudges{margin-top:-1%}
 .frontrow{display:block;width:100%;height:clamp(14px,3.2vh,26px);margin-top:-.15rem}
 
@@ -197,7 +207,9 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 #placing li.you{font-weight:700;background:var(--accent2);border-radius:10px}
 #placing .rank{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--accent2);border:var(--bw) solid var(--outline);font:600 1rem var(--font-pop)}
 #placing li.you .rank{background:var(--white)}
-#placing .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;font-weight:600}
+/* the name wraps to a second line when it is long; the HOUSE and YOU tags are never cut (each is a flex item that does not shrink) */
+#placing .nm{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .35rem;overflow-wrap:anywhere;font-weight:600}
+#placing .nm i,#placing .nm b{flex:0 0 auto;white-space:nowrap}
 #placing .tt{font:600 1.2rem var(--font-pop)}
 #placing i,#placing b.yu{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);border:2px solid var(--outline);border-radius:6px;padding:0 4px}
 #placing i{background:var(--accent1)}

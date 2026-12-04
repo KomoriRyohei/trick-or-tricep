@@ -171,20 +171,21 @@ export function flyWords(layer: HTMLElement, box: HTMLElement, from: { x: number
   const l = layer.getBoundingClientRect();
   const x = b.left - l.left + (from.x / 100) * b.width;
   const y = b.top - l.top + (from.y / 100) * b.height + 24;
-  // toward the stage: down the scene and to its middle
-  const dx = b.left - l.left + b.width * 0.5 - x;
-  const dy = b.top - l.top + b.height * 0.92 - y;
+  // it lands in the band between the rows of seats and the judges' table: down to about 60 % of the scene's height, a little toward the
+  // middle (each cheer lands a little differently, from its number, so that two do not sit on each other)
+  const dx = (b.left - l.left + b.width * 0.5 - x) * 0.4 + (((c.seq * 53) % 9) - 4) * 6;
+  const dy = Math.max(0, b.top - l.top + b.height * 0.6 - y);
   const el = document.createElement("div");
   el.className = "fly";
   el.textContent = `${c.name}: ${c.text}`.slice(0, 48);
   el.style.left = `${Math.max(0, Math.min(l.width - 40, x)).toFixed(0)}px`;
   el.style.top = `${y.toFixed(0)}px`;
-  el.style.setProperty("--dx", `${(dx * 0.6).toFixed(0)}px`);
-  el.style.setProperty("--dy", `${(dy * 0.6).toFixed(0)}px`);
+  el.style.setProperty("--dx", `${dx.toFixed(0)}px`);
+  el.style.setProperty("--dy", `${dy.toFixed(0)}px`);
   // the speech bubble is tilted a few degrees, each its own way (from the cheer's number: the same cheer always leans the same way)
   el.style.setProperty("--r", `${(((c.seq * 37) % 7) - 3) || 2}deg`);
   layer.append(el);
-  setTimeout(() => el.remove(), 2800);
+  setTimeout(() => el.remove(), 3400);
 }
 
 /** Confetti and sweets fall through the layer. The pieces are a pure function of the seed (`confettiPieces`). Still with reduced motion and while hidden. */

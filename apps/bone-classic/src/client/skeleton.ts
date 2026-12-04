@@ -14,6 +14,7 @@ import { isKind, type Kind } from "../shared/kinds.ts";
 import { POSES } from "../shared/poses.ts";
 import { isMonsterQuirkId, isQuirkId } from "../shared/quirks.ts";
 import { COLLAR_BAR, RIB_PAIRS } from "../shared/xylophone.ts";
+import { bodySvg, HEAD_R, type BodyInfo } from "./costumebody.ts";
 import { drawCanopic, drawKind, drawMonsterQuirk, monsterLimbs } from "./monsterdraw.ts";
 import { drawAct, drawCard, drawProp, drawQuirk, type Limb, type P, type QCtx } from "./quirkdraw.ts";
 
@@ -98,6 +99,8 @@ export interface SkeletonModel {
   headView: View;
   /** The body is seen side-on (drawn as nearly one line). */
   side: boolean;
+  /** The joints of the chunky cartoon body drawn under the bones (requirements 24.17). */
+  body?: BodyInfo;
 }
 
 export type View = "front" | "back" | "side";
@@ -507,6 +510,18 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
     plaque: { x: CX, y: r1(by + 5.6) },
     headView,
     side,
+    // the joints the chunky body is drawn from (client/costumebody.ts): the same ones the bones use
+    body: {
+      kind,
+      cx: CX,
+      neck: { x: neck.x, y: neck.y },
+      pelvis: { x: pelvis.x, y: pelvis.y },
+      head: { x: neck.x, y: neck.y - HEAD_R },
+      arms: [ctx.arm(1), ctx.arm(-1)],
+      legs: [ctx.leg(1), ctx.leg(-1)],
+      side,
+      front: headView === "front",
+    },
   };
 }
 
@@ -514,8 +529,10 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
 const FILLS: Record<Fill, string> = { bone: "var(--fig-bone)", plate: "var(--fig-body)", dark: "var(--outline)", tint: "var(--fig-tint)", hot: "var(--fig-hot)", gold: "var(--fig-gold)", none: "none" };
 const TONES: Record<Tone, string> = { hot: "var(--fig-hot)", gold: "var(--fig-gold)", void: "var(--outline)", tint: "var(--fig-tint)" };
 /** The figures are chunky: every stroke is a quarter wider than the model says, and sits on a near-black outline copy of itself. */
-const CHUNK = 1.25;
-const sw = (w: number): number => Math.round(w * CHUNK * 100) / 100;
+const CHUNK = 1.35;
+/** The skeleton suit's bones are a bold white print on the black body: more than twice as wide as the model draws them. */
+const PRINT = 2.1;
+const sw = (w: number, k = CHUNK): number => Math.round(w * k * 100) / 100;
 /** How much wider than the stroke its outline copy is: a thin detail gets a thinner outline, so that it stays a detail. */
 const outlineExtra = (w: number): number => (w >= 2 ? 4 : 2.4);
 const GROUPS: Record<Part, "torso" | "arms" | "legs" | "head" | "jaw" | "belt"> = {
@@ -546,27 +563,39 @@ export function renderSkeleton(model: SkeletonModel, label: string): string {
   const under: Record<string, string[]> = { legs: [], torso: [], arms: [], belt: [], head: [], jaw: [] };
   const glows: string[] = [];
   const OUT = `stroke="var(--outline)" fill="none"`;
+  // The chunky body (client/costumebody.ts) is the costume; the bones are its print. In the skeleton suit the bones are the bold white
+  // print on the black body (the skull is the body's own head). In the other suits the bones are not shown (they stay in the
+  // drawing, hidden, with the marks the plate and the tests read), and the kind's own skull and tail are replaced by the body's.
+  const hasBody = model.body !== undefined;
+  const kindName = model.body?.kind ?? "skeleton";
+  const hidden = (s: { q?: string; part: Part }): boolean =>
+    hasBody && ((s.q === undefined && (kindName !== "skeleton" || s.part === "skull" || s.part === "jaw")) || (s.q === "kind" && (s.part === "skull" || s.part === "jaw" || (kindName === "werewolf" && s.part === "pelvis"))));
+  const hide = (s: { q?: string; part: Part }): string => (hidden(s) ? ` visibility="hidden"` : "");
+  /** How much wider than the model a shape is drawn: the skeleton's bones are a bold print. */
+  const kf = (s: { q?: string }): number => (hasBody && kindName === "skeleton" && s.q === undefined ? PRINT : CHUNK);
+  /** A short fine stroke of a kind's overlay (fur) keeps no outline of its own: thirty black scribbles would hide it. */
+  const fine = (s: { q?: string; w: number }): boolean => s.q === "kind" && s.w < 1.7;
   for (const e of model.ellipses) {
     const g = GROUPS[e.part];
-    under[g]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="${sw(1.6) + outlineExtra(1.6)}" ${OUT}/>`);
-    out[g]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="${sw(1.6)}" fill="${FILLS[e.fill]}"${marks(e)}/>`);
+    if (!hidden(e)) under[g]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="${sw(1.6, kf(e)) + outlineExtra(1.6)}" ${OUT}/>`);
+    out[g]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="${sw(1.6, kf(e))}" fill="${FILLS[e.fill]}"${marks(e)}${hide(e)}/>`);
   }
   for (const s of model.paths) {
     const d = dOf(s.segs);
     const g = GROUPS[s.part];
-    if (s.tone !== "void") under[g]!.push(`<path d="${d}" stroke-width="${sw(s.w) + outlineExtra(s.w)}" ${OUT}/>`);
-    out[g]!.push(`<path d="${d}" stroke-width="${sw(s.w)}" fill="${s.fill === "none" ? "none" : FILLS[s.fill]}"${s.bar !== undefined ? ` data-bar="${s.bar}"` : ""}${marks(s)}/>`);
+    if (s.tone !== "void" && !hidden(s) && !fine(s)) under[g]!.push(`<path d="${d}" stroke-width="${sw(s.w, kf(s)) + outlineExtra(s.w)}" ${OUT}/>`);
+    out[g]!.push(`<path d="${d}" stroke-width="${sw(s.w, kf(s))}" fill="${s.fill === "none" ? "none" : FILLS[s.fill]}"${s.bar !== undefined ? ` data-bar="${s.bar}"` : ""}${marks(s)}${hide(s)}/>`);
     if (s.bar !== undefined) glows.push(`<path class="glow" data-bar="${s.bar}" d="${d}" stroke-width="${s.w + 3.4}"${marks({ ...(s.fx === undefined ? {} : { fx: s.fx }), ...(s.prm === undefined ? {} : { prm: s.prm }) })}/>`);
   }
   for (const l of model.lines) {
     const g = GROUPS[l.part];
-    if (l.tone !== "void") under[g]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${sw(l.w) + outlineExtra(l.w)}" ${OUT}/>`);
-    out[g]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${sw(l.w)}"${marks(l)}/>`);
+    if (l.tone !== "void" && !hidden(l) && !fine(l)) under[g]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${sw(l.w, kf(l)) + outlineExtra(l.w)}" ${OUT}/>`);
+    out[g]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${sw(l.w, kf(l))}"${marks(l)}${hide(l)}/>`);
   }
   for (const c of model.circles) {
     const g = GROUPS[c.part];
-    under[g]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="${sw(1.5) + outlineExtra(1.5)}" ${OUT}/>`);
-    out[g]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="${sw(1.5)}" fill="${FILLS[c.fill]}"${marks(c)}/>`);
+    if (!hidden(c)) under[g]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="${sw(1.5, kf(c)) + outlineExtra(1.5)}" ${OUT}/>`);
+    out[g]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="${sw(1.5, kf(c))}" fill="${FILLS[c.fill]}"${marks(c)}${hide(c)}/>`);
   }
   for (const t of model.texts) {
     const fill = t.tone === "void" ? "var(--outline)" : t.tone === "hot" ? "var(--fig-hot)" : "var(--fig-mute)";
@@ -579,6 +608,7 @@ export function renderSkeleton(model: SkeletonModel, label: string): string {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="${safe}" fill="none" stroke="var(--fig-bone)" stroke-linecap="round" stroke-linejoin="round">`,
     `<g data-g="fig">`,
+    model.body ? bodySvg(model.body) : "",
     g("legs", out.legs!),
     g("torso", out.torso!),
     g("arms", out.arms!),
