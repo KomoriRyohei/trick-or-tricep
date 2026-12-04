@@ -8,6 +8,7 @@ import { isLive, nextPollIn } from "../shared/poll.ts";
 import { createApi, type ShoutResult, type StateView } from "./api.ts";
 import { createPlate } from "./plate.ts";
 import { createSound } from "./sound.ts";
+import { createTag, type Pending, type ShoutOutcome } from "./tag.ts";
 import { hasRecognition, listen, openRoom, prepareSupport, type Listening, type Room, type Support } from "./voice.ts";
 
 const HOLD_MS = 5000;
@@ -99,7 +100,31 @@ function say(text: string | null): void {
   if (phase === "holding" && !keepStatus) setStatus(text ?? en.status.shoutNow, false);
   drawPlateText();
 }
-const plate = createPlate({ now: () => Date.now() + offset, sound, reduced: () => motionQuery.matches, announce, say, arena: params.arena, speak: (text) => sound.speak(text), hush: () => sound.hush() });
+/** The tag team's show is open: the plate's own entry speech for the clock's contestant stays quiet (requirements 22). */
+let showOn = false;
+const plate = createPlate({ now: () => Date.now() + offset, sound, reduced: () => motionQuery.matches, announce, say, arena: params.arena, speak: (text) => (showOn ? undefined : sound.speak(text)), hush: () => sound.hush() });
+
+/** The tag team (requirements 22): five on the plate, three calls, the crowd, the placing. The camera only finds joints, on this device. */
+const tag = createTag({
+  arena: params.arena,
+  me,
+  now: () => Date.now() + offset,
+  simpose: params.simpose,
+  acc: params.acc,
+  simposeRefused: params.simposeRefused,
+  cameraAllowed: () => view?.tag?.camera !== false,
+  reduced: () => motionQuery.matches,
+  announce,
+  plate,
+  sound,
+  onActive: (on) => {
+    showOn = on;
+    // the page's own layout knows the show is on (on a short phone the name box steps aside to give the five their room)
+    document.querySelector("main")!.classList.toggle("show-on", on);
+    if (on) sound.hush();
+    drawPlateText();
+  },
+});
 
 /**
  * The joke of an error. The skeleton's own, or the one of the kind on stage when the joke is about its body ("I heard nothing
@@ -366,19 +391,42 @@ async function sendShout(fence: number, text: string, loud: number, typed: boole
   drawButton();
   setStatus(en.status.sending, false);
   if (text !== "" && !typed) $("heard").textContent = en.status.heard(text);
+  // in the tag team's show a shout inside a call carries the player's monster, the pose just called and the pose score (a number)
+  const pending: Pending | null = tag.beforeShout();
+  let settled = false;
+  const settle = async (outcome: ShoutOutcome | null): Promise<void> => {
+    if (!pending || settled) return;
+    settled = true;
+    await tag.afterShout(pending, outcome);
+  };
   try {
-    const ans = await api.shout({ me, seat, key: newId(), fence, text, loud, name: myName(), ...(typed ? { typed: true } : {}) });
+    const ans = await api.shout({
+      me,
+      seat,
+      key: newId(),
+      fence,
+      text,
+      loud,
+      name: myName(),
+      ...(typed ? { typed: true } : {}),
+      ...(pending ? pending.body : {}),
+    });
     if ("refused" in ans) {
+      await settle(null);
       setResult(false);
       setTrouble(en.trouble.late.joke, en.trouble.late.plain(ans.fence), true);
       plateRefusal = en.status.refused(ans.fence);
       plate.refuse();
     } else if ("ok" in ans) {
+      // the crowd reacts BEFORE the number appears (requirements 22.11)
+      await settle({ total: ans.total, parts: { bite: ans.parts.bite, form: ans.parts.form, fit: ans.parts.fit }, moderated: ans.moderated, empty: ans.empty, ...(ans.entered === undefined ? {} : { entered: ans.entered }) });
       showResult(ans);
     } else {
+      await settle(null);
       setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
     }
   } catch {
+    await settle(null);
     setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
   }
   seat = newId();
@@ -585,6 +633,17 @@ function start(): void {
   if (!params.world) {
     $("arenaNote").hidden = false;
     $("arenaNote").textContent = en.arenaNote(params.arena);
+  }
+  // `?pose=auto` is for test arenas: in the world it is ignored, and the plate says so for a while
+  if (params.simposeRefused) {
+    plateSay = en.tag.simRefused;
+    drawPlateText();
+    setTimeout(() => {
+      if (plateSay === en.tag.simRefused) {
+        plateSay = "";
+        drawPlateText();
+      }
+    }, 8000);
   }
   drawChallenge();
   drawNotice();

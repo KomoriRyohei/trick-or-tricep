@@ -52,7 +52,10 @@ describe("dist/edge from the real sources", () => {
     const paths = entries.map((e) => e.path);
     expect(paths.filter((p) => p.endsWith(".ts"))).toEqual([]);
     expect(paths.filter((p) => /^src\/(game|http|judge)\//.test(p))).toEqual([]);
-    expect(paths.filter((p) => /mediapipe|models|face/.test(p))).toEqual([]);
+    // the archived ghost's face model is not shipped; the tag team's pose estimator is, from /vendor/ only (requirements 22.20)
+    expect(paths.filter((p) => /face|noppera/.test(p))).toEqual([]);
+    expect(paths.filter((p) => /mediapipe/.test(p) && !p.startsWith("vendor/mediapipe/"))).toEqual([]);
+    expect(paths.filter((p) => /models/.test(p) && p !== "vendor/models/pose_landmarker_lite.task")).toEqual([]);
     const html = entries.find((e) => e.path === "index.html") as { text: string };
     expect(html.text).toContain('src="/src/client/main.js"');
     expect(html.text).not.toContain("main.ts");

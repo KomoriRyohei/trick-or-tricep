@@ -171,6 +171,75 @@ export const en = {
       notACall: "I listened with borrowed ears. That was not a call.",
     },
   } as Record<string, Record<string, string>>,
+  /**
+   * The tag team (requirements 22): one device, two people. The athlete poses in front of the camera, the caller shouts into the
+   * microphone. Every step says what each of the two does now, in a few words. The jokes are on the monsters and the head judge.
+   */
+  tag: {
+    start: "Start the show",
+    leave: "Leave the show",
+    again: "Another round",
+    chooseTitle: "Choose your monster",
+    kinds: { skeleton: "Skeleton", mummy: "Mummy", werewolf: "Werewolf", monster: "Monster" } as Record<string, string>,
+    camera: { use: "Use the camera", skip: "No camera" },
+    cameraPick: "Athlete: use the camera to move your monster?",
+    /** What each of the two people does now (requirements 22.7). The key is `guideKey(step)`. */
+    guide: {
+      before: { athlete: "Athlete: step back until your whole body is on the plate.", caller: "Caller: get ready to take the mic." },
+      beforePlain: { athlete: "Athlete: get ready to pose.", caller: "Caller: get ready to take the mic." },
+      stamp: { athlete: "Athlete: strike the pose.", caller: "Caller: take the mic." },
+      pose: { athlete: "Athlete: hold it.", caller: "Caller: shout a roast at your monster." },
+      after: { athlete: "Athlete: relax a moment.", caller: "Caller: the judges are listening." },
+      placing: { athlete: "Athlete: take a bow.", caller: "Caller: listen to the head judge." },
+    } as Record<string, { athlete: string; caller: string }>,
+    called: (pose: string) => `${pose}!`,
+    callNo: (n: number, of: number) => `Call ${n} of ${of}`,
+    card: (n: number) => `No. ${n}`,
+    yours: "You",
+    /** What the crowd does, in words (`aria-live`): the reaction comes before the number (requirements 22.11, 22.12). */
+    crowd: { applaud: "The crowd applauds.", laugh: "The crowd laughs, drily.", cough: "The crowd coughs.", silence: "One skull turns away." } as Record<string, string>,
+    scoreLine: (n: number, pose: number | null, call: number) => (pose === null ? `Call ${n}: ${call}.` : `Call ${n}: pose ${pose}, call ${call}.`),
+    missed: (n: number) => `Call ${n}: no call came in time. 0.`,
+    placingTitle: "The head judge announces the places",
+    place: (n: number) => ["1st", "2nd", "3rd", "4th", "5th"][n - 1] ?? `${n}th`,
+    totalLine: (pose: number | null, call: number, total: number) => (pose === null ? `${call} for the calls = ${total}` : `${pose} for the poses + ${call} for the calls = ${total}`),
+    rivalsLabel: "Rivals' scores are part of the show.",
+    /** The head judge is easily swayed by the crowd and says so. One line by the place of the player's monster. */
+    bias: [
+      "The crowd liked it. So did I. Coincidence.",
+      "I was watching the crowd. The crowd was watching someone else.",
+      "I am easily swayed. So is the crowd. We swayed together.",
+      "The crowd groaned, so I groaned. I am told that is not judging.",
+      "I followed the crowd. The crowd went home early.",
+    ],
+    noPose: "No camera: the poses are not scored. Only the calls count.",
+    simulated: "Simulated pose (test).",
+    simRefused: "?pose=auto is only for test arenas.",
+    nextIn: (s: number) => `Next call in ${s} s.`,
+    /** The camera did not work: the monster's joke, then in plain words what happened and what to do (voice.md). */
+    cameraTrouble: {
+      denied: { joke: "No camera, no muscles. I will pose for you.", plain: "The camera is blocked. Allow it in the browser to move your monster yourself, or play without it: your monster strikes each pose itself and only the calls are scored." },
+      missing: { joke: "I looked for a camera and found only a wall.", plain: "This device has no camera that the page can use. Play without it: your monster strikes each pose itself and only the calls are scored." },
+      model: { joke: "The pose model did not arrive. It has no brain either.", plain: "The pose model could not be loaded, so the camera is not used. Play without it: your monster strikes each pose itself and only the calls are scored." },
+    } as Record<string, { joke: string; plain: string }>,
+    cameraSkip: "Play without the camera",
+    cameraLoading: "Loading the pose model on this device…",
+    cameraStarting: "The model is ready. Waiting for the camera…",
+    /** The count of joints found while the athlete steps into the picture. */
+    found: (n: number, of: number) => `Joints found: ${n} of ${of}`,
+    /** Nobody was found for 10 seconds: the monster's joke, then in plain words what to do (voice.md). */
+    cameraNone: {
+      joke: "Nobody in the picture. I would stare, but I am only a drawing.",
+      plain: "No joints were found for 10 seconds. Step back until your whole body is in the picture, with some light on you, or play without the camera: your monster strikes each pose itself and only the calls are scored.",
+    },
+    /** The big lines for two or three metres away: the call and the score (requirements 22.30). */
+    bigScore: (n: number) => `Call ${n}`,
+    bigPose: (pose: number, upperOnly: boolean = false) => `Pose ${pose}${upperOnly ? " (upper body)" : ""}`,
+    /** The legs are out of the picture: the upper body is followed and scored, the legs are not (requirements 22.34). */
+    legsNote: "Legs not in view: leg angles are not scored.",
+    upperOnly: "Pose scores are from the upper body only: the legs were not in view.",
+    placingBig: (place: number, total: number) => `${["1st", "2nd", "3rd", "4th", "5th"][place - 1] ?? `${place}th`}: ${total}`,
+  },
   day: (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC",
 } as const;
 

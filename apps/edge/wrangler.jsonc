@@ -43,6 +43,9 @@
     // the object of the old season is simply not read any more. Season "1" is the object the world has always had. Named
     // arenas (?arena=...) have no season. Nothing about it is shown on the page. See apps/bone-classic/README.md.
     "WORLD_SEASON": "1",
+    // The tag team's camera (pose estimation in the browser, joints only). "on" offers it; "off" does not offer it at all, so
+    // a deploy can switch it off if it proves unstable. The rest of the game does not use the camera.
+    "TAG_CAMERA": "on",
     // The archived ghost's match score (its class is still bound). Not used by Bone Classic.
     "NOPPERA_THRESHOLD": "60",
     // Deploy Baton's hold time in milliseconds: 10 minutes. For a try-out, run `wrangler dev --var BATON_HOLD_MS:3000`.

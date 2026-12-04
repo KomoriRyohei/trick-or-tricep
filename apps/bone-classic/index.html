@@ -21,7 +21,7 @@ main{height:100vh;height:100svh;overflow:hidden;display:grid;grid-template-rows:
 h1{font:600 clamp(1.05rem,4vw,1.4rem)/1.25 var(--serif);letter-spacing:.08em;margin:0;padding-bottom:.2rem}
 #headRow{display:flex;align-items:flex-end;gap:.5rem;border-bottom:1px solid var(--ink)}
 #headRow h1{flex:1}
-#soundSwitch{min-height:32px;padding:.2rem .6rem;font-size:13px;letter-spacing:.04em;margin-bottom:.2rem}
+#soundSwitch,#showButton{min-height:32px;padding:.2rem .6rem;font-size:13px;letter-spacing:.04em;margin-bottom:.2rem}
 h2{font:600 14px/1.5 var(--serif);letter-spacing:.14em;margin:0 0 .3rem}
 p{margin:0}
 .mute{color:var(--mute)}
@@ -89,6 +89,65 @@ p{margin:0}
 @keyframes clack{0%{transform:translateY(3px)}50%{transform:translateY(0)}}
 #standNote{width:100%;text-align:center;font-size:12px;line-height:1.3;color:var(--bone-mute)}
 #stage.tremble #poseName{border-color:var(--bone-hot)}
+/* ---- the tag team: five on the plate. The same X-ray look; everything the look says is also said in text ---- */
+#figures{min-height:0;position:relative}
+#figures>#skeleton{position:absolute;inset:0}
+#show{position:absolute;inset:0}
+#figs{position:absolute;inset:0}
+/* the called pose: very large, so that the athlete can read it from two or three metres away */
+#calledPose{justify-self:center;max-width:100%;text-align:center;font:700 clamp(1.5rem,7.5vw,2.8rem)/1.05 var(--serif);letter-spacing:.04em;text-transform:uppercase;padding:.1rem .6rem .2rem;border-bottom:2px solid rgba(212,234,242,.6);color:var(--bone-hot);text-shadow:0 0 12px rgba(190,235,255,.7)}
+#calledPose small{display:block;font:400 13px/1.3 var(--serif);letter-spacing:.1em;text-shadow:none;color:var(--bone-mute)}
+#bigScore{transition:opacity .4s;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:flex;flex-direction:column;align-items:center;padding:.3rem 1.2rem;background:rgba(6,13,22,.82);border:1px solid rgba(212,234,242,.5);color:var(--bone-hot);text-align:center;pointer-events:none}
+#bigScore #bigScoreLabel{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--bone)}
+#bigScore #bigScoreNum{font:700 clamp(3.4rem,20vw,7rem)/1 var(--serif);font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(190,235,255,.85)}
+#bigScore #bigScorePose{font-size:18px;color:var(--bone)}
+/* the camera's story (the count of joints, the loading line, the joke and the way out) sits where the called pose will be */
+#cameraBox{justify-self:center;max-width:100%;text-align:center}
+#cameraLine{margin:0;font-size:14px;line-height:1.3;color:var(--bone-hot)}
+#cameraLine .joke{display:block;font-style:italic}
+#cameraLine .plain{display:block;margin-top:.1rem;font-size:12px;line-height:1.3;color:var(--bone-mute)}
+#cameraBox button{color:var(--bone);background:transparent;border:1px solid var(--bone);min-height:44px;font-size:15px;padding:.3rem .9rem;margin-top:.2rem}
+#cameraBox button:focus-visible{outline-color:var(--bone-hot)}
+#poseNote{margin:0;color:var(--bone-mute)}
+/* in the show the plate's own contestant, pose label and smug line step aside, and the rows are the show's */
+#stage.show{grid-template-rows:auto minmax(9rem,1fr) auto auto}
+#stage.show #poseName,#stage.show #card,#stage.show #smug,#stage.show #howto,#stage.show #howtoLine,#stage.show #call,#stage.show #entry,#stage.show #skeleton{display:none}
+.fig{position:absolute;margin:0;display:flex;flex-direction:column;align-items:center;min-height:0;min-width:0}
+.fig .pic{position:relative;flex:1;min-height:0;width:100%}
+.fig .pic svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 3px rgba(160,225,255,.45))}
+.fig figcaption{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.25;text-align:center;color:var(--bone-mute)}
+.fig figcaption b{color:var(--bone-hot);border:1px solid var(--bone-hot);padding:0 .3em;margin-right:.3em;font-size:11px}
+.fig.player figcaption{font-size:13px;color:var(--bone)}
+.fig.player figcaption b{font-size:14px}
+.fig.player .pic svg{filter:drop-shadow(0 0 6px rgba(190,235,255,.7))}
+#guide p{margin:0;font-size:13px;line-height:1.25;color:var(--bone)}
+/* the figures always keep room: the guidance is two short lines (a long one is cut with an ellipsis; the whole line is read aloud) */
+#stage.show #guide p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage.show #guide #crowdLine{min-height:0}
+/* on a short phone the name box and the heard line step aside while the show is on, so the five keep their room */
+@media (max-height:780px){main.show-on #nameRow,main.show-on #heard{display:none}#calledPose{font-size:clamp(1.2rem,6vw,2rem)}}
+#guide #guideCaller{color:var(--bone-hot)}
+#guide #crowdLine{min-height:1.3em;font-style:italic;color:var(--bone-mute);font-size:12px}
+#stage>#choose,#stage>#placing{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;padding:.7rem .8rem;background:rgba(6,13,22,.96);color:var(--bone);text-align:center;overflow:auto}
+#choose h2,#placing h2{color:var(--bone-hot);margin:0}
+#kindRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;width:100%;max-width:22rem}
+#stage .row{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap}
+#choose button,#placing button{color:var(--bone);background:transparent;border-color:var(--bone);min-height:44px;font-size:15px;padding:.4rem .9rem}
+#choose button:focus-visible,#placing button:focus-visible{outline-color:var(--bone-hot)}
+#cameraPick{font-size:14px}
+#chooseNote{color:var(--bone-mute)}
+#placingBig{margin:0;font:700 clamp(2.6rem,13vw,4.6rem)/1 var(--serif);color:var(--bone-hot);text-shadow:0 0 18px rgba(190,235,255,.85);font-variant-numeric:tabular-nums}
+#places{margin:0;padding:0;list-style:none;width:100%;max-width:28rem;font-size:17px}
+#places li{display:grid;grid-template-columns:2.8em 4em minmax(0,1fr) 3.2em;gap:.3rem;align-items:baseline;text-align:left;padding:.1rem 0;border-top:1px solid rgba(212,234,242,.2)}
+#places li:first-child{border-top:0}
+#places li.you{color:var(--bone-hot);font-weight:700}
+#places li .no{border:1px solid var(--bone-mute);padding:0 .25em;font-size:13px;text-align:center}
+#places li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#places li .tt{text-align:right;font-variant-numeric:tabular-nums}
+#placingSum{font-size:15px;color:var(--bone-hot)}
+#placingBias{font-size:15px;font-style:italic}
+#stage>#placing{gap:.25rem;padding:.5rem .8rem}
+#rivalsLabel{color:var(--bone-mute)}
 /* the controls: under the stage on a phone, a column beside it on a wide screen */
 #controls{min-height:0;display:block}
 #live{padding-top:.2rem}
@@ -165,15 +224,29 @@ html.away *,html.away *::before,html.away *::after{animation-play-state:paused!i
 <div class="page">
 <main>
   <header>
-    <div id="headRow"><h1>Bone Classic</h1><button id="soundSwitch" class="quiet" type="button" aria-pressed="false">Sound</button></div>
+    <div id="headRow"><h1>Bone Classic</h1><button id="showButton" class="quiet" type="button">Start the show</button><button id="soundSwitch" class="quiet" type="button" aria-pressed="false">Sound</button></div>
     <p id="arenaNote" class="mute" hidden></p>
     <p id="beltLine" aria-live="polite">Reading the belt…</p>
     <p id="challenge" hidden></p>
   </header>
   <section id="stage" aria-label="The stage">
     <p id="poseName"></p>
+    <p id="calledPose" hidden></p>
+    <!-- while the camera starts, its story takes the place of the called pose (the two are never on the plate together) -->
+    <div id="cameraBox" hidden>
+      <p id="cameraLine" aria-live="polite" hidden></p>
+      <button id="cameraAbandon" type="button" hidden></button>
+    </div>
     <div id="card"><p id="cardTop"><b id="cardNumber"></b><span id="cardName"></span></p><p id="cardDeath"></p></div>
-    <div id="skeleton"></div>
+    <div id="figures">
+      <div id="skeleton"></div>
+      <!-- The tag team's show: five figures, the player's in the middle or the front. Drawn from numbers; the camera picture is never shown. -->
+      <div id="show" hidden>
+        <div id="figs"></div>
+        <!-- the score of a call, in very large type, for the one who stands two or three metres from the phone -->
+        <div id="bigScore" aria-hidden="true" hidden><span id="bigScoreLabel"></span><b id="bigScoreNum"></b><span id="bigScorePose"></span></div>
+      </div>
+    </div>
     <p id="smug"></p>
     <p id="call" aria-hidden="true"></p>
     <p id="entry" aria-hidden="true"></p>
@@ -182,8 +255,29 @@ html.away *,html.away *::before,html.away *::after{animation-play-state:paused!i
       <p id="howtoLine" hidden></p>
       <p id="caption" aria-live="polite" hidden></p>
       <p id="plateNote" hidden></p>
+      <div id="guide" hidden>
+        <p id="guideAthlete"></p><p id="guideCaller"></p>
+        <p id="crowdLine" aria-live="polite"></p>
+      </div>
     </div>
     <div id="stand" aria-label="The audience"><span id="standNote"></span></div>
+    <div id="choose" role="dialog" aria-label="Choose your monster" hidden>
+      <h2 id="chooseTitle"></h2>
+      <div id="kindRow"></div>
+      <div id="cameraRow" hidden><p id="cameraPick"></p><div class="row"><button id="cameraUse" type="button"></button><button id="cameraSkip" type="button"></button></div></div>
+      <p id="chooseNote" class="small"></p>
+      <button id="chooseBack" type="button"></button>
+    </div>
+    <div id="placing" role="dialog" aria-label="The placing" hidden>
+      <h2 id="placingTitle"></h2>
+      <p id="placingBig" aria-hidden="true"></p>
+      <ol id="places"></ol>
+      <p id="placingSum"></p>
+      <p id="placingBias"></p>
+      <p id="poseNote" class="small" hidden></p>
+      <p id="rivalsLabel" class="small"></p>
+      <div class="row"><button id="placingAgain" type="button"></button><button id="placingLeave" type="button"></button></div>
+    </div>
     <div id="fx" aria-hidden="true">
       <div id="lightbox"></div><div id="bloom"></div><div id="grain"></div><div id="scratch"></div>
       <div id="afterimage"></div>

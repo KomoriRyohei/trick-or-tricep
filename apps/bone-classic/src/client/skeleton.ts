@@ -101,7 +101,7 @@ export interface SkeletonModel {
 }
 
 export type View = "front" | "back" | "side";
-interface Stance {
+export interface Stance {
   view: View;
   /** Direction of the upper arm and the forearm in degrees from straight down, right then left. 90 is level, 180 is up. */
   upper: [number, number];
@@ -165,6 +165,11 @@ export interface BuildOptions {
   cast?: SkeletonCast;
   /** The sockets glance toward one of its own quirks: x and y each -1, 0 or 1 (requirements 19.31). */
   peek?: { x: number; y: number };
+  /**
+   * The tag team's athlete (requirements 22.22): the directions of the arms and thighs come from joints instead of a fixed pose. It
+   * stands in for the pose when no mood and no gesture is on. Every number is made finite and kept inside a turn.
+   */
+  stance?: Stance;
 }
 
 /** Arms for the gestures. The right arm (screen right) does the work. */
@@ -174,11 +179,17 @@ const GESTURE_STANCES: Record<Gesture, Stance> = {
   count: { view: "front", upper: [172, 14], fore: [176, 8], legs: [9, 9] },
 };
 
+/** A stance made of joints: every direction finite (a bad one stands straight down), always the front view. */
+function safeStance(s: Stance): Stance {
+  const a = (n: number): number => (Number.isFinite(n) ? clamp(n, -360, 360) : 0);
+  return { view: "front", upper: [a(s.upper[0]), a(s.upper[1])], fore: [a(s.fore[0]), a(s.fore[1])], legs: [a(s.legs[0]), a(s.legs[1])], ...(s.wide === undefined ? {} : { wide: clamp(finite(s.wide, 1), 0.8, 1.2) }) };
+}
+
 /** `pride` is clamped to 0..1. An unknown pose is drawn as the first. */
 export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions = {}): SkeletonModel {
   const mood = opts.mood ?? "pose";
   // a mood wins over a gesture; a gesture wins over the pose
-  const st = mood !== "pose" ? MOOD_STANCES[mood] : opts.gesture ? GESTURE_STANCES[opts.gesture] : (STANCES[poseId] ?? STANCES["front-double-biceps"]!);
+  const st = mood !== "pose" ? MOOD_STANCES[mood] : opts.gesture ? GESTURE_STANCES[opts.gesture] : opts.stance ? safeStance(opts.stance) : (STANCES[poseId] ?? STANCES["front-double-biceps"]!);
   const lookDy = 2.4 * clamp(finite(opts.look ?? 0, 0), 0, 1);
   const peekX = 2.4 * clamp(Math.round(finite(opts.peek?.x ?? 0, 0)), -1, 1);
   const peekY = 2.4 * clamp(Math.round(finite(opts.peek?.y ?? 0, 0)), -1, 1);

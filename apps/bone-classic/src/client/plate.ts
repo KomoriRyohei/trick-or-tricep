@@ -70,6 +70,8 @@ export interface Plate {
   setQueue(waiting: number): void;
   /** Run `fn(k)` with k from 0 to 1 over `ms`, in the one loop. */
   tween(ms: number, fn: (k: number) => void): void;
+  /** Run `fn(ts)` on every frame of the one loop (the tag team's show; nothing runs while the tab is hidden). */
+  onFrame(fn: (ts: number) => void): void;
 }
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
@@ -176,6 +178,7 @@ export function createPlate(o: PlateOptions): Plate {
   let secret: { at: number; played: number } | null = null;
 
   const tweens: { start: number; ms: number; fn: (k: number) => void }[] = [];
+  const frameHooks: ((ts: number) => void)[] = [];
   let shown = -1;
   let cheers = -1;
   let cursor = 0;
@@ -527,6 +530,7 @@ export function createPlate(o: PlateOptions): Plate {
       tw.fn(k);
       if (k >= 1) tweens.splice(i, 1);
     }
+    for (const hook of frameHooks) hook(ts);
     raf = requestAnimationFrame(frame);
   }
 
@@ -666,6 +670,9 @@ export function createPlate(o: PlateOptions): Plate {
         return;
       }
       tweens.push({ start: performance.now(), ms, fn });
+    },
+    onFrame(fn) {
+      frameHooks.push(fn);
     },
   };
 

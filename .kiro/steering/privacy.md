@@ -39,3 +39,17 @@ The ghost is off the routes, but its code stays and its rules hold if it is run 
 - images: `MediaRecorder`, `captureStream`, `ImageCapture`, `toDataURL`, `toBlob`, `getImageData`, `putImageData`, `drawImage`, `createImageBitmap`, `getContext(`, the geolocation API
 - sound: `createMediaStreamDestination`, `createScriptProcessor`, `AudioWorklet`, `getChannelData`, `getFloatTimeDomainData`, `decodeAudioData`, `AudioBuffer`, `OfflineAudioContext`, `ondataavailable`, `MediaStreamTrackProcessor`, `MediaStreamTrackGenerator`, `new Blob(`, `new File(`, `FileReader`, `FormData`, `sendBeacon`, `new WebSocket`, `RTCPeerConnection`, audio MIME types, and a `fetch` whose `body:` is audio, samples or a buffer
 - allowed on purpose: `getUserMedia({ audio })` and `getByteTimeDomainData` on an `AnalyserNode`, which measure loudness on the device
+
+## The tag team's camera (Bone Classic, `apps/bone-classic`, spec group 22)
+
+The camera is used for one thing: to find the athlete's joints on the device (MediaPipe Tasks Vision `PoseLandmarker`). No picture leaves the device or is kept.
+
+- It opens only after the player taps "Use the camera", in `src/client/camera.ts`, the one place that opens a camera. It stops every track when the show ends and when the page is hidden or left
+- The video element is kept off-screen. Its picture goes to the landmarker and nowhere else: never shown, never drawn into a canvas, never read as pixels, never recorded, never sent. What exists is a short list of joint numbers, in the page's memory
+- What reaches the server from the tag team is one pose SCORE, a number from 0 to 100, in the same request as a shout, and nothing else about the athlete. The server clamps it, keeps it nowhere and lets it decide nothing (not the belt, the hall or the record)
+- The wasm runtime and the lite pose model are served from this site (`/vendor/`, fetched at build time by `scripts/build-site.sh`). No request to a third party at run time
+- A rival's total in the placing is a STAGED number for the show, generated from the arena, the start of the round and the rival's card. It is shown with the label "rivals' scores are part of the show". It is never sent to the server, never written to the hall, the belt or the record, and never presented as another player's result
+- `TAG_CAMERA` ("on" by default; `vars` in `apps/edge/wrangler.jsonc`, an environment variable on the Node host) set to `off` does not offer the camera at all. The rest of the game does not need it
+- Without a camera (refused, missing, the model did not load, or `TAG_CAMERA=off`) the game goes on as plain Bone Classic. In an arena other than `world`, `/?pose=auto` (with `&acc=0..100`) feeds synthetic landmarks instead, and the record marks it `simulated pose (test)`. In `world` it is refused, like a typed shout
+
+What `scripts/guard-privacy.sh` allows on purpose, and why: `getUserMedia({ video })` in `apps/bone-classic/src/client/camera.ts` ONLY (and in the archived ghost's own folder), because the landmarker needs the picture to find joints. It still refuses, everywhere and in that file too: `getContext(`, `drawImage`, `getImageData`, `putImageData`, `toDataURL`, `toBlob`, `createImageBitmap`, `MediaRecorder`, `captureStream`, `ImageCapture`, video MIME types, and any `body:` that is a frame, video, image, pixels, landmarks or joints. `test/guard.test.ts` runs the script on small fixtures.

@@ -79,8 +79,18 @@ export const deathsOf = (kind: Kind): readonly string[] => (kind === "skeleton" 
 export function contestantFor(arena: string, set: number): Contestant {
   const id = String(arena);
   const n = whole(set);
-  const seed = fnv1a(`${id}|${n}`);
-  const kind = kindFor(id, n);
+  return makeContestant(id, n, kindFor(id, n), `${id}|${n}`);
+}
+
+/**
+ * A contestant of a GIVEN kind, from a seed text (requirements 22.4, 22.5). `contestantFor` is this with the kind of the set and the
+ * seed of the set, so the contestants of the sets are exactly what they were. The tag team uses another seed text for the player's
+ * monster and for the rivals. The same arguments always give the same contestant.
+ */
+export function makeContestant(arena: string, set: number, kind: Kind, seedText: string): Contestant {
+  const id = String(arena);
+  const n = whole(set);
+  const seed = fnv1a(seedText);
   const r = stream(seed);
 
   const number = 1 + Math.floor(r() * 99);

@@ -55,3 +55,12 @@ scripts/                      # build-site.sh (the archived ghost's face model),
 - `apps/edge` and `apps/host` may import the apps they serve
 - New browser code goes in `apps/bone-classic/src/{client,shared,copy}`; pure decisions of the look go in `shared/` (with a PBT), DOM and Web Audio in `client/`
 - Do not commit `dist/` (the built assets, the fetched face model, the score log) or `node_modules/`
+
+## The tag team's files (spec group 22)
+
+```
+apps/bone-classic/src/shared/   angles.ts figure.ts simpose.ts crowd.ts hall.ts placing.ts tag.ts   (pure; `makeContestant` is in contestant.ts)
+apps/bone-classic/src/client/   tag.ts (the show), camera.ts (the ONLY file that opens a camera; joints only)
+apps/bone-classic/test/         angles / figure / crowd / tag / tag-arena (*.pbt.test.ts), guard.test.ts, howto-examples.pbt.test.ts
+dist/site, dist/edge/vendor/    the pose estimator's runtime and model (not committed; scripts/build-site.sh writes them)
+```

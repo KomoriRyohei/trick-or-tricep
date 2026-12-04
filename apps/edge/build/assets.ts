@@ -6,7 +6,7 @@
  * So the build strips the types once (`stripTypeScriptTypes`), writes `.js` files, and rewrites the relative import
  * specifiers and the page's script tag from `.ts` to `.js`. Specifiers are the only thing rewritten.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join, relative } from "node:path";
 import { BOARD_FILES } from "../../../archive/deploy-baton/src/board-page.ts";
@@ -61,6 +61,17 @@ export function collectEntries(repoRoot: string): Entry[] {
     const source = readFileSync(join(repoRoot, "archive", "deploy-baton", "src", `${name}.ts`), "utf8");
     entries.push({ path: `board/${name}.js`, text: stripAndRewrite(source) });
   }
+
+  // The tag team's pose estimator (requirements 22.20): the runtime and the lite pose model that scripts/build-site.sh put in
+  // dist/site, served as /vendor/... so that the page never asks a third party. Not there (build-site.sh not run): left out, and
+  // the page says the camera could not be used and plays on without it.
+  const site = join(repoRoot, "dist", "site");
+  const runtime = join(site, "mediapipe");
+  if (existsSync(join(runtime, "vision_bundle.mjs"))) {
+    for (const file of walk(runtime)) entries.push({ path: `vendor/mediapipe/${relative(runtime, file).split(/[\\/]/).join("/")}`, from: file });
+  }
+  const pose = join(site, "models", "pose_landmarker_lite.task");
+  if (existsSync(pose)) entries.push({ path: "vendor/models/pose_landmarker_lite.task", from: pose });
 
   entries.push({ path: "_headers", text: HEADERS_FILE });
   return entries;

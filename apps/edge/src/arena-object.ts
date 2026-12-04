@@ -15,6 +15,8 @@ export interface ArenaObjectOptions {
   ai?: AiBinding;
   /** `JUDGE_MODEL`. Default `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. */
   model?: string;
+  /** `TAG_CAMERA` read as a yes or no (`cameraAllowed`): false only for "off". Default true (requirements 22.25). */
+  tagCamera?: boolean;
 }
 
 /**
@@ -32,7 +34,7 @@ export function createArenaObject(options: ArenaObjectOptions) {
   const arenaFor = (world: boolean, id: string): Arena => {
     if (!arena) {
       const ai = options.ai;
-      arena = createArena({ storage, now, world, arenaId: id, ...(ai ? { ai: (request) => ai.run(model, request) } : {}) });
+      arena = createArena({ storage, now, world, arenaId: id, tagCamera: options.tagCamera !== false, ...(ai ? { ai: (request) => ai.run(model, request) } : {}) });
       storage.kv.put("meta:world", world);
       // the arena's own id: its contestants are made from it and the clock (requirements 19)
       storage.kv.put("meta:arena", id);

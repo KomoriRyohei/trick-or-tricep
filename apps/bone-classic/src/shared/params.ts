@@ -37,6 +37,12 @@ export interface PageParams {
   /** The challenge: a score to beat, and who set it. */
   beat: string | null;
   by: string | null;
+  /** `?pose=auto` feeds synthetic landmarks to the tag team (requirements 22.26). Always false in the world arena. */
+  simpose: boolean;
+  /** `&acc=0..100`: how well the synthetic athlete performs a pose. 100 when missing. */
+  acc: number;
+  /** `?pose=auto` was asked for in the world arena, where it is refused (the page says so on the plate). */
+  simposeRefused: boolean;
 }
 
 const num = (v: string | null, fallback: number, min: number, max: number): number => {
@@ -62,5 +68,9 @@ export function readParams(search: string): PageParams {
     name: validName(q.get("name")),
     beat: q.get("beat"),
     by: q.get("by"),
+    // a simulated pose is a test: like a typed shout, it is not tried in the world arena
+    simpose: !world && q.get("pose") === "auto",
+    acc: num(q.get("acc"), 100, 0, 100),
+    simposeRefused: world && q.get("pose") === "auto",
   };
 }

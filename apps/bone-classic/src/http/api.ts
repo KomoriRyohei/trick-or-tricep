@@ -8,6 +8,8 @@
  * object is woken. A typed shout and the judge preview are not allowed in the `world` arena, and are refused here too.
  */
 import type { Arena, Reply, ShoutBody, TakeBody } from "../game/arena.ts";
+import { isTagPose } from "../shared/angles.ts";
+import { isKind } from "../shared/kinds.ts";
 import { POSES } from "../shared/poses.ts";
 import { validArena, WORLD } from "../shared/params.ts";
 
@@ -69,7 +71,7 @@ async function plan(req: ApiRequest): Promise<BonePlan> {
   }
 
   if (path === "/api/shout") {
-    const body = await readJson(req, ["me", "seat", "key", "fence", "text", "loud", "name", "typed"]);
+    const body = await readJson(req, ["me", "seat", "key", "fence", "text", "loud", "name", "typed", "tag", "pose", "simpose"]);
     if (!body || !isId(body.me) || !isId(body.seat) || !isId(body.key)) return { reply: bad() };
     if (typeof body.fence !== "number" || !Number.isInteger(body.fence) || body.fence < 0 || body.fence > 1_000_000_000) return { reply: bad() };
     if (typeof body.text !== "string" || body.text.length > MAX_TEXT_CHARS) return { reply: bad() };
@@ -78,6 +80,20 @@ async function plan(req: ApiRequest): Promise<BonePlan> {
     if (body.typed !== undefined && typeof body.typed !== "boolean") return { reply: bad() };
     // The server cannot prove a voice. What it can do is keep honest tests out of the world arena.
     if (body.typed === true && world) return { reply: json(403, { error: "typed-not-allowed" }) };
+    // The tag team (requirements 22): the kind the player chose, the set and the pose just called, so that the judge is told the
+    // player's monster (which the server makes itself: nothing about it comes from the page but these three small values).
+    let tag: ShoutBody["tag"];
+    if (body.tag !== undefined) {
+      const t = body.tag as Record<string, unknown> | null;
+      if (typeof t !== "object" || t === null || Array.isArray(t) || !Object.keys(t).every((k) => k === "kind" || k === "set" || k === "pose")) return { reply: bad() };
+      if (!isKind(t.kind) || typeof t.set !== "number" || !Number.isInteger(t.set) || t.set < 0 || t.set > 1_000_000_000 || !isTagPose(t.pose)) return { reply: bad() };
+      tag = { kind: t.kind, set: t.set, pose: t.pose };
+    }
+    if (body.simpose !== undefined && typeof body.simpose !== "boolean") return { reply: bad() };
+    // like a typed shout, a simulated pose is a test: refused in the world arena
+    if (body.simpose === true && world) return { reply: json(403, { error: "simulated-pose-not-allowed" }) };
+    // a pose SCORE is a number from 0 to 100. Anything else is ignored, not refused, and it decides nothing the server keeps.
+    const poseScore = typeof body.pose === "number" && Number.isFinite(body.pose) ? Math.min(100, Math.max(0, Math.round(body.pose))) : undefined;
     const shout: ShoutBody = {
       me: body.me,
       seat: body.seat,
@@ -87,6 +103,9 @@ async function plan(req: ApiRequest): Promise<BonePlan> {
       loud: typeof body.loud === "number" ? body.loud : 0,
       ...(body.name === undefined ? {} : { name: body.name as string }),
       ...(body.typed === true ? { typed: true } : {}),
+      ...(tag === undefined ? {} : { tag }),
+      ...(poseScore === undefined ? {} : { pose: poseScore }),
+      ...(body.simpose === true ? { simpose: true } : {}),
     };
     return on((a) => a.shout(shout));
   }

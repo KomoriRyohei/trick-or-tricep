@@ -368,9 +368,190 @@ try {
     console.log(`      (kinds seen: ${[...seen].join(", ")})`);
   });
 
+  // ---- the tag team (requirements 22.27) ----------------------------------------------------------------------------------------
+  const boxesJs = `(()=>{const r=(e)=>{const b=e.getBoundingClientRect();return {l:b.left,t:b.top,r:b.right,b:b.bottom,w:b.width,h:b.height}};
+    const st=r(document.getElementById("stage"));const pic=(e)=>e.querySelector(".pic svg")??e.querySelector(".pic")??e;const p=r(pic(document.querySelector("#figs .player")));const rv=[...document.querySelectorAll("#figs .rival")].map((e)=>r(pic(e)));
+    return {st,p,rv,mic:r(document.getElementById("micButton")),vh:window.innerHeight,vw:window.innerWidth,sw:document.documentElement.scrollWidth,cw:document.documentElement.clientWidth}})()`;
+  const insideBox = (b, st) => b.l >= st.l - 1 && b.r <= st.r + 1 && b.t >= st.t - 1 && b.b <= st.b + 1;
+
+  await step("tag team: choose a kind, start, three calls with pose scores, one typed shout that is judged, the crowd before the number, the placing of five (22.27)", async () => {
+    const tagArena = `${arena}-t`;
+    const page = await open(`${base}/?arena=${tagArena}&me=tia-${run}&name=Tia&pose=auto&acc=80&say=${enc(CALLS.werewolf)}&loud=60`);
+    await page.ready();
+    expectThat(await page.js(`document.getElementById("show").hidden`), "the show is open before it was started");
+    expectThat((await stateOf()).tag?.camera !== undefined, "the state does not say whether the camera is offered");
+    expectThat(/simulated/i.test(await page.text("showButton")) === false && (await page.text("showButton")) === "Start the show", "the button does not say 'Start the show'");
+
+    await page.js(`document.getElementById("showButton").click()`);
+    await page.until(`!document.getElementById("choose").hidden`, "the choice of a monster");
+    const kinds = await page.js(`[...document.querySelectorAll("#kindRow button")].map((b)=>b.getAttribute("data-kind"))`);
+    expectThat(kinds.join() === "skeleton,mummy,werewolf,monster", `kinds offered: ${kinds}`);
+    await page.js(`document.querySelector('#kindRow button[data-kind="werewolf"]').click()`);
+    // a simulated pose: no camera is offered, and the show starts at once
+    await page.until(`!document.getElementById("show").hidden && document.querySelectorAll("#figs figure .pic svg").length === 5`, "five on the plate");
+    expectThat(await page.js(`document.getElementById("stage").classList.contains("show")`), "the plate is not in show mode");
+
+    const five = await page.js(`[...document.querySelectorAll("#figs figure")].map((f)=>({player:f.classList.contains("player"),kind:f.getAttribute("data-kind"),number:f.getAttribute("data-number"),card:f.querySelector("figcaption b")?.textContent}))`);
+    expectThat(five.filter((f) => f.player).length === 1 && five.find((f) => f.player).kind === "werewolf", `the player's monster: ${JSON.stringify(five)}`);
+    expectThat(five.filter((f) => !f.player).map((f) => f.kind).sort().join() === "monster,mummy,skeleton,werewolf", `the rivals: ${JSON.stringify(five)}`);
+    expectThat(new Set(five.map((f) => f.number)).size === 5 && five.every((f) => /^No\. \d+$/.test(f.card)), `number cards: ${JSON.stringify(five)}`);
+    // the two lines of guidance are on the plate as soon as the show is (the page writes them when it starts; the script may also wait a moment)
+    await page.until(`/^Athlete: /.test(document.getElementById("guideAthlete").textContent) && /^Caller: /.test(document.getElementById("guideCaller").textContent)`, "the two lines of guidance", 5000);
+    const athlete = await page.text("guideAthlete");
+    const caller = await page.text("guideCaller");
+    expectThat(/^Athlete: /.test(athlete) && /^Caller: /.test(caller), `guidance: ${athlete} | ${caller}`);
+
+    // at 390x844 the player's monster is large in the middle and the four rivals stand smaller along the back
+    await page.sideways(390, 844);
+    let b = await page.js(boxesJs);
+    // The figures are laid out a frame or two after the size changes: wait until the player's drawing has a height.
+    for (let i = 0; i < 30 && !(b.p.h > 0); i++) {
+      await sleep(150);
+      b = await page.js(boxesJs);
+    }
+    expectThat([b.p, ...b.rv].every((x) => insideBox(x, b.st)), `a figure is outside the plate at 390x844: ${JSON.stringify(b)}`);
+    expectThat(Math.abs((b.p.l + b.p.r) / 2 - (b.st.l + b.st.r) / 2) <= 12, "the player is not in the middle at 390x844");
+    expectThat((await page.js(`document.getElementById("show").getAttribute("data-layout")`)) === "phone", `the layout at 390x844 is ${await page.js(`document.getElementById("show").getAttribute("data-layout")`)}, not the phone's`);
+    // the rivals' row (captions included) ends before the player's figure begins: no overlap, with a little air between
+    expectThat(b.rv.every((x) => x.w * x.h < b.p.w * b.p.h && x.b <= b.p.t - 4), `the rivals are not smaller, along the back, with air above the player at 390x844: ${JSON.stringify({ p: b.p, rv: b.rv })}`);
+    // the called pose is in very large type (readable from two or three metres)
+    const calledPx = await page.js(`parseFloat(getComputedStyle(document.getElementById("calledPose")).fontSize)`);
+    expectThat(calledPx >= 24, `the called pose is only ${calledPx}px at 390x844`);
+    expectThat(b.mic.t >= 0 && b.mic.b <= b.vh && b.sw <= b.cw, `the first screen does not fit at 390x844: ${JSON.stringify(b)}`);
+    // at 1280x720 the five stand in a row with the player's in the middle
+    await page.sideways(1280, 720);
+    b = await page.js(boxesJs);
+    const row = [b.p, ...b.rv].sort((x, y) => x.l - y.l);
+    expectThat(row[2] === undefined || (Math.abs(row[2].l - b.p.l) < 1 && Math.abs(row[2].w - b.p.w) < 1), "the player is not the middle of the row at 1280x720");
+    expectThat([b.p, ...b.rv].every((x) => insideBox(x, b.st)) && b.rv.every((x) => x.w * x.h < b.p.w * b.p.h), `the row does not fit the plate at 1280x720: ${JSON.stringify(b)}`);
+    expectThat(b.mic.t >= 0 && b.mic.b <= b.vh && b.sw <= b.cw, `the first screen does not fit at 1280x720: ${JSON.stringify(b)}`);
+    await page.sideways(390, 844);
+
+    // the first call: the head judge calls a pose, then the caller shouts (a typed shout), and the crowd reacts BEFORE the number appears
+    await page.until(`document.getElementById("calledPose").textContent.includes("Call 1 of 3")`, "the first call", 25000);
+    const called = await page.text("calledPose");
+    expectThat(/^(Front double biceps|Front lat spread|Abdominals and thighs|Most muscular)! Call 1 of 3$/.test(called), `called: ${called}`);
+    await page.press();
+    await page.until(`/crowd|skull/i.test(document.getElementById("crowdLine").textContent)`, "the crowd's reaction", 30000);
+    expectThat(await page.js(`document.getElementById("result").hidden`), "the number appeared before the crowd reacted");
+    const r = await page.result();
+    expectThat(r.total > 0 && r.bite + r.form + r.fit + r.volume === r.total, `result: ${JSON.stringify(r)}`);
+    const status = await page.text("status");
+    const entered = !/not a call/.test(status);
+    // the score of the call, very large on the plate, counted up after the crowd
+    await page.until(`!document.getElementById("bigScore").hidden && document.getElementById("bigScoreNum").textContent === ${JSON.stringify(String(entered ? r.total : 0))}`, "the big score on the plate", 8000);
+    const bigPx = await page.js(`parseFloat(getComputedStyle(document.getElementById("bigScoreNum")).fontSize)`);
+    expectThat(bigPx >= 54, `the big score is only ${bigPx}px at 390x844`);
+
+    // the round ends and the head judge announces the five places
+    await page.until(`!document.getElementById("placing").hidden`, "the placing", 70000);
+    const pl = await page.js(`(()=>({lis:[...document.querySelectorAll("#places li")].map((li)=>({place:Number(li.getAttribute("data-place")),real:li.getAttribute("data-real")==="true",total:Number(li.querySelector(".tt").textContent),name:li.querySelector(".nm").textContent})),
+      sum:document.getElementById("placingSum").textContent,sumTotal:Number(document.getElementById("placingSum").getAttribute("data-total")),bias:document.getElementById("placingBias").textContent,label:document.getElementById("rivalsLabel").textContent}))()`);
+    expectThat(pl.lis.length === 5 && pl.lis.map((l) => l.place).join() === "1,2,3,4,5", `places: ${JSON.stringify(pl.lis)}`);
+    expectThat(pl.lis.every((l, i) => i === 0 || pl.lis[i - 1].total >= l.total), `not sorted: ${JSON.stringify(pl.lis)}`);
+    const mine = pl.lis.filter((l) => l.real);
+    expectThat(mine.length === 1 && mine[0].total === pl.sumTotal, `the player's entry: ${JSON.stringify(pl.lis)}`);
+    const parts = /^(\d+) for the poses \+ (\d+) for the calls = (\d+)$/.exec(pl.sum);
+    expectThat(parts !== null, `the sum line: ${pl.sum}`);
+    const [poses, calls, total] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+    expectThat(poses === 240, `three simulated poses at 80 should be 240, got ${poses}`);
+    expectThat(calls === (entered ? r.total : 0), `the call scores (${calls}) are not the shout's score (${r.total}, entered ${entered})`);
+    expectThat(total === poses + calls && total === pl.sumTotal, `the player's total is not the sum of its real scores: ${pl.sum}`);
+    expectThat(pl.lis.filter((l) => !l.real).every((l) => l.total >= 240 && l.total <= 510), `a rival's staged total is out of range: ${JSON.stringify(pl.lis)}`);
+    expectThat(pl.label.includes("Rivals' scores are part of the show.") && pl.bias.length > 10, `label or bias: ${pl.label} | ${pl.bias}`);
+    const big = await page.js(`(()=>{const e=document.getElementById("placingBig");return {text:e.textContent,px:parseFloat(getComputedStyle(e).fontSize)}})()`);
+    expectThat(/^[1-5](st|nd|rd|th): \d+$/.test(big.text) && big.text.endsWith(`: ${total}`) && big.px >= 40, `the placing in large type: ${JSON.stringify(big)}`);
+    // rivals' totals are never stored: the server's state has no trace of their names or of a placing
+    const s = await (await fetch(`${base}/api/state?arena=${tagArena}&me=e2e-viewer`)).json();
+    const text = JSON.stringify(s);
+    for (const l of pl.lis.filter((x) => !x.real)) expectThat(!text.includes(l.name), `the state shows a rival: ${l.name}`);
+    expectThat(s.record.some((l) => /simulated pose \(test\)/.test(l.text)) === entered, `the record's mark: ${JSON.stringify(s.record.map((l) => l.text))}`);
+    expectThat(!s.record.some((l) => /placing|rival|pose \d/.test(l.text)), "the record shows a placing, a rival or a pose score");
+    if (entered) expectThat(s.belt.score === r.total, `the belt's score ${s.belt.score} is not the real shout's ${r.total}`);
+
+    // the placing fits both windows
+    for (const [w, h] of [[390, 844], [1280, 720]]) {
+      await page.sideways(w, h);
+      const fit = await page.js(`(()=>{const p=document.getElementById("placing"),b=p.getBoundingClientRect();return {inner:p.scrollHeight<=p.clientHeight+1,top:b.top>=0,bottom:b.bottom<=window.innerHeight,btn:[...p.querySelectorAll("button")].every((x)=>{const q=x.getBoundingClientRect();return q.bottom<=window.innerHeight&&q.top>=0})}})()`);
+      expectThat(fit.inner && fit.top && fit.bottom && fit.btn, `the placing does not fit ${w}x${h}: ${JSON.stringify(fit)}`);
+    }
+    await page.js(`document.getElementById("placingLeave").click()`);
+    await page.until(`document.getElementById("show").hidden && !document.getElementById("stage").classList.contains("show")`, "the plate to return after leaving the show");
+    expectThat(await page.js(`document.querySelectorAll("#skeleton svg").length === 1`), "the plain Bone Classic figure is not back");
+  });
+
+  await step("tag team without a simulated pose: a camera that is refused or missing says so with a monster joke and its plain words, and the game goes on without it (22.24)", async () => {
+    const page = await open(`${base}/?arena=${arena}-c&me=cam-${run}&name=Cam`);
+    await page.ready();
+    await page.js(`document.getElementById("showButton").click()`);
+    await page.until(`!document.getElementById("choose").hidden`, "the choice of a monster");
+    await page.js(`document.querySelector('#kindRow button[data-kind="mummy"]').click()`);
+    const offered = (await stateOf()).tag?.camera !== false;
+    if (!offered) {
+      // TAG_CAMERA is off on this server: the camera option is not offered at all, and the show starts without it
+      await page.until(`!document.getElementById("show").hidden`, "the show without a camera option");
+      expectThat(await page.js(`document.getElementById("cameraRow").hidden`), "a camera is offered although it is switched off");
+      await page.until(`/not scored|calls count/.test(document.getElementById("crowdLine").textContent)`, "the plate to say that the poses are not scored", 5000);
+      console.log("      (TAG_CAMERA is off on this server: the camera option was not offered)");
+    } else {
+      await page.until(`!document.getElementById("cameraRow").hidden`, "the camera question");
+      await page.js(`document.getElementById("cameraUse").click()`);
+      // from the first moment the plate is not empty: the five are drawn and the camera's own line says what is going on
+      // The five MONSTER drawings (the body outline is an svg too, with data-outline, and is not one of the five).
+      const drawings = `document.querySelectorAll("#figs figure .pic > svg:not([data-outline])").length`;
+      await page.until(`!document.getElementById("show").hidden && ${drawings} === 5`, "the five on the plate while the camera starts", 5000);
+      // from the first moment the plate says something about the camera, and shows the outline (unless the camera has already failed)
+      const first = await page.js(`({line:document.getElementById("cameraLine").textContent.length,joke:document.querySelector("#cameraLine .joke")!==null,outline:document.querySelector('#figs .player [data-outline]')!==null})`);
+      expectThat(first.line > 5, "the plate says nothing about the camera while it starts");
+      expectThat(first.outline || first.joke, "no body outline while the camera starts");
+      // the figures keep their room while the camera's line is on the plate, also on a short phone (390x664 is about an iPhone in Safari);
+      // measured on the drawings (the figure boxes have no height of their own), a few frames after the size changed
+      for (const [w, h, least] of [[390, 844, 100], [390, 664, 50]]) {
+        await page.sideways(w, h);
+        await sleep(500);
+        const room = await page.js(`Math.round(document.querySelector("#figs .player .pic > svg:not([data-outline])")?.getBoundingClientRect().height ?? 0)`);
+        expectThat(room >= least, `the player's monster is squeezed to ${room}px at ${w}x${h} while the camera starts`);
+      }
+      await page.until(`/^Athlete: /.test(document.getElementById("guideAthlete").textContent)`, "the guidance while the camera starts", 5000);
+      // either the camera says something went wrong, or (a camera is there) it counts joints
+      await page.until(`document.querySelector("#cameraLine .joke") || /^Joints found/.test(document.getElementById("cameraLine").textContent)`, "the camera's joke or the count of joints", 40000);
+      if (await page.js(`document.querySelector("#cameraLine .joke") !== null`)) {
+        const note = await page.text("cameraLine");
+        expectThat(/pose|camera|muscles|wall|brain|drawing/i.test(note) && note.length > 60, `the camera note: ${note}`);
+        expectThat(await page.js(`document.querySelector("#cameraLine .plain")?.textContent.length > 30`), "the joke has no plain words after it");
+        if (await page.js(`!document.getElementById("cameraAbandon").hidden`)) {
+          // a camera that works but sees nobody for 10 s: the joke and the way out right on the plate
+          expectThat((await page.text("cameraAbandon")) === "Play without the camera", "the way out is not named");
+          await page.js(`document.getElementById("cameraAbandon").click()`);
+          await page.until(`document.getElementById("cameraAbandon").hidden && document.getElementById("cameraLine").hidden`, "the way out to be taken");
+        } else {
+          // a camera that is refused, missing, or a model that did not load (headless Chrome has no camera): the show GOES ON at once without it
+          expectThat(await page.js(`document.getElementById("cameraAbandon").hidden`), "a button is asked for although the game goes on by itself");
+        }
+        expectThat(await page.js(`${drawings} === 5 && document.querySelector('#figs .player [data-outline]') === null`), "the five are not on the plate, or the outline stays, after the camera was given up");
+        await page.until(`/not scored|calls count/.test(document.getElementById("crowdLine").textContent)`, "the plate to say that the poses are not scored", 5000);
+        // the monster strikes the poses itself: the first call is made, and the camera's words give the row back to the called pose
+        await page.until(`/Call 1 of 3/.test(document.getElementById("calledPose").textContent)`, "the first call without the camera", 40000);
+        expectThat(await page.js(`document.getElementById("cameraBox").hidden && ${drawings} === 5`), "the camera's words stay on the plate after the first call, or the five are gone");
+      } else {
+        console.log("      (a camera is there: the count of joints is on the plate; the failure and the way out were not tried)");
+      }
+    }
+    expectThat(/^Athlete: /.test(await page.text("guideAthlete")), "no guidance for the athlete");
+    await page.js(`document.getElementById("showButton").click()`);
+    await page.until(`document.getElementById("show").hidden`, "leaving the show");
+    expectThat(await page.js(`document.querySelectorAll("#skeleton svg").length === 1`), "the plain Bone Classic figure is not back");
+  });
+
+  await step("a simulated pose is not used in the world arena: the page ignores it and says so (22.26)", async () => {
+    const res = await fetch(`${base}/api/shout`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ me: "x", seat: "s", key: "k", fence: 1, text: "hello there", loud: 1, simpose: true }) });
+    expectThat(res.status === 403, `a simulated pose in the world answered ${res.status}`);
+  });
+
   await step("no console errors on any page", async () => {
     // The late shout is refused with 409 on purpose (a step above checks it), and the browser logs that response: not an error of the page.
-    const all = pages.flatMap((p) => p.errors).filter((e) => !(e.includes("status of 409") && e.includes("/api/shout")));
+    // The pose estimator's files (/vendor/) are absent until scripts/build-site.sh has run: the page says so in words (a step above checks it).
+    const all = pages.flatMap((p) => p.errors).filter((e) => !(e.includes("status of 409") && e.includes("/api/shout")) && !e.includes("/vendor/"));
     expectThat(all.length === 0, `errors: ${all.join(" | ")}`);
   });
 } catch {

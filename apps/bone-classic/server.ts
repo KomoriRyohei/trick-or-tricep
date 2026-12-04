@@ -13,6 +13,7 @@ import { createArena, type Arena } from "./src/game/arena.ts";
 import { memoryStorage } from "./src/game/storage.ts";
 import { handleBone, MAX_BODY_CHARS, type ApiReply } from "./src/http/api.ts";
 import { arenaKey, WORLD, worldSeason } from "./src/shared/params.ts";
+import { cameraAllowed } from "./src/shared/tag.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** The folders the browser loads. The server-side folders (game, http, judge) are never sent. */
@@ -28,6 +29,8 @@ export interface BoneOptions {
   now?: () => number;
   /** The season of the world arena (requirements 20.11). Default: the environment variable `WORLD_SEASON`, else "1". */
   worldSeason?: string;
+  /** The camera option of the tag team (requirements 22.25). Default: the environment variable `TAG_CAMERA` ("off" switches it off), else on. */
+  tagCamera?: boolean;
 }
 
 /** The text of a request body, or `null` if it is longer than any real request. */
@@ -45,7 +48,17 @@ const json = (res: ServerResponse, r: ApiReply) => {
   res.end(JSON.stringify(r.body));
 };
 
-const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".ts": "text/javascript" };
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".ts": "text/javascript",
+  // the pose model's runtime and model, served from this site (scripts/build-site.sh writes dist/site): the page never asks a third party
+  ".mjs": "text/javascript",
+  ".wasm": "application/wasm",
+  ".task": "application/octet-stream",
+};
+/** Where scripts/build-site.sh puts the pose estimator's runtime (wasm) and model, relative to the repository's root. */
+const site = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "dist", "site");
 
 /** Resolve a URL path inside `root`, or null if it tries to leave it. */
 const inside = (root: string, path: string): string | null => {
@@ -60,6 +73,9 @@ async function files(res: ServerResponse, url: URL): Promise<void> {
   else {
     const m = /^\/src\/([a-z]+)\/(.+)$/.exec(path);
     if (m && (BROWSER_DIRS as readonly string[]).includes(m[1]!)) file = inside(join(here, "src", m[1]!), m[2]!);
+    // /vendor/mediapipe/... and /vendor/models/... (the tag team's camera; absent until scripts/build-site.sh has run)
+    const v = /^\/vendor\/(mediapipe|models)\/(.+)$/.exec(path);
+    if (v) file = inside(join(site, v[1]!), v[2]!);
   }
   if (!file || !(extname(file) in TYPES)) {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
@@ -95,13 +111,14 @@ export function createBoneHandler(options: BoneOptions = {}): (req: IncomingMess
   }
 
   const season = worldSeason(options.worldSeason ?? process.env.WORLD_SEASON);
+  const tagCamera = options.tagCamera ?? cameraAllowed(process.env.TAG_CAMERA);
   const arenaFor = (id: string): Arena => {
     // the world of each season is its own arena in memory; the arena still knows itself as "world"
     const key = arenaKey(id, season);
     let entry = arenas.get(key);
     if (!entry) {
       const storage = memoryStorage();
-      entry = { arena: createArena({ storage, now, world: id === WORLD, arenaId: id }), storage, timer: null };
+      entry = { arena: createArena({ storage, now, world: id === WORLD, arenaId: id, tagCamera }), storage, timer: null };
       arenas.set(key, entry);
     }
     return entry.arena;

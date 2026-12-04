@@ -23,7 +23,9 @@ export interface StateView {
   now: number;
   pose: { index: number; id: string; name: string; msLeft: number };
   /** The contestant the server works out too (the page makes its own from the clock; this is for tests). */
-  contestant?: { set: number; number: number; name: string; quirks: string[] };
+  contestant?: { set: number; kind: string; number: number; name: string; quirks: string[] };
+  /** The tag team: whether the camera option is offered (`TAG_CAMERA`, requirements 22.25). */
+  tag?: { camera: boolean };
   mic: MicView;
   belt: BeltView;
   hall: { name: string; score: number; shout: string | null; at: number }[];
@@ -70,7 +72,22 @@ export function createApi(arena: string) {
   return {
     state: (me: string, seat: string): Promise<StateView> => call(`/api/state?${q}&me=${encodeURIComponent(me)}&seat=${encodeURIComponent(seat)}`),
     take: (body: { me: string; seat: string; key: string; name: string }): Promise<TakeAnswer> => post("/api/take", body),
-    shout: (body: { me: string; seat: string; key: string; fence: number; text: string; loud: number; name: string; typed?: boolean }): Promise<ShoutAnswer> => post("/api/shout", body),
+    shout: (body: {
+      me: string;
+      seat: string;
+      key: string;
+      fence: number;
+      text: string;
+      loud: number;
+      name: string;
+      typed?: boolean;
+      /** The tag team: the kind and set of the player's monster and the pose just called (requirements 22.9). */
+      tag?: { kind: string; set: number; pose: string };
+      /** The athlete's pose score, a number from 0 to 100 and nothing else about the athlete (requirements 22.15). */
+      pose?: number;
+      /** The pose came from `?pose=auto` (test arenas only). */
+      simpose?: boolean;
+    }): Promise<ShoutAnswer> => post("/api/shout", body),
     cheer: (me: string): Promise<unknown> => post("/api/cheer", { me }),
   };
 }

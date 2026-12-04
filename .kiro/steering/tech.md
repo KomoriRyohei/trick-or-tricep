@@ -28,3 +28,11 @@ inclusion: always
 - Pass visitor text to a model only as delimited data, cut to its limit, after the word list
 - When you add a new rule, write it as a PBT, not as an example test. After writing it, deliberately break the code once and check that the test fails
 - Do not change Bone Classic's score caps (45, 15, 10, 30) or the hold (5 seconds) and pose (8 seconds) times without changing `.kiro/specs/bone-classic/requirements.md` first
+
+## The tag team (spec group 22)
+
+- Pose estimation: MediaPipe Tasks Vision `PoseLandmarker` (`pose_landmarker_lite`), in the browser, from `src/client/camera.ts` only. The wasm runtime and the model are fetched by `scripts/build-site.sh` into `dist/site`, copied by `apps/edge/build/assets.ts` into `dist/edge/vendor/` and served by `server.ts` from `/vendor/` on the Node host. No third party at run time
+- `TAG_CAMERA`: `vars.TAG_CAMERA` ("on") in `apps/edge/wrangler.jsonc`, `process.env.TAG_CAMERA` on the Node host. `cameraAllowed` (`shared/tag.ts`) reads it; only "off" switches the camera option off. The state answer says `tag.camera`
+- Pure decisions in `src/shared/`, all with PBTs: `angles.ts` (`poseScore`, `bestSustained`, the four called poses), `figure.ts` (`figureFromLandmarks`, `smoothJoints`, `anglesFromLandmarks`, `stanceOf`), `simpose.ts`, `crowd.ts`, `hall.ts`, `placing.ts`, `tag.ts`. The DOM is `src/client/tag.ts`; it animates only through the plate's loop (`plate.onFrame`, `plate.tween`)
+- The shout body gets `tag: { kind, set, pose }` (the server makes the player's monster itself: `playerMonster`), `pose` (a score, taken and not kept) and `simpose` (test arenas only). No other key is accepted
+- Testing without a camera: `/?pose=auto&acc=0..100` in an arena other than `world`

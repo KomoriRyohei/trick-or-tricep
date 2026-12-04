@@ -7,6 +7,8 @@ import { isEligible, whyNot, type EligibleInput } from "../shared/eligible.ts";
 import { cleanName } from "../shared/names.ts";
 import { hasWords } from "../shared/moderation.ts";
 import { contestantAt, contestantFor } from "../shared/contestant.ts";
+import { playerMonster } from "../shared/hall.ts";
+import type { Kind } from "../shared/kinds.ts";
 import { poseAt, setIndexAt } from "../shared/poses.ts";
 import { MAX, totalOf, volumePoints } from "../shared/score.ts";
 import { createBelt } from "./belt.ts";
@@ -45,6 +47,8 @@ export interface ArenaOptions {
    * (they use short fake shouts). The hosts never do, and `test/world-closed.test.ts` reads their source to check it (20.13).
    */
   eligibility?: (input: EligibleInput) => boolean;
+  /** The camera option of the tag team is offered (`TAG_CAMERA`, requirements 22.25). Default true; the hosts pass false when it is "off". */
+  tagCamera?: boolean;
   /** Called when the model's answer was unusable twice and the house judge scored the shout. Default: one line on the console, with no shout text. */
   onInvalid?: (info: { tries: number }) => void;
 }
@@ -65,6 +69,15 @@ export interface ShoutBody {
   loud: number;
   name?: string;
   typed?: boolean;
+  /**
+   * The tag team (requirements 22.9): the kind the player chose, the set, and the pose just called. The server makes the player's
+   * monster from these and the participant id (`hallOf`), and the judge is told it; the fit is judged against the called pose.
+   */
+  tag?: { kind: Kind; set: number; pose: string };
+  /** The athlete's pose score, 0 to 100. Taken and not kept: it decides nothing the server stores (requirements 22.15). */
+  pose?: number;
+  /** The pose came from `?pose=auto` (a test arena only): the record says "simulated pose (test)". */
+  simpose?: boolean;
 }
 
 export const LOG_KEEP = 30;
@@ -240,6 +253,7 @@ export function createArena(options: ArenaOptions) {
         // only for the participant who asks: the attempts of theirs that were not entered (requirements 20.5)
         notEntered: (notEntered.get(q.me) ?? []).map((n) => ({ at: n.at, fence: n.fence, text: "not entered: not a call" })),
         judge: aiWorks() ? "ai" : "house",
+        tag: { camera: options.tagCamera !== false },
       },
     };
   }
@@ -278,6 +292,7 @@ export function createArena(options: ArenaOptions) {
 
   async function shoutOnce(b: ShoutBody): Promise<Reply> {
     if (b.typed === true && world) return { status: 403, body: { error: "typed-not-allowed" } };
+    if (b.simpose === true && world) return { status: 403, body: { error: "simulated-pose-not-allowed" } };
     await ready();
     await expireIfDue();
     touch(b.me);
@@ -294,9 +309,10 @@ export function createArena(options: ArenaOptions) {
     }
 
     const held = holdOf();
-    const poseId = held && held.fence === b.fence ? held.pose : poseAt(now()).pose.id;
-    // the contestant of the moment the hold began, worked out here from the arena and the clock (never from the client)
-    const who = contestantAt(arenaId, held && held.fence === b.fence ? held.at : now());
+    // Tag team: the pose just called and the player's monster. Otherwise the pose and the contestant of the moment the hold began,
+    // worked out here from the arena and the clock (never from the client).
+    const poseId = b.tag ? b.tag.pose : held && held.fence === b.fence ? held.pose : poseAt(now()).pose.id;
+    const who = b.tag ? playerMonster(arenaId, b.me, b.tag.kind, b.tag.set) : contestantAt(arenaId, held && held.fence === b.fence ? held.at : now());
     const name = cleanName(b.name, b.me);
     const empty = !hasWords(b.text);
     const judged = await judgeShout(b.text, poseId, { ...(options.ai ? { ai: options.ai } : {}), cache, budget, invalid: logInvalid }, who);
@@ -323,7 +339,7 @@ export function createArena(options: ArenaOptions) {
     });
     if ("error" in beltAnswer) return { status: beltAnswer.error === "busy" ? 503 : beltAnswer.error === "key-reused" ? 409 : 400, body: beltAnswer };
 
-    const tag = b.typed === true ? " [typed (test)]" : "";
+    const tag = (b.typed === true ? " [typed (test)]" : "") + (b.simpose === true ? " [simulated pose (test)]" : "");
     if (why !== null) {
       // not entered: nothing in the public record. Only the shouter's own page is told, from memory, and never the words (20.4, 20.5)
       const mine = [...(notEntered.get(b.me) ?? []), { at: now(), fence: b.fence }].slice(-NOT_ENTERED_KEEP);

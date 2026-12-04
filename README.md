@@ -180,3 +180,7 @@ scripts/              build-edge.sh, hook-test.sh, guard-privacy.sh
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+## Tag team (one device, two people)
+
+"Start the show": the athlete poses in front of the camera, the caller shouts into the microphone, five monsters stand on the plate, three pose calls, the crowd reacts before the number, and a head judge easily swayed by the crowd announces the places. The camera only finds joints on the device: no picture is shown, kept or sent, and the server receives one pose score (a number). The rivals' totals are staged for the show, labelled as such, and never stored. `TAG_CAMERA=off` removes the camera option. Details: [`apps/bone-classic/README.md`](apps/bone-classic/README.md), spec group 22 in `.kiro/specs/bone-classic`.

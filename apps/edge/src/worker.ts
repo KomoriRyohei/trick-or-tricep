@@ -7,6 +7,7 @@
  */
 import { decodePose } from "../../../archive/noppera/src/face/pose.ts";
 import { createArenaObject, type AiBinding } from "./arena-object.ts";
+import { cameraAllowed } from "../../bone-classic/src/shared/tag.ts";
 import { createBatonObject } from "./baton-object.ts";
 import { readHold, readThreshold, type EdgeVars } from "./config.ts";
 import { API_JSON, BATON_JSON, GHOST_JSON, jsonResponse, toApiRequest } from "./http.ts";
@@ -18,6 +19,8 @@ export interface Env extends RouterEnv, EdgeVars {
   AI?: AiBinding;
   /** The judge's model. Default `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. */
   JUDGE_MODEL?: string;
+  /** "on" by default; "off" switches the tag team's camera option off for everyone (requirements 22.25). */
+  TAG_CAMERA?: string;
 }
 
 /** Only the real ghost's object calls this, on the demo ghost's object. The Worker never routes a path under it. */
@@ -55,7 +58,7 @@ export class GhostObject {
 export class ArenaObject {
   #core;
   constructor(ctx: DurableObjectState, env: Env) {
-    this.#core = createArenaObject({ storage: ctx.storage, now: () => Date.now(), ...(env.AI ? { ai: env.AI } : {}), ...(env.JUDGE_MODEL ? { model: env.JUDGE_MODEL } : {}) });
+    this.#core = createArenaObject({ storage: ctx.storage, now: () => Date.now(), ...(env.AI ? { ai: env.AI } : {}), ...(env.JUDGE_MODEL ? { model: env.JUDGE_MODEL } : {}), tagCamera: cameraAllowed(env.TAG_CAMERA) });
   }
 
   async fetch(request: Request): Promise<Response> {
