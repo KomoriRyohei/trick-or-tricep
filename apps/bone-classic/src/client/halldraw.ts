@@ -260,6 +260,76 @@ export function seatHeadSvg(name: string): string {
   );
 }
 
+const SUIT_WORDS: Record<string, string> = { skeleton: "the skeleton suit", mummy: "the mummy wrap", werewolf: "the werewolf suit", monster: "the stitched suit" };
+
+/**
+ * A person seated, drawn as a small Halloween costume character seen from the stage (25.6): the kind is a function of the name
+ * (`kindOfPerson`), the colours come from the costume's class (`k-<kind>`, hall.html), the seat back behind it is the person's own.
+ */
+export function seatedSvg(kind: string, name: string): string {
+  const k = Object.hasOwn(SUIT_WORDS, kind) ? kind : "skeleton";
+  const seat = `var(--${ACCENTS[hashOf(name) % 3]})`;
+  const back = `<path d="M1.5 26 V16 Q1.5 12 6 12 H18 Q22.5 12 22.5 16 V26 Z" fill="${seat}" ${O24}/>`;
+  const shoulders = `<path d="M3.5 26 V19 Q3.5 15 8 15 H16 Q20.5 15 20.5 19 V26 Z" fill="var(--fig-fill)" ${O24}/>`;
+  const eyes = (y: number, r = 1.7): string =>
+    `<circle cx="9.3" cy="${y}" r="${r}" fill="var(--white)" stroke="var(--outline)" stroke-width="1"/><circle cx="14.7" cy="${y}" r="${r}" fill="var(--white)" stroke="var(--outline)" stroke-width="1"/><circle cx="9.5" cy="${y + 0.2}" r=".75" fill="var(--outline)"/><circle cx="14.5" cy="${y + 0.2}" r=".75" fill="var(--outline)"/>`;
+  let body = "";
+  if (k === "skeleton") {
+    // a white skull over a black suit with a bone print
+    body =
+      `<path d="M12 15 V26 M8 17.5 H16 M8.5 21 H15.5" fill="none" stroke="var(--fig-line)" stroke-width="1.3" stroke-linecap="round"/>` +
+      `<circle cx="12" cy="9" r="6.6" fill="var(--fig-face)" ${O24}/><ellipse cx="9.4" cy="8.4" rx="2" ry="2.4" fill="var(--outline)"/><ellipse cx="14.6" cy="8.4" rx="2" ry="2.4" fill="var(--outline)"/>` +
+      `<path d="M11 11.2 L13 11.2 L12 12.8 Z" fill="var(--outline)"/><path d="M8.6 13.8 H15.4 M10.3 13 V14.6 M12 13 V14.6 M13.7 13 V14.6" fill="none" stroke="var(--outline)" stroke-width="1" stroke-linecap="round"/>`;
+  } else if (k === "mummy") {
+    // wrapped in cream bandages with lime shadows, two eyes in a gap
+    body =
+      `<path d="M3.5 19 L20.5 22 M3.5 23 L20.5 25.5" fill="none" stroke="var(--fig-body)" stroke-width="1.4"/>` +
+      `<circle cx="12" cy="9" r="6.8" fill="var(--fig-face)" ${O24}/><path d="M5.6 6.6 L18.4 9.6 M5.4 10.6 L18.6 13.2" fill="none" stroke="var(--fig-body)" stroke-width="1.5" stroke-linecap="round"/>${eyes(8.6, 1.6)}`;
+  } else if (k === "werewolf") {
+    // fur, pointed ears and a snout
+    body =
+      `<path d="M5.5 5.5 L5.8 .8 L10 3.2 Z M18.5 5.5 L18.2 .8 L14 3.2 Z" fill="var(--fig-alt)" ${O24}/>` +
+      `<circle cx="12" cy="9" r="6.8" fill="var(--fig-face)" ${O24}/>${eyes(7.8, 1.5)}<ellipse cx="12" cy="12.2" rx="3.8" ry="2.8" fill="var(--fig-hot)" ${O24}/><ellipse cx="12" cy="10.8" rx="1.3" ry=".9" fill="var(--outline)"/>`;
+  } else {
+    // the stitched suit: a flat-topped lime head with bolts and a seam
+    body =
+      `<path d="M7 15 L9.4 17 L11.6 15 L14 17 L16.4 15" fill="none" stroke="var(--fig-line)" stroke-width="1.2" stroke-linecap="round"/>` +
+      `<rect x="2.6" y="7" width="3" height="5" rx="1" fill="var(--fig-hot)" ${O24}/><rect x="18.4" y="7" width="3" height="5" rx="1" fill="var(--fig-hot)" ${O24}/>` +
+      `<rect x="5.2" y="1.8" width="13.6" height="13" rx="3" fill="var(--fig-face)" ${O24}/><path d="M5.6 4.6 H18.4 V1.8 H5.6 Z" fill="var(--fig-alt)" ${O24}/>` +
+      `<path d="M7.4 6.8 L9.2 8 L11 6.8 L12.8 8 L14.6 6.8 L16.4 8" fill="none" stroke="var(--fig-line)" stroke-width="1.1" stroke-linecap="round"/>${eyes(10, 1.5)}<path d="M9.6 13 H14.4" fill="none" stroke="var(--outline)" stroke-width="1.2" stroke-linecap="round"/>`;
+  }
+  return `<svg class="seated k-${k}" viewBox="0 0 24 26" role="img" aria-label="${safe(name)}, in the seats, dressed as ${SUIT_WORDS[k]}">${back}${shoulders}${body}</svg>`;
+}
+
+/**
+ * A member of the crowd (25.5): a simple figure in a seat nobody holds, drawing only. It may hold a paper fan up on a stick (`.cfan`)
+ * and the small light of a phone (`.plight`); with `data-lively` on the plate every fan is up and the lights sway (the posedown, 25.16).
+ */
+export function crowdSvg(tone: number, fan: boolean, light: boolean): string {
+  const c = `var(--${ACCENTS[Math.abs(Math.floor(tone)) % 3]})`;
+  const fanned = fan
+    ? `<g class="cfan"><path d="M19 17 L21 6" fill="none" ${O24}/><circle cx="21" cy="4.5" r="4.2" fill="var(--${ACCENTS[(Math.abs(Math.floor(tone)) + 1) % 3]})" ${O24}/><path d="M18.4 4.6 H23.6" fill="none" stroke="var(--outline)" stroke-width="1"/></g>`
+    : "";
+  const lit = light ? `<g class="plight"><rect x="2.4" y="8" width="4.2" height="6.4" rx="1" fill="var(--white)" ${O24}/><rect x="3.3" y="9" width="2.4" height="3.6" fill="var(--accent2)"/></g>` : "";
+  return (
+    `<svg class="crowdfig" viewBox="0 0 24 28" aria-hidden="true">${fanned}` +
+    `<path d="M2.5 28 V21 Q2.5 16.5 8 16.5 H16 Q21.5 16.5 21.5 21 V28 Z" fill="${c}" ${O24}/>` +
+    `<circle cx="12" cy="10.8" r="5.8" fill="var(--panel)" ${O24}/><circle cx="10" cy="10.2" r=".9" fill="var(--outline)"/><circle cx="14" cy="10.2" r=".9" fill="var(--outline)"/>` +
+    `<path d="M10.2 13 Q12 14.4 13.8 13" fill="none" stroke="var(--outline)" stroke-width="1" stroke-linecap="round"/>${lit}</svg>`
+  );
+}
+
+/** The fan a supporter holds up for the athlete (25.8): a paper fan on a stick with the athlete's number on it. */
+export function fanSvg(number: number): string {
+  const n = Math.max(0, Math.min(99, Math.floor(Number.isFinite(number) ? number : 0)));
+  return (
+    `<svg class="fan" viewBox="0 0 30 40" role="img" aria-label="a fan with the number ${n}">` +
+    `<path d="M15 22 V39" fill="none" stroke="var(--outline)" stroke-width="4" stroke-linecap="round"/><path d="M15 22 V39" fill="none" stroke="var(--accent1)" stroke-width="1.6" stroke-linecap="round"/>` +
+    `<circle cx="15" cy="12.5" r="11.5" fill="var(--accent2)" stroke="var(--outline)" stroke-width="2.4"/>` +
+    `<text x="15" y="19" text-anchor="middle" font-size="17" font-weight="600" fill="var(--ink)">${n}</text></svg>`
+  );
+}
+
 /** An empty seat: a cinema seat with its cushion tipped up. */
 export function emptySeatSvg(): string {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 23 V13 Q2 6 8.5 6 H15.5 Q22 6 22 13 V23 Z" fill="var(--accent3)" ${O24}/><path d="M6 14 H18" fill="none" ${O24}/><path d="M6 19 H18" fill="none" stroke="var(--outline)" stroke-width="1.2" stroke-dasharray="1.5 2.5"/></svg>`;
@@ -324,10 +394,15 @@ export function curtainSvg(): string {
 /** The heads of the row in front of the audience, from behind, cut by the bottom edge: it reads as "from the seats". */
 export function frontRowSvg(): string {
   const heads = [8, 24, 41, 59, 76, 92]
-    .map(
-      (x, i) =>
-        `<g transform="translate(0 ${i % 2 === 0 ? 0 : 2})"><path d="M${x - 10} 21 Q${x - 9} 13 ${x} 13 Q${x + 9} 13 ${x + 10} 21 Z" fill="var(--${ACCENTS[(i + 1) % 3]})" ${FAT}/><ellipse cx="${x}" cy="10" rx="6" ry="6" fill="var(--${ACCENTS[i % 3]})" ${FAT}/></g>`,
-    )
+    .map((x, i) => {
+      const dy = (i % 2 === 0 ? 0 : 2) + 9;
+      // a paper fan on a stick, held up behind some of the heads (25.3)
+      const fan =
+        i % 3 === 1
+          ? ""
+          : `<g class="ffan"><path d="M${x + 7} ${dy + 14} L${x + 10} ${dy - 1}" fill="none" ${FAT}/><circle cx="${x + 10}" cy="${dy - 4}" r="5.5" fill="var(--${ACCENTS[(i + 2) % 3]})" ${FAT}/></g>`;
+      return `${fan}<g transform="translate(0 ${dy})"><path d="M${x - 10} 21 Q${x - 9} 13 ${x} 13 Q${x + 9} 13 ${x + 10} 21 Z" fill="var(--${ACCENTS[(i + 1) % 3]})" ${FAT}/><ellipse cx="${x}" cy="10" rx="6" ry="6" fill="var(--${ACCENTS[i % 3]})" ${FAT}/></g>`;
+    })
     .join("");
-  return `<svg class="frontrow" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">${heads}</svg>`;
+  return `<svg class="frontrow" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">${heads}</svg>`;
 }

@@ -95,6 +95,24 @@ export const TARGETS: Record<TagPose, AngleSet> = {
 
 export const isTagPose = (v: unknown): v is TagPose => typeof v === "string" && (TAG_POSES as readonly string[]).includes(v);
 
+/**
+ * What a call of the round asks of the body (25.15). The front double biceps asks for its own angles; the back double biceps asks for
+ * the SAME arm angles (the athlete has their back to the camera's picture of the pose, the arms are the same); the posedown is free
+ * posing and asks for none in particular: the best match among the poses the camera can score. Any other id asks for nothing (empty).
+ */
+export function targetsFor(poseId: unknown): readonly AngleSet[] {
+  if (poseId === "front-double-biceps" || poseId === "back-double-biceps") return [TARGETS["front-double-biceps"]];
+  if (poseId === "posedown") return TAG_POSES.map((p) => TARGETS[p]);
+  return isTagPose(poseId) ? [TARGETS[poseId]] : [];
+}
+
+/** The pose score of a call: the best match among its targets (0 to 100, a whole number); a call with no target scores 0. */
+export function calledScore(athlete: unknown, poseId: unknown, keys: readonly AngleKey[] = KEYS): number {
+  let best = 0;
+  for (const t of targetsFor(poseId)) best = Math.max(best, poseScore(athlete, t, keys));
+  return best;
+}
+
 export interface Sample {
   /** Milliseconds, any origin. */
   t: number;

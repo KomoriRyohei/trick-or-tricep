@@ -41,7 +41,10 @@ async function plan(req: ApiRequest): Promise<HallPlan> {
   if (method === "GET" && route === "state") {
     const me = query.get("me");
     if (!validToken(me)) return { reply: bad() };
-    return on((x) => x.state({ me }));
+    // a seat's favourite rides on its state request (25.7): a place's number (0 to 4), or `none`; anything else leaves it as it was
+    const raw = query.get("fav");
+    const fav = raw === "none" ? null : raw !== null && /^[0-9]$/.test(raw) && validPlace(Number(raw)) ? Number(raw) : undefined;
+    return on((x) => x.state({ me, ...(fav === undefined ? {} : { fav }) }));
   }
   if (method !== "POST") return { reply: json(404, { error: "not found" }) };
 

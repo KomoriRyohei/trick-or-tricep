@@ -11,6 +11,7 @@ import { contestantAt, contestantFor, judgeFacts } from "../src/shared/contestan
 import { POSES, SET_MS } from "../src/shared/poses.ts";
 import { MAX } from "../src/shared/score.ts";
 import { quirkOf } from "../src/shared/quirks.ts";
+import { INTRO_MS } from "../src/shared/round.ts";
 import { promptExamples } from "./support/examples.ts";
 import { fakeAi, fakeClock } from "./support/world.ts";
 
@@ -155,6 +156,8 @@ describe("P48: the block gate", () => {
     const contest = createContest({ storage: memoryStorage(), now: clock.now, id: "gate0001", ai: ai.run });
     await contest.join({ me: "bob", role: "seat", name: "Bob" });
     await contest.start({ me: "bob" });
+    // the first pose comes after the number call: a cheer is taken from then on
+    clock.advance(INTRO_MS);
     const s = (await contest.state({ me: "bob" })).body as { places: { fence: number }[] };
     const out = (await contest.cheer({ me: "bob", key: "k1", place: 0, fence: s.places[0]!.fence, text: "Number thirteen, nice tape job on that skull!", loud: 50, typed: true })).body as Record<string, unknown>;
     expect(out).toMatchObject({ judge: "house" });
@@ -235,7 +238,8 @@ describe("a cheer is judged against the entrant it was aimed at (requirements 23
     await contest.step({ me: "ann", key: "ka", kind: "werewolf", name: "Ann", place: 2 });
     await contest.join({ me: "bob", role: "seat", name: "Bob" });
     await contest.start({ me: "bob" });
-    clock.advance(1000);
+    // Ann's phone is not beating in this test; the lease (10 s) is longer than the number call and one second
+    clock.advance(INTRO_MS + 1000);
     const s = (await contest.state({ me: "bob" })).body as { places: { fence: number; contestant: { number: number; name: string } }[]; round: { pose: { id: string; name: string } } };
     return { contest, ai, s, clock };
   }
@@ -256,6 +260,7 @@ describe("a cheer is judged against the entrant it was aimed at (requirements 23
     const contest = createContest({ storage: memoryStorage(), now: clock.now, id: "aim00002" });
     await contest.join({ me: "bob", role: "seat", name: "Bob" });
     await contest.start({ me: "bob" });
+    clock.advance(INTRO_MS);
     const s = (await contest.state({ me: "bob" })).body as { places: { fence: number; contestant: { number: number } }[] };
     const c = s.places[3]!.contestant;
     const out = (await contest.cheer({ me: "bob", key: "k1", place: 3, fence: s.places[3]!.fence, text: `Number ${c.number}, your ribs are a harp!`, loud: 50, typed: true })).body as { shown: boolean; parts?: { fit: number }; judge: string };
@@ -331,6 +336,7 @@ describe("P62: an insult at living people is hidden, with the model, after a ret
     const contest = createContest({ storage, now: clock.now, id: "people01", ai: ai.run });
     await contest.join({ me: "bob", role: "seat", name: "Bob" });
     await contest.start({ me: "bob" });
+    clock.advance(INTRO_MS);
     const s = (await contest.state({ me: "bob" })).body as { places: { fence: number }[] };
     const out = (await contest.cheer({ me: "bob", key: "k1", place: 0, fence: s.places[0]!.fence, text: audience, loud: 90, typed: true })).body as Record<string, unknown>;
     expect(ai.calls).toHaveLength(2);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createArenaObject, type AiBinding } from "../src/arena-object.ts";
+import { INTRO_MS } from "../../bone-classic/src/shared/round.ts";
 import { fakeStorage } from "./support/fake-storage.ts";
 
 const NOW = 1_700_000_000_000;
@@ -23,10 +24,19 @@ function binding() {
   return { ai, calls };
 }
 
-/** Join as a seat, start a round, and read the fence of place 1. */
-async function startRound(object: ReturnType<typeof createArenaObject>) {
+/** A clock the test moves by hand: the number call (7 s) comes before the first pose, so a cheer needs time to pass. */
+function handClock() {
+  let t = NOW;
+  return { now: () => t, advance: (ms: number) => void (t += ms) };
+}
+
+/** Join as a seat, start a round, wait for the number call to end, and read the fence of place 1. */
+async function startRound(object: ReturnType<typeof createArenaObject>, clock: ReturnType<typeof handClock>) {
   await object.fetch(req("POST", "/api/hall/join", q, { me: "bob", role: "seat", name: "Bob" }));
   await object.fetch(req("POST", "/api/hall/start", q, { me: "bob" }));
+  const early = (await object.fetch(req("GET", "/api/hall/state", `${q}&me=bob`))).body as { round: { intro: boolean } };
+  expect(early.round.intro).toBe(true);
+  clock.advance(INTRO_MS + 500);
   const s = (await object.fetch(req("GET", "/api/hall/state", `${q}&me=bob`))).body as { places: { fence: number }[] };
   return s.places[0]!.fence;
 }
@@ -34,8 +44,9 @@ async function startRound(object: ReturnType<typeof createArenaObject>) {
 describe("the contest object", () => {
   it("calls Workers AI with the model, temperature 0, max_tokens and a json_schema response format, and scores from its answer", async () => {
     const { ai, calls } = binding();
-    const object = createArenaObject({ storage: fakeStorage(), now: () => NOW, ai });
-    const fence = await startRound(object);
+    const clock = handClock();
+    const object = createArenaObject({ storage: fakeStorage(), now: clock.now, ai });
+    const fence = await startRound(object, clock);
     const out = await object.fetch(req("POST", "/api/hall/cheer", q, { me: "bob", key: "k1", place: 0, fence, text: CALL, loud: 50, typed: true }));
     expect(out.status).toBe(200);
     expect(calls).toHaveLength(1);
@@ -47,15 +58,17 @@ describe("the contest object", () => {
 
   it("uses the model named in JUDGE_MODEL", async () => {
     const { ai, calls } = binding();
-    const object = createArenaObject({ storage: fakeStorage(), now: () => NOW, ai, model: "@cf/example/other-model" });
-    const fence = await startRound(object);
+    const clock = handClock();
+    const object = createArenaObject({ storage: fakeStorage(), now: clock.now, ai, model: "@cf/example/other-model" });
+    const fence = await startRound(object, clock);
     await object.fetch(req("POST", "/api/hall/cheer", q, { me: "bob", key: "k1", place: 0, fence, text: CALL, loud: 0, typed: true }));
     expect(calls[0]!.model).toBe("@cf/example/other-model");
   });
 
   it("uses the house judge when there is no AI binding, and says so", async () => {
-    const object = createArenaObject({ storage: fakeStorage(), now: () => NOW });
-    const fence = await startRound(object);
+    const clock = handClock();
+    const object = createArenaObject({ storage: fakeStorage(), now: clock.now });
+    const fence = await startRound(object, clock);
     const out = await object.fetch(req("POST", "/api/hall/cheer", q, { me: "bob", key: "k1", place: 0, fence, text: CALL, loud: 0, typed: true }));
     expect(out.body).toMatchObject({ judge: "house" });
     expect(((await object.fetch(req("GET", "/api/hall/state", `${q}&me=bob`))).body as { judge: string }).judge).toBe("house");
@@ -63,8 +76,9 @@ describe("the contest object", () => {
 
   it("falls back to the house judge when the binding throws (the allocation is used up)", async () => {
     const ai: AiBinding = { run: async () => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); } };
-    const object = createArenaObject({ storage: fakeStorage(), now: () => NOW, ai });
-    const fence = await startRound(object);
+    const clock = handClock();
+    const object = createArenaObject({ storage: fakeStorage(), now: clock.now, ai });
+    const fence = await startRound(object, clock);
     const out = await object.fetch(req("POST", "/api/hall/cheer", q, { me: "bob", key: "k1", place: 0, fence, text: CALL, loud: 0, typed: true }));
     expect(out.status).toBe(200);
     expect(out.body).toMatchObject({ judge: "house" });

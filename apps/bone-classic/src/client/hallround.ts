@@ -7,14 +7,18 @@
  */
 import { hall } from "../copy/hall.ts";
 import { confettiPieces, isGoodCheer, sweetSvg } from "../shared/party.ts";
-import { roundAt } from "../shared/round.ts";
+import { awardRank, awardsShown, introAt, roundAt } from "../shared/round.ts";
 import { placeLine, placingHtml, placingRows } from "../shared/scene.ts";
 
 export interface RoundView {
   n: number;
   start: number;
   running: boolean;
+  /** The number call is on (25.14): no pose is called and no cheer is taken yet. */
+  intro?: boolean;
+  introStep?: number | null;
   call: number;
+  msInCall?: number;
   phase: string;
   pose?: { id: string; name: string };
   lean: number | null;
@@ -43,24 +47,108 @@ export function onShownCheer(fn: (c: RoundView["cheers"][number]) => void): void
   onCheer = fn;
 }
 
+/** The number call is spoken once for each half of it with the browser's speech synthesis, where there is one: nothing is recorded or sent (25.14). */
+let spoken = "";
+function speakCall(key: string, text: string): void {
+  if (spoken === key || document.hidden) return;
+  spoken = key;
+  try {
+    if (typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    speechSynthesis.speak(u);
+  } catch {
+    /* no voice here: the caption says it */
+  }
+}
+
 function paintBanner(): void {
   const r = current;
   const banner = $("callBanner");
+  const plate = $("plate");
   // the placing panel has its own heading: the banner steps aside, so that no text shows through anything
   if (!r || !$("placing").hidden) {
     banner.hidden = true;
+    plate.removeAttribute("data-lively");
     return;
   }
-  const c = roundAt(r.start, Date.now() + skew);
+  const now = Date.now() + skew;
   banner.hidden = false;
+  // the number call comes first: the numbers are called, in a caption and aloud, and no pose is called yet (25.14)
+  const intro = introAt(r.start, now);
+  if (intro) {
+    const text = hall.introCaption[intro.step] ?? "";
+    $("callHead").textContent = hall.introHead;
+    $("callPhase").textContent = `${text} ${hall.introWait}`;
+    plate.removeAttribute("data-lively");
+    for (const el of document.querySelectorAll<HTMLElement>(".judges")) el.dataset.phase = "call";
+    speakCall(`${r.n}:${intro.step}`, text);
+    return;
+  }
+  const c = roundAt(r.start, now);
   if (!c.running) {
     $("callHead").textContent = hall.roundOver;
     $("callPhase").textContent = "";
+    plate.removeAttribute("data-lively");
     return;
   }
   $("callHead").textContent = r.pose ? hall.callHead(c.call, r.pose.name) : "";
-  $("callPhase").textContent = hall.phase[c.phase] ?? "";
+  // the posedown is free posing and the crowd is at its liveliest: every fan up, the phone lights swaying (25.16)
+  const posedown = c.call === 2;
+  $("callPhase").textContent = (posedown ? hall.posedownPhase : hall.phase)[c.phase] ?? "";
+  plate.toggleAttribute("data-lively", posedown);
   for (const el of document.querySelectorAll<HTMLElement>(".judges")) el.dataset.phase = c.phase;
+}
+
+let lastFocus: number | null = null;
+let lastYou: number | null = null;
+
+/**
+ * The awards (25.17, 25.18): after the round the placing is announced from the last place up, one place every `AWARD_STEP_MS`, on the
+ * server's clock. The list shows only the places announced so far; the confetti and the big line come with the winner, not before.
+ */
+function paintPlacing(): void {
+  const r = current;
+  const panel = $("placing");
+  const start = $("startButton");
+  if (!r) {
+    panel.hidden = true;
+    return;
+  }
+  const now = Date.now() + skew;
+  const over = !roundAt(r.start, now).running;
+  const entries = r.placing;
+  const n = entries?.length ?? 5;
+  const k = over && entries ? awardsShown(r.start, now, n) : 0;
+  // a new round may be started once the winner has been announced
+  start.hidden = !over ? true : entries === undefined || k < n;
+  if (!entries || k === 0) {
+    panel.hidden = true;
+    delete panel.dataset.sig;
+    return;
+  }
+  const rank = awardRank(k, n);
+  const all = placingRows(entries, lastYou);
+  const rows = all.filter((x) => x.rank >= rank);
+  const said = all.find((x) => x.rank === rank)!;
+  const done = k >= n;
+  const big = done ? placeLine(all, lastYou === null ? lastFocus : null) : "";
+  const html =
+    `<h2>${hall.awardsHead}</h2><p class="over">${hall.roundOver}</p>` +
+    `<p class="award" role="status">${esc(hall.award(rank, said.place + 1, said.name, said.house))}</p>` +
+    `${big === "" ? "" : `<p class="big">${esc(big)}</p>`}${placingHtml(rows)}<p class="note">${hall.swayed}</p><p class="note">${hall.stagedNote}</p>`;
+  panel.hidden = false;
+  // written only when it changes, so that the numbers' pop-in does not start again at every look
+  if (panel.dataset.sig !== html) {
+    panel.dataset.sig = html;
+    panel.innerHTML = html;
+  }
+  // the confetti falls when the winner is announced, once for each round
+  if (done && confettiFor !== r.n) {
+    confettiFor = r.n;
+    throwConfetti($("flyLayer"), r.n, 36);
+  }
 }
 
 /**
@@ -94,9 +182,11 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
   current = round ?? null;
   const start = $("startButton");
   const running = current !== null && roundAt(current.start, serverNow).running;
-  start.hidden = running;
+  lastFocus = focus;
+  lastYou = youPlace;
   start.textContent = hall.start;
   if (current === null) {
+    start.hidden = false;
     $("placing").hidden = true;
     $("marksLine").textContent = "";
     $("cardFor").textContent = "";
@@ -134,31 +224,17 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
     .map((c) => `<li>${esc(c.name)}: “${esc(c.text)}” for number ${c.place + 1}${c.total === undefined ? "" : `, ${c.total}`}</li>`)
     .join("");
 
-  // the placing (23.44): opaque, the rank once, "house" once, the viewer's row bold with "you", one line about what is staged
-  const panel = $("placing");
-  if (!running && current.placing) {
-    const rows = placingRows(current.placing, youPlace);
-    const fav = youPlace === null ? focus : null;
-    const big = placeLine(rows, fav);
-    panel.hidden = false;
-    const html = `<h2>${hall.placingHead}</h2><p class="over">${hall.roundOver}</p>${big === "" ? "" : `<p class="big">${esc(big)}</p>`}${placingHtml(rows)}<p class="note">${hall.swayed}</p><p class="note">${hall.stagedNote}</p>`;
-    // written only when it changes, so that the numbers' pop-in does not start again at every look
-    if (panel.dataset.sig !== html) {
-      panel.dataset.sig = html;
-      panel.innerHTML = html;
-    }
-    // the placing is announced with confetti and sweets, once for each round
-    if (confettiFor !== current.n) {
-      confettiFor = current.n;
-      throwConfetti($("flyLayer"), current.n, 36);
-    }
-  } else {
-    panel.hidden = true;
-    delete panel.dataset.sig;
-  }
+  // the placing (23.44, 25.17): opaque, the rank once, "house" once, the viewer's row bold with "you"; announced one place at a time
+  paintPlacing();
   paintBanner();
 
-  if (ticker === null) ticker = setInterval(() => (document.hidden ? undefined : paintBanner()), 250);
+  if (ticker === null) {
+    ticker = setInterval(() => {
+      if (document.hidden) return;
+      paintPlacing();
+      paintBanner();
+    }, 250);
+  }
 }
 
 /**

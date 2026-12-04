@@ -128,7 +128,8 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 
 /* ---- the view from the stage ---- */
 /* the table and the judges are the foreground: the lower third of the scene, a little wider than the scene so that they are larger */
-#stageJudges{position:absolute;left:-11%;right:-11%;bottom:6%;height:40%;z-index:2}
+/* the table stands above the line-up strip (25.2, 25.11), which stands on the footlights */
+#stageJudges{position:absolute;left:-11%;right:-11%;bottom:calc(max(6%,16px) + max(6%,20px));height:36%;z-index:2}
 #stageSeats{position:absolute;inset:0;z-index:1;pointer-events:none}
 .head,.empty{position:absolute;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,0);width:calc(12% * var(--s,1))}
 .head svg,.empty svg{display:block;width:100%;height:auto}
@@ -160,8 +161,8 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 /* ---- the view from the seats ---- */
 /* the five: each in its own fifth with a small gap; the labels are above the footlights, which stand on the stage's front edge */
 #seatStage{position:absolute;left:0;right:0;top:13%;bottom:max(7%,18px);z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:2px}
-.entrant{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:1px;min-height:0;min-width:44px;padding:0 1px 1px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;color:var(--white);font:inherit;text-align:center;overflow-wrap:normal;word-break:normal;hyphens:none;transition:opacity .25s}
-.entrant:active:not(:disabled){transform:none;box-shadow:none}
+.entrant{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:1px;min-height:0;min-width:44px;padding:0 1px 1px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;color:var(--white);font:inherit;text-align:center;overflow-wrap:normal;word-break:normal;hyphens:none;transform:translateX(var(--slide,0px));transition:opacity .25s,transform .8s ease-in-out}
+.entrant:active:not(:disabled){transform:translateX(var(--slide,0px));box-shadow:none}
 .entrant:focus-visible{box-shadow:none;outline-offset:-3px}
 .entrant>*{position:relative}
 /* the figure's own bounds (props and card included) fill its fifth: the drawing's view box is cropped to them, feet on the bottom line */
@@ -216,6 +217,40 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 #placing b.yu{background:var(--accent3)}
 #placing .tt i{background:var(--panel);font-size:10px}
 #placing p.note{margin:.3rem 0 0;font-size:12px;color:var(--mute);font-weight:600}
+
+/* ---- depth (requirements 25.1 to 25.4): each view is layers in one perspective scene. A far layer is smaller and darker, a near
+   layer is larger and blurred; nothing in a layer changes what it tells. Transforms and opacity only; with reduced motion all is still. */
+.stagebox,#seatView{perspective:700px;perspective-origin:50% 38%}
+/* the backdrops are far: drawn larger than the box, so that being small never shows an edge */
+#stageBg .scenebg,#seatBg .scenebg{inset:-9%;width:118%;height:118%;transform:translateZ(-60px)}
+#stageSeats{transform:translateZ(-25px)}
+#seatJudges{position:relative;z-index:2;transform:translateZ(30px)}
+#frontRow{position:relative;z-index:3;transform:translateZ(60px)}
+.near{filter:blur(2px)}
+.frontrow{height:clamp(22px,5vh,40px)}
+/* the back-lights shine into the athlete's eyes from the top edge */
+#flares{position:absolute;left:0;right:0;top:-8%;height:36%;z-index:4;pointer-events:none;mix-blend-mode:screen;opacity:.55;transform:translateZ(60px);background:radial-gradient(ellipse 18% 60% at 18% 0,var(--accent1),transparent),radial-gradient(ellipse 16% 55% at 50% 0,var(--white),transparent),radial-gradient(ellipse 18% 60% at 82% 0,var(--accent3),transparent)}
+/* the rows rise behind the table, each smaller and darker than the one before: a person is a costume character, the rest are the crowd */
+.head,.empty{pointer-events:none}
+.r0 .seated,.r0 .crowdfig,.empty.r0 .crowdfig{filter:brightness(.5)}
+.r1 .seated,.r1 .crowdfig{filter:brightness(.64)}
+.r2 .seated,.r2 .crowdfig{filter:brightness(.8)}
+.head .fan{position:absolute;top:-58%;right:-32%;width:78%;height:auto;z-index:2}
+/* the supporters of the athlete are lit by a spotlight and hold up a fan with the athlete's number (25.8) */
+.head.lit::before{content:"";position:absolute;left:-34%;right:-34%;top:-90%;bottom:0;z-index:-1;pointer-events:none;opacity:.4;background:var(--accent2);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%)}
+.head.lit span{background:var(--accent2)}
+.cfan{transform-box:fill-box;transform-origin:50% 100%;transform:translateY(3px) rotate(14deg)}
+.plight{transform-box:fill-box;transform-origin:50% 100%}
+/* the posedown: the crowd is at its liveliest, every fan up and the lights swaying (25.16) */
+#plate[data-lively] .cfan{transform:none;animation:wave .6s ease-in-out infinite alternate}
+#plate[data-lively] .plight{animation:sway .9s ease-in-out infinite alternate}
+@keyframes wave{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+@keyframes sway{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+/* the line-up strip at the athlete's feet: five numbers that slide to their places */
+#lineup{position:absolute;left:4%;right:4%;bottom:max(6%,16px);height:max(6%,20px);z-index:3;pointer-events:none}
+#lineup .tk{position:absolute;left:0;top:0;bottom:0;width:20%;display:grid;place-items:center;font:600 12px/1 var(--font-pop);color:var(--ink);background:var(--accent3);border:2px solid var(--outline);border-radius:8px;transform:translateX(calc(var(--slot,0) * 100%)) scale(.84);transition:transform .8s ease-in-out}
+#lineup .tk.me{background:var(--accent2);transform:translateX(calc(var(--slot,0) * 100%)) scale(.96)}
+#placing p.award{display:inline-block;margin:.1rem 0 .3rem;padding:.1rem .5rem;font:600 1.05rem/1.25 var(--font-pop);color:var(--ink);background:var(--accent2);border:var(--bw) solid var(--outline);border-radius:10px;transform:rotate(-1deg)}
 
 /* the page is hidden: nothing moves (set by hallround.ts) */
 html[data-away] *,html[data-away] *::before,html[data-away] *::after{animation-play-state:paused!important}
@@ -290,7 +325,7 @@ html[data-away] *,html[data-away] *::before,html[data-away] *::after{animation-p
         <div class="footlights" aria-hidden="true"></div>
       </div>
       <div id="seatJudges" class="judges"></div>
-      <div id="frontRow" aria-hidden="true"></div>
+      <div id="frontRow" class="near" aria-hidden="true"></div>
       <p id="plateText" role="status" aria-live="polite"></p>
     </div>
 
@@ -300,6 +335,8 @@ html[data-away] *,html[data-away] *::before,html[data-away] *::after{animation-p
         <div id="stageSeats" aria-label="The audience, in rows of seats"></div>
         <div id="stageJudges" class="judges"></div>
         <div id="monitor" hidden><div class="pic" id="monitorPic"></div><small>stage monitor</small></div>
+        <div id="lineup" role="img" aria-label="Line-up"></div>
+        <div id="flares" class="near" aria-hidden="true"></div>
         <div class="footlights" aria-hidden="true"></div>
       </div>
       <p id="stageText" role="status" aria-live="polite"></p>
@@ -313,6 +350,8 @@ html[data-away] *,html[data-away] *::before,html[data-away] *::after{animation-p
     <div class="row"><button id="startButton" class="primary"></button><button id="cheerButton" hidden></button><button id="cameraButton" hidden></button></div>
     <p id="cardFor"></p>
     <p id="marksLine" class="sr" aria-live="polite"></p>
+    <p id="lineupLine" class="sr" aria-live="polite"></p>
+    <p id="supporters" class="sr" aria-live="polite"></p>
     <ul id="cheerLog" aria-label="Cheers"></ul>
   </section>
 

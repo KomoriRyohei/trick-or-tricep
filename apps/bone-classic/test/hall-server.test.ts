@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBoneHandler } from "../server.ts";
+import { INTRO_MS } from "../src/shared/round.ts";
 
 let base = "";
 let close: () => Promise<void> = async () => {};
@@ -36,14 +37,20 @@ describe("the Node server (house judge only)", () => {
     await post(`/api/hall/join?${q}`, { me: "bob", role: "seat", name: "Bob" });
     expect(await (await post(`/api/hall/start?${q}`, { me: "bob" })).json()).toMatchObject({ started: true });
     const s = await (await fetch(`${base}/api/hall/state?${q}&me=bob`)).json();
-    expect(s.round).toMatchObject({ running: true });
+    // the number call comes first: the round runs, no pose is on yet and a cheer is refused (25.14)
+    expect(s.round).toMatchObject({ running: true, intro: true });
+    expect(s.round.poses.map((p: { name: string }) => p.name)).toEqual(["Front double biceps", "Back double biceps", "Posedown"]);
+    const early = await (await post(`/api/hall/cheer?${q}`, { me: "bob", key: "k1", place: 1, fence: s.places[1].fence, text: CALL, loud: 80, name: "Bob", typed: true })).json();
+    expect(early).toMatchObject({ refused: true, reason: "no-round" });
+    // the real clock: wait for the number call to end, then the same cheer is taken
+    await new Promise((resolve) => setTimeout(resolve, INTRO_MS + 150));
     const out = await (await post(`/api/hall/cheer?${q}`, { me: "bob", key: "k2", place: 1, fence: s.places[1].fence, text: CALL, loud: 80, name: "Bob", typed: true })).json();
     expect(out).toMatchObject({ ok: true, shown: true, judge: "house" });
     expect(out.parts.volume).toBe(24);
     const after = await (await fetch(`${base}/api/hall/state?${q}&me=ann`)).json();
     expect(after.record.some((r: { text: string }) => /typed \(test\)/.test(r.text))).toBe(true);
     expect(after.round.cheers[0]).toMatchObject({ name: "Bob", place: 1 });
-  });
+  }, 20_000);
 
   it("gives exactly one of two simultaneous requests for one place the place", async () => {
     const [a, b] = await Promise.all([post("/api/hall/step?c=nodetest2", { me: "ann", key: "ka", kind: "mummy", place: 0 }), post("/api/hall/step?c=nodetest2", { me: "ben", key: "kb", kind: "monster", place: 0 })]);

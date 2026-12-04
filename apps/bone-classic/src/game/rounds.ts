@@ -6,8 +6,7 @@ import { cooldownOk, COOLDOWN_MS, validPlace } from "../shared/contest.ts";
 import type { Contestant } from "../shared/contestant.ts";
 import { isEligible, whyNot, type EligibleInput } from "../shared/eligible.ts";
 import { hasWords } from "../shared/moderation.ts";
-import { poseById } from "../shared/poses.ts";
-import { callAt, CALL_MS, cheerWindowOpen, HOLD_END, judgeMarks, placing, revealed, roundAt, roundPoses, ROUND_MS, stagedPose, type PlacingEntry } from "../shared/round.ts";
+import { callAt, CALL_MS, CALL_NAMES, cheerWindowOpen, HOLD_END, INTRO_MS, introAt, judgeMarks, placing, revealed, roundAt, roundPoses, ROUND_MS, stagedPose, type PlacingEntry } from "../shared/round.ts";
 import { totalOf, volumePoints } from "../shared/score.ts";
 import type { ArenaStorage } from "./storage.ts";
 
@@ -144,11 +143,13 @@ export function createRounds(o: RoundsOptions) {
     if (cur && roundAt(cur.start, t).running) return { status: 200, body: { started: false, round: { n: cur.n, start: cur.start } } };
     const n = (kv.get<number>("round:n") ?? 0) + 1;
     kv.put("round:n", n);
-    kv.put("round:cur", { n, start: t } satisfies Round);
+    // the number call comes first (25.14): the first pose starts INTRO_MS after the round is started, and until then no cheer is taken
+    const first = t + INTRO_MS;
+    kv.put("round:cur", { n, start: first } satisfies Round);
     // the rows of rounds before the last one are not needed any more
     for (const prefix of ["ps:", "ch:", "final:"]) for (const [key] of [...kv.list({ prefix })]) if (Number(key.split(":")[1]) < n - 1) kv.delete(key);
     o.log(`round: ${name} started round ${n}`);
-    return { status: 200, body: { started: true, round: { n, start: t } } };
+    return { status: 200, body: { started: true, round: { n, start: first } } };
   }
 
   /** The athlete's pose score for the call now (23.23). Taken in the hold only; the best of the call is kept; clamped. */
@@ -197,7 +198,9 @@ export function createRounds(o: RoundsOptions) {
     kv.put(`cool:${b.me}`, { at: t });
 
     const call = Math.min(2, callAt(cur.start, t) ?? 2);
-    const poseId = roundPoses(id, cur.n)[call]!;
+    // the posedown is free posing: the judge is told the pose that asks the most of the whole body (the judge knows only the fixed list)
+    const called = roundPoses(id, cur.n)[call]!;
+    const poseId = called === "posedown" ? "most-muscular" : called;
     const empty = !hasWords(b.text);
     const judged = await judgeShout(b.text, poseId, { ...(o.ai ? { ai: o.ai } : {}), cache, budget, ...(o.onInvalid ? { invalid: o.onInvalid } : {}) }, slot.contestant);
     const moderated = !empty && judged.j.moderation === "blocked";
@@ -275,7 +278,8 @@ export function createRounds(o: RoundsOptions) {
     const cur = current();
     if (!cur) return { round: null as null };
     const clock = roundAt(cur.start, t);
-    const poses = roundPoses(id, cur.n).map((pid) => ({ id: pid, name: poseById(pid)?.name ?? pid }));
+    const poses = roundPoses(id, cur.n).map((pid, i) => ({ id: pid, name: CALL_NAMES[i] ?? pid }));
+    const intro = introAt(cur.start, t);
     const cheers = cheersOf(cur.n);
     const calls = [0, 1, 2]
       .filter((c) => revealed(c, cur.start, t))
@@ -301,6 +305,9 @@ export function createRounds(o: RoundsOptions) {
         n: cur.n,
         start: cur.start,
         running: clock.running,
+        // the number call: no pose yet and no cheer (25.14); `step` is the half of the call that is on
+        intro: intro !== null,
+        introStep: intro === null ? null : intro.step,
         call: clock.call,
         phase: clock.phase,
         msInCall: clock.msInCall,

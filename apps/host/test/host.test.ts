@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { INTRO_MS } from "../../bone-classic/src/shared/round.ts";
 import { startHost } from "../server.ts";
 
 let base = "";
@@ -50,12 +51,18 @@ describe("one server, two apps", () => {
   it("answers a typed cheer in a round of its own with the house judge, and refuses the arena's old routes", async () => {
     await post("/api/hall/join?c=hosttyped", { me: "bob", role: "seat", name: "Bob" });
     await post("/api/hall/start?c=hosttyped", { me: "bob" });
-    const s = (await (await fetch(base + "/api/hall/state?c=hosttyped&me=bob")).json()) as { places: { fence: number }[] };
-    const out = await post("/api/hall/cheer?c=hosttyped", { me: "bob", key: "k1", place: 0, fence: s.places[0]!.fence, text: "Nice wings! I can see the sky through your back! Hollow bones, zero percent body!", loud: 40, typed: true });
+    const s = (await (await fetch(base + "/api/hall/state?c=hosttyped&me=bob")).json()) as { places: { fence: number }[]; round: { intro: boolean } };
+    // the number call comes first (25.14): no cheer is taken until the first pose starts
+    expect(s.round.intro).toBe(true);
+    const text = "Nice wings! I can see the sky through your back! Hollow bones, zero percent body!";
+    const early = await post("/api/hall/cheer?c=hosttyped", { me: "bob", key: "k0", place: 0, fence: s.places[0]!.fence, text, loud: 40, typed: true });
+    expect(await early.json()).toMatchObject({ refused: true, reason: "no-round" });
+    await new Promise((resolve) => setTimeout(resolve, INTRO_MS + 150));
+    const out = await post("/api/hall/cheer?c=hosttyped", { me: "bob", key: "k1", place: 0, fence: s.places[0]!.fence, text, loud: 40, typed: true });
     expect(out.status).toBe(200);
     expect(await out.json()).toMatchObject({ ok: true, judge: "house" });
     for (const path of ["/api/state?me=x", "/api/take", "/api/shout", "/api/judge-preview"]) expect((await post(path, { me: "x" })).status).toBe(404);
-  });
+  }, 20_000);
 
   it("serves Deploy Baton under /baton: status, take, and a second take is queued", async () => {
     const token = "deploy:status-check";

@@ -94,12 +94,18 @@ await check("the state shows the holder among the five, house entrants labelled,
 });
 
 let fence = 0;
-await check("a round starts for a seat, the call is the same for everyone, and a typed cheer is judged and shown", async () => {
+await check("a round starts for a seat, the number call comes first, and then a typed cheer is judged and shown", async () => {
   await hall("join", { me: "bob", role: "seat", name: "Bob" });
   const started = await hall("start", { me: "bob" });
   expect(started.started === true, JSON.stringify(started));
-  const s = await hallState("viewer");
-  expect(s.round?.running === true && typeof s.round.pose?.id === "string" && s.round.poses.length === 3, JSON.stringify(s.round).slice(0, 200));
+  let s = await hallState("viewer");
+  // the number call comes first (about 7 seconds): the three calls are fixed and no cheer is taken until the first pose starts
+  expect(s.round?.running === true && s.round.intro === true && s.round.poses.map((p) => p.id).join() === "front-double-biceps,back-double-biceps,posedown", JSON.stringify(s.round).slice(0, 200));
+  const early = await post(`/api/hall/cheer?c=${contest}`, { me: "bob", key: `c0-${run}`, place: 2, fence: s.places[2].fence, text: CALL, loud: 70, typed: true });
+  expect(early.status === 409, `a cheer in the number call was ${early.status}`);
+  await sleep(7500);
+  s = await hallState("viewer");
+  expect(s.round.intro === false, "the number call did not end");
   fence = s.places[2].fence;
   const out = await hall("cheer", { me: "bob", key: `c1-${run}`, place: 2, fence, text: CALL, loud: 70, name: "Bob", typed: true });
   expect(out.ok === true && out.shown === true && out.total > 0 && ["ai", "house"].includes(out.judge), JSON.stringify(out).slice(0, 200));

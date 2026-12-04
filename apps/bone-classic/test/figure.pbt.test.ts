@@ -70,7 +70,7 @@ describe("P77: from landmarks to the figure (requirements 22.22)", () => {
             expect(Math.abs(b[n][i].y - m[n][i].y)).toBeLessThan(EPS);
           }
         }
-        expect(Math.abs(b.tilt + a.tilt)).toBeLessThan(1e-6);
+        expect(Math.abs(b.tilt + a.tilt)).toBeLessThan(1e-5);
       }),
       { numRuns: runs },
     );

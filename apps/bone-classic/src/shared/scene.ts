@@ -1,7 +1,9 @@
 /**
- * The hall as a scene (requirements 23.38 to 23.45): where the seated people sit, how the placing reads. Pure: numbers and strings
- * in, numbers and strings out; the page draws them. Positions are percentages (0 to 100) of the scene's box.
+ * The hall as a scene (requirements 23.38 to 23.45, 25.5 to 25.9): where the seated people sit, how the placing reads. Pure: numbers and
+ * strings in, numbers and strings out; the page draws them. Positions are percentages (0 to 100) of the scene's box.
  */
+import { KINDS, type Kind } from "./kinds.ts";
+import { fnv1a } from "./seed.ts";
 
 export interface Box {
   x: number;
@@ -103,6 +105,101 @@ export function seatLayout(n: number, avoid: Box | null = MONITOR_BOX): SeatSlot
   }
   // back to front, so that a nearer head is drawn over a farther one
   return out.sort((a, b) => a.row - b.row || a.col - b.col);
+}
+
+// ---- the seats and the crowd (requirements 25.5 to 25.8) ------------------------------------------------------------------------
+const ROW_SEATS: readonly (readonly SeatSlot[])[] = SEAT_ROWS.map((_, r) => rowSeats(r).filter((s) => !touchesBox(MONITOR_BOX, s.x, s.y)));
+const ROW_START: readonly number[] = ROW_SEATS.map((_, r) => ROW_SEATS.slice(0, r).reduce((n, row) => n + row.length, 0));
+/** EVERY seat of the athlete's view, back row first (the index of a seat is its place in this list). None is under the stage monitor. */
+export const SEATS: readonly SeatSlot[] = ROW_SEATS.flat();
+
+/** The indices of a row in the order they fill: the middle first, then each next one as far as it can be from those taken. */
+function spreadOrder(length: number): number[] {
+  const out: number[] = [];
+  if (length === 0) return out;
+  out.push(Math.floor((length - 1) / 2));
+  while (out.length < length) {
+    let best = -1;
+    let bestGap = -1;
+    for (let i = 0; i < length; i++) {
+      if (out.includes(i)) continue;
+      const gap = Math.min(...out.map((o) => Math.abs(o - i)));
+      if (gap > bestGap) {
+        bestGap = gap;
+        best = i;
+      }
+    }
+    out.push(best);
+  }
+  return out;
+}
+
+/** The seat of the i-th person to be seated, for i = 0, 1, 2 ...: fixed. A few in each row, the front first, spread along the row. */
+export const SEAT_ORDER: readonly number[] = (() => {
+  const spreads = ROW_SEATS.map((row) => spreadOrder(row.length));
+  const taken = ROW_SEATS.map(() => 0);
+  const order: number[] = [];
+  for (const limit of [COMFORT, Infinity]) {
+    for (let r = ROW_SEATS.length - 1; r >= 0; r--) {
+      const upto = Math.min(limit, spreads[r]!.length);
+      while (taken[r]! < upto) {
+        order.push(ROW_START[r]! + spreads[r]![taken[r]!]!);
+        taken[r]! += 1;
+      }
+    }
+  }
+  return order;
+})();
+
+/**
+ * The seat (an index into `SEATS`) of the i-th person (25.6). It depends on `i` alone, never on how many people are seated, so a person
+ * keeps the seat for as long as they are seated; different people (0 to `MAX_SEATED` - 1) have different seats.
+ */
+export const seatOfPerson = (i: number): number => SEAT_ORDER[Math.max(0, Math.floor(finite(i))) % SEAT_ORDER.length]!;
+
+export interface CrowdMember {
+  /** The seat (an index into `SEATS`). */
+  seat: number;
+  /** Holds up a paper fan (an uchiwa). */
+  fan: boolean;
+  /** Holds up the small light of a phone. */
+  light: boolean;
+  /** One of three colours of the figure. */
+  tone: 0 | 1 | 2;
+}
+
+/**
+ * The crowd of the athlete's view (25.5): a member in every seat that no person holds. Which of them hold a fan or a phone light is a
+ * function of the contest id and the seat alone. `taken` are the seats of the people seated (they get no crowd member).
+ */
+export function crowdOf(contest: string, taken: readonly number[]): CrowdMember[] {
+  const held = new Set(taken);
+  const out: CrowdMember[] = [];
+  SEATS.forEach((_, seat) => {
+    if (held.has(seat)) return;
+    const h = fnv1a(`${contest}|crowd|${seat}`);
+    out.push({ seat, fan: (h & 3) === 0, light: ((h >>> 2) & 3) === 0, tone: ((h >>> 5) % 3) as 0 | 1 | 2 });
+  });
+  return out;
+}
+
+/** The small costume character a seated person is drawn as (25.6): one of the four kinds, a function of the name alone. */
+export const kindOfPerson = (name: string): Kind => KINDS[fnv1a(String(name)) % KINDS.length]!;
+
+/** What the state says of a person seated (25.7): the name, the favourite place (or none) and the seat number the server gave them. */
+export interface SeatedPerson {
+  name: string;
+  fav: number | null;
+}
+
+/** The people (indices into the audience list) whose favourite is `myPlace`: lit by a spotlight, holding up a fan with the number (25.8). Nobody with no place. */
+export function litSeats(audience: readonly SeatedPerson[], myPlace: number | null): number[] {
+  if (myPlace === null || !Number.isInteger(myPlace)) return [];
+  const out: number[] = [];
+  audience.forEach((a, i) => {
+    if (a.fav === myPlace) out.push(i);
+  });
+  return out;
 }
 
 // ---- the whole scene ----------------------------------------------------------------------------------------------------------

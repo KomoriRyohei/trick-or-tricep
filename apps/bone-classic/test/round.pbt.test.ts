@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { POSES } from "../src/shared/poses.ts";
-import { CALL_MS, CALLS, cheerWindowOpen, GRACE_MS, judgeMarks, placing, phaseOf, revealed, roundAt, roundPoses, ROUND_MS, stagedPose, stagedTotal } from "../src/shared/round.ts";
+import { TAG_POSES } from "../src/shared/angles.ts";
+import { AWARD_STEP_MS, awardRank, awardsShown, CALL_IDS, CALL_MS, CALL_NAMES, CALLS, cheerWindowOpen, freePose, GRACE_MS, INTRO_MS, introAt, judgeMarks, placing, phaseOf, revealed, roundAt, roundPoses, ROUND_MS, stagedPose, stagedTotal } from "../src/shared/round.ts";
 
 const runs = Number(process.env.PBT_RUNS ?? 200);
 const contestId = fc.stringMatching(/^[a-z0-9]{4,12}$/);
@@ -46,14 +46,104 @@ describe("H8: the round clock (requirements 23.19, 23.20)", () => {
       { numRuns: runs },
     );
   });
-  it("three different poses from the fixed list, a function of the contest and the round", () => {
+  it("R2: the three calls are always the same, in the order of a real contest, whatever the contest and the round", () => {
     fc.assert(
       fc.property(contestId, fc.integer({ min: 0, max: 1000 }), (c, n) => {
         const a = roundPoses(c, n);
-        expect(a).toEqual(roundPoses(c, n));
-        expect(a.length).toBe(3);
-        expect(new Set(a).size).toBe(3);
-        for (const id of a) expect(POSES.some((p) => p.id === id)).toBe(true);
+        expect(a).toEqual(["front-double-biceps", "back-double-biceps", "posedown"]);
+        expect(a).toEqual([...CALL_IDS]);
+        expect(a).toEqual(roundPoses(c, n + 1));
+      }),
+      { numRuns: runs },
+    );
+    expect([...CALL_NAMES]).toEqual(["Front double biceps", "Back double biceps", "Posedown"]);
+  });
+});
+
+describe("R1: the number call comes before the first pose (requirements 25.13, 25.14)", () => {
+  it("is 7 seconds, and the awards step is 2.2 seconds", () => {
+    expect([INTRO_MS, AWARD_STEP_MS]).toEqual([7000, 2200]);
+  });
+
+  it("is on exactly from INTRO_MS before the start until the start, in two halves, and never at the same time as a cheer window or a pose", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 1e9 }), fc.integer({ min: -20_000, max: 70_000 }), (start, since) => {
+        const now = start + since;
+        const intro = introAt(start, now);
+        // the number call and the first pose never overlap, and between them nothing is left out
+        expect(intro !== null).toBe(since < 0 && since >= -INTRO_MS ? true : false);
+        if (intro !== null) {
+          expect(cheerWindowOpen(start, now)).toBe(false);
+          expect(intro.leftMs).toBe(-since);
+          expect(intro.step).toBe(INTRO_MS + since < INTRO_MS / 2 ? 0 : 1);
+          expect(intro.leftMs).toBeGreaterThan(0);
+          expect(intro.leftMs).toBeLessThanOrEqual(INTRO_MS);
+        }
+        // from the start on, the first pose is the one on
+        if (since >= 0 && since < ROUND_MS) expect(cheerWindowOpen(start, now)).toBe(true);
+      }),
+      { numRuns: runs },
+    );
+  });
+
+  it("the first half calls numbers 1 and 2, the second half numbers 3, 4 and 5, and nothing is left at the start", () => {
+    expect(introAt(10_000, 10_000 - INTRO_MS)).toEqual({ step: 0, leftMs: INTRO_MS });
+    expect(introAt(10_000, 10_000 - INTRO_MS / 2 - 1)).toEqual({ step: 0, leftMs: INTRO_MS / 2 + 1 });
+    expect(introAt(10_000, 10_000 - INTRO_MS / 2)).toEqual({ step: 1, leftMs: INTRO_MS / 2 });
+    expect(introAt(10_000, 9_999)).toEqual({ step: 1, leftMs: 1 });
+    expect(introAt(10_000, 10_000)).toBeNull();
+    expect(introAt(10_000, 10_000 - INTRO_MS - 1)).toBeNull();
+  });
+
+  it("any value in, null or a sane answer out", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.double(), fc.integer()), fc.oneof(fc.double(), fc.integer()), (a, b) => {
+        const r = introAt(a, b);
+        if (r !== null) expect(Number.isFinite(r.leftMs) && r.leftMs > 0 && r.leftMs <= INTRO_MS).toBe(true);
+      }),
+      { numRuns: runs },
+    );
+  });
+});
+
+describe("R3: the awards go from the last place up (requirements 25.17)", () => {
+  it("are none while the round runs, the first the moment it ends, one more every step, and stay at the number of places", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 1e9 }), fc.integer({ min: -30_000, max: 90_000 }), fc.integer({ min: 1, max: 9 }), (start, since, n) => {
+        const k = awardsShown(start, start + since, n);
+        expect(Number.isInteger(k) && k >= 0 && k <= n).toBe(true);
+        if (since < ROUND_MS) expect(k).toBe(0);
+        else expect(k).toBe(Math.min(n, 1 + Math.floor((since - ROUND_MS) / AWARD_STEP_MS)));
+        // monotonic in the time
+        expect(awardsShown(start, start + since + 1, n)).toBeGreaterThanOrEqual(k);
+        expect(awardsShown(start, start + since + AWARD_STEP_MS, n)).toBeGreaterThanOrEqual(k);
+        if (since >= ROUND_MS + (n - 1) * AWARD_STEP_MS) expect(k).toBe(n);
+      }),
+      { numRuns: runs },
+    );
+  });
+
+  it("announce the ranks from n down to 1, the winner last", () => {
+    for (const n of [1, 3, 5]) {
+      const ranks = Array.from({ length: n }, (_, i) => awardRank(i + 1, n));
+      expect(ranks).toEqual(Array.from({ length: n }, (_, i) => n - i));
+      expect(ranks[n - 1]).toBe(1);
+    }
+    // five places are all announced at 45,000 + 4 x 2,200 ms, and not one step sooner
+    expect(awardsShown(0, ROUND_MS + 4 * AWARD_STEP_MS - 1)).toBe(4);
+    expect(awardsShown(0, ROUND_MS + 4 * AWARD_STEP_MS)).toBe(5);
+    expect(awardsShown(0, ROUND_MS - 1)).toBe(0);
+    expect(awardsShown(0, ROUND_MS)).toBe(1);
+  });
+});
+
+describe("the posedown (requirements 25.15, 25.16)", () => {
+  it("is free posing: each entrant strikes one of the poses the camera can score, the same for the same arguments", () => {
+    fc.assert(
+      fc.property(contestId, fc.integer({ min: 1, max: 99 }), fc.integer({ min: 0, max: 4 }), fc.integer({ min: 0, max: 20 }), (c, n, place, step) => {
+        const p = freePose(c, n, place, step);
+        expect((TAG_POSES as readonly string[]).includes(p)).toBe(true);
+        expect(freePose(c, n, place, step)).toBe(p);
       }),
       { numRuns: runs },
     );

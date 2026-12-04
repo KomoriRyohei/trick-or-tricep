@@ -1,14 +1,22 @@
 /**
- * A round of the hall (requirements 23.19 to 23.24, 23.30): three pose calls on the server's clock. Pure: `now` comes in as an argument,
- * nothing is stored here, and the page and the server make the same numbers from the same arguments.
+ * A round of the hall (requirements 23.19 to 23.24, 23.30, 25.13 to 25.19): the number call, three pose calls and the awards, on the
+ * server's clock. Pure: `now` comes in as an argument, nothing is stored here, and the page and the server make the same numbers from
+ * the same arguments. `start` is the start of the FIRST POSE: the number call comes before it, the awards after the third call.
  */
 import { TAG_POSES } from "./angles.ts";
-import { POSES } from "./poses.ts";
 import { fnv1a, stream } from "./seed.ts";
 
 export const CALLS = 3;
 export const CALL_MS = 15_000;
 export const ROUND_MS = CALLS * CALL_MS;
+/** The number call lasts this long before the first pose (25.14): half for numbers 1 and 2, half for numbers 3, 4 and 5. */
+export const INTRO_MS = 7000;
+/** One place is announced every this long once the round is over, from the last place up (25.17). */
+export const AWARD_STEP_MS = 2200;
+/** The three scored calls of every round, in order (25.15). */
+export const CALL_NAMES = ["Front double biceps", "Back double biceps", "Posedown"] as const;
+/** The ids of the three calls. The first two are poses of `shared/poses.ts`; the posedown is free posing and has no id there. */
+export const CALL_IDS = ["front-double-biceps", "back-double-biceps", "posedown"] as const;
 /** A cheer is still accepted this long after the round (23.27). */
 export const GRACE_MS = 2000;
 /** Inside one call: the call is made, the athletes hold and the seats cheer, the judges react, the scores are held up. */
@@ -56,16 +64,42 @@ export function callAt(start: number, now: number): number | null {
   return since < 0 || since >= ROUND_MS ? null : Math.floor(since / CALL_MS);
 }
 
-/** Three different poses, a function of the contest and the round number only. */
-export function roundPoses(contest: string, n: number): string[] {
-  const r = stream(fnv1a(`${contest}|round|${Math.max(0, Math.floor(finite(n)))}|poses`));
-  // only the four front-facing poses that the camera can score against (shared/angles.ts), three of them each round
-  const ids: string[] = TAG_POSES.filter((id) => POSES.some((p) => p.id === id));
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  }
-  return ids.slice(0, CALLS);
+/** The three calls of a round: always the same, in the order of a real contest (25.15). The arguments are kept so that callers do not change. */
+export function roundPoses(_contest: string, _n: number): string[] {
+  return [...CALL_IDS];
+}
+
+/**
+ * While the number call is on, which half it is in: 0 (numbers 1 and 2) or 1 (numbers 3, 4 and 5), and the time left. `null` outside the
+ * number call, which is exactly the time from `start - INTRO_MS` up to `start` (25.14). From `start` on it is the first pose's.
+ */
+export function introAt(start: number, now: number): { step: 0 | 1; leftMs: number } | null {
+  const until = finite(start) - finite(now);
+  if (until <= 0 || until > INTRO_MS) return null;
+  return { step: INTRO_MS - until < INTRO_MS / 2 ? 0 : 1, leftMs: until };
+}
+
+/**
+ * How many places have been announced at `now` (25.17): none while the round runs, the first when it ends, then one more every
+ * `AWARD_STEP_MS`, at most `n`. The k-th announcement is the place `awardRank(k, n)`.
+ */
+export function awardsShown(start: number, now: number, n = 5): number {
+  const places = Math.max(0, Math.floor(finite(n)));
+  const since = finite(now) - finite(start) - ROUND_MS;
+  if (since < 0) return 0;
+  return Math.min(places, Math.floor(since / AWARD_STEP_MS) + 1);
+}
+
+/** The rank announced by the k-th announcement (1 to n): n first, 1 last. */
+export const awardRank = (k: number, n = 5): number => Math.max(1, Math.floor(finite(n)) - Math.max(1, Math.floor(finite(k))) + 1);
+
+/**
+ * The pose an entrant strikes in the posedown (25.15, 25.16): one of the poses the camera can score, a function of the contest, the
+ * round, the place and a step that goes up every few seconds. House entrants and athletes without a camera use it.
+ */
+export function freePose(contest: string, n: number, place: number, step: number): string {
+  const r = stream(fnv1a(`${contest}|${Math.max(0, Math.floor(finite(n)))}|free|${Math.max(0, Math.floor(finite(place)))}|${Math.max(0, Math.floor(finite(step)))}`));
+  return TAG_POSES[Math.floor(r() * TAG_POSES.length)]!;
 }
 
 /** A STAGED number from 40 to 85 for the show (23.23, 23.30): never stored, always labelled on screen. */

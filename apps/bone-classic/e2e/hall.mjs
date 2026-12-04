@@ -10,6 +10,8 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// pure decisions of the hall, run by Node with the types stripped: the same line-up the pages are meant to show
+import { lineupOf } from "../src/shared/lineup.ts";
 
 const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const base = arg("base", "http://127.0.0.1:5174").replace(/\/+$/, "");
@@ -165,6 +167,23 @@ try {
     if (pressed !== "true") throw new Error("the tapped entrant is not marked pressed");
   });
 
+  let D;
+  await step("a seat that picks A's place is lit on A's phone with a fan carrying A's number; a seat that picked another place is not (25.8)", async () => {
+    D = await open(url("role=seat&name=Dee&me=pageD1"));
+    await D.until(`document.querySelectorAll("#seatStage .entrant").length === 5`, "five entrants on D");
+    const aPlace = (await state("pageA1")).me.place;
+    await D.js(`document.querySelectorAll("#seatStage .entrant")[${aPlace}].click()`);
+    await A.until(`document.querySelectorAll("#stageSeats .head.lit").length === 1`, "exactly one lit supporter on A's phone");
+    const lit = await A.js(`(() => { const h = document.querySelector("#stageSeats .head.lit"); return { name: h.querySelector("span").textContent, fan: h.querySelector(".fan text")?.textContent }; })()`);
+    if (lit.name !== "Dee") throw new Error(`the lit supporter is ${lit.name}, not Dee`);
+    if (lit.fan !== String(aPlace + 1)) throw new Error(`the fan says ${lit.fan}, A's number is ${aPlace + 1}`);
+    // Bob picked another place and stays dark: of the seated people, only Dee is lit
+    const heads = await A.js(`[...document.querySelectorAll("#stageSeats .head")].map((h) => h.querySelector("span").textContent + ":" + h.classList.contains("lit")).sort().join()`);
+    if (!/Bob:false/.test(heads) || !/Dee:true/.test(heads)) throw new Error(`the seats are ${heads}`);
+    const said = await A.js(`document.getElementById("supporters").textContent`);
+    if (!/Dee/.test(said) || /Bob/.test(said)) throw new Error(`the text form says: ${said}`);
+  });
+
   await step("two requests for one place at once: exactly one is placed, the other is offered a free place", async () => {
     const both = await Promise.all([claim("racer1", "kr1", 4), claim("racer2", "kr2", 4)]);
     const results2 = both.map((b) => b.result).sort();
@@ -222,13 +241,23 @@ try {
   // ---- part 2 (task 31.3): a round, cheers, the judges, the placing ----------------------------------------------------------
   let C;
   let B2;
-  await step("B starts the round: the head judge's call shows on both phones", async () => {
+  await step("B starts the round: the numbers are called first, in two halves, then the head judge's first call shows on both phones (25.14)", async () => {
+    // a recorder on A's phone keeps every different call head in the order it was shown, for the order of the whole round below
+    await A.js(`window.__heads = []; setInterval(() => { const t = document.getElementById("callHead").textContent; const p = document.getElementById("callPhase").textContent; const h = window.__heads; if (t && h[h.length - 1]?.head !== t) h.push({ head: t, phase: p }); if (h.length && /poses freely/.test(p)) h[h.length - 1].free = true; if (h.length && document.getElementById("plate").hasAttribute("data-lively")) h[h.length - 1].lively = true; }, 150); true`);
     await B.js(`document.getElementById("startButton").click()`);
-    await B.until(`document.getElementById("callHead").textContent.startsWith("Call 1 of 3")`, "the call on B");
-    await A.until(`document.getElementById("callHead").textContent.startsWith("Call 1 of 3")`, "the call on A");
+    for (const p of [A, B]) {
+      await p.until(`document.getElementById("callHead").textContent === "The number call"`, "the number call");
+      await p.until(`document.getElementById("callPhase").textContent.startsWith("No.1, No.2, step forward.")`, "the first half of the number call");
+    }
+    // no cheer button press is possible in the number call, and the five stand at ease
+    if ((await B.js(`document.getElementById("cheerButton").disabled`)) !== true) throw new Error("the cheer button is open during the number call");
+    for (const p of [A, B]) await p.until(`document.getElementById("callPhase").textContent.startsWith("No.3, No.4, No.5, step forward.")`, "the second half of the number call", 10000);
+    await B.until(`document.getElementById("callHead").textContent.startsWith("Call 1 of 3")`, "the call on B", 15000);
+    await A.until(`document.getElementById("callHead").textContent.startsWith("Call 1 of 3")`, "the call on A", 15000);
     const a = await A.js(`document.getElementById("callHead").textContent`);
     const b = await B.js(`document.getElementById("callHead").textContent`);
     if (a !== b) throw new Error(`the two phones call different poses: ${a} / ${b}`);
+    if (a !== "Call 1 of 3: Front double biceps") throw new Error(`the first call is ${a}`);
     // the call is a row of its own: it covers neither the monitor nor the seats (23.39)
     for (const [w, h] of [[390, 844], [1280, 720]]) {
       const l = await A.layout(w, h);
@@ -256,8 +285,83 @@ try {
     }
   });
 
+  await step("after a call's scores are held up the five re-arrange: the highest total in the centre, the same on both views, in text too (25.10, 25.11)", async () => {
+    await A.until(`document.getElementById("lineupLine").textContent.length > 0 && document.querySelectorAll("#lineup .tk").length === 5`, "the line-up on A");
+    // the marks of a call are held up: the state has a call whose scores are revealed, and the pages follow within a poll or two
+    let s;
+    for (let i = 0; i < 120 && !(s?.round?.calls?.length > 0); i++) {
+      s = await state("watcher3");
+      if (!(s?.round?.calls?.length > 0)) await sleep(500);
+    }
+    if (!(s?.round?.calls?.length > 0)) throw new Error("no call was scored");
+    const want = lineupOf(s.round.calls).map((p) => p + 1).join(",");
+    await sleep(2500);
+    // the line-up may move again if a second call has been scored while we waited: ask again just before looking
+    const s2 = await state("watcher3");
+    const want2 = lineupOf(s2.round.calls).map((p) => p + 1).join(",");
+    await sleep(1800);
+    // A: the strip's tokens, in the order of their slots; B: the five entrants, in the order of their positions on the stage
+    const strip = `[...document.querySelectorAll("#lineup .tk")].map((e) => [Number(getComputedStyle(e).getPropertyValue("--slot")), e.textContent]).sort((x, y) => x[0] - y[0]).map((x) => x[1]).join(",")`;
+    const five = `[...document.querySelectorAll("#seatStage .entrant")].map((e) => [e.getBoundingClientRect().left, e.querySelector(".num").textContent.replace(/\\D/g, "")]).sort((x, y) => x[0] - y[0]).map((x) => x[1]).join(",")`;
+    const onA = await A.js(strip);
+    const onB = await B.js(five);
+    if (want2 !== want) {
+      // a later call was scored meanwhile: the two views must still agree with each other and with the newest state
+      if (onA !== want2 || onB !== want2) throw new Error(`the line-up is ${onA} on A and ${onB} on B; the state says ${want2}`);
+    } else if (onA !== want || onB !== want) throw new Error(`the line-up is ${onA} on A and ${onB} on B; the state says ${want}`);
+    // the highest running total is in the centre
+    const totals = [0, 0, 0, 0, 0];
+    for (const c of s2.round.calls) for (const p of c.places) totals[p.place] += p.pose + p.cheer;
+    const centre = Number(onA.split(",")[2]) - 1;
+    if (totals.some((t) => t > totals[centre])) throw new Error(`No.${centre + 1} is in the centre with ${totals[centre]} but the totals are ${totals}`);
+    // the numbers on the entrants never change, and A's own number is marked in the strip
+    const marked = await A.js(`[...document.querySelectorAll("#lineup .tk.me")].map((e) => e.textContent).join()`);
+    const aPlace = (await state("pageA1")).me.place;
+    if (marked !== String(aPlace + 1)) throw new Error(`the strip marks ${marked}, A is No.${aPlace + 1}`);
+    // in text, on both views
+    const textA = await A.js(`document.getElementById("lineupLine").textContent`);
+    const textB = await B.js(`document.getElementById("lineupLine").textContent`);
+    if (!/Line-up from the left: No\\.\\d/.test(textA) || !/Line-up from the left: No\\.\\d/.test(textB)) throw new Error(`the line-up in text: ${textA} / ${textB}`);
+  });
+
+  await step("the three calls come in the order of a real contest, and the posedown says that everyone poses freely and the crowd is up (25.13, 25.15, 25.16)", async () => {
+    await A.until(`!document.getElementById("placing").hidden`, "the awards", 70000);
+    const heads = await A.js(`window.__heads`);
+    const seq = heads.map((h) => h.head).filter((h) => h !== "" && !/round is over/.test(h));
+    const wantSeq = ["The number call", "Call 1 of 3: Front double biceps", "Call 2 of 3: Back double biceps", "Call 3 of 3: Posedown"];
+    if (JSON.stringify(seq) !== JSON.stringify(wantSeq)) throw new Error(`the calls came as ${JSON.stringify(seq)}`);
+    const posedown = heads.find((h) => h.head.startsWith("Call 3 of 3"));
+    if (!posedown.free) throw new Error("the posedown never said that everyone poses freely");
+    if (!posedown.lively) throw new Error("the crowd was not lively in the posedown");
+    if (heads.slice(0, -1).some((h) => !h.head.startsWith("Call 3") && h.lively)) throw new Error("the crowd was lively outside the posedown");
+  });
+
+  await step("the awards announce the placing from the last place up, one place at a time; the winner comes last, with the big line and the confetti (25.17, 25.18)", async () => {
+    // the list grows: it starts with the last place and does not show the winner before the end
+    const seen = new Set();
+    let bigBefore = false;
+    let bitsAtBig = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000) {
+      const snap = await A.js(`({ n: document.querySelectorAll("#placing li").length, big: !!document.querySelector("#placing .big"), bits: document.querySelectorAll("#flyLayer .bit").length, ranks: [...document.querySelectorAll("#placing .rank")].map((e) => e.textContent).join(","), award: document.querySelector("#placing .award")?.textContent ?? "" })`);
+      seen.add(snap.n);
+      if (snap.n < 5 && snap.big) bigBefore = true;
+      if (snap.n === 5 && snap.big) {
+        bitsAtBig = snap.bits;
+        break;
+      }
+      await sleep(200);
+    }
+    if (bigBefore) throw new Error("the big line came before the winner was announced");
+    if (!seen.has(5)) throw new Error(`the awards never reached five places; list sizes seen: ${[...seen]}`);
+    if (bitsAtBig === 0) throw new Error("no confetti fell when the winner was announced");
+    // the caption said the last place first (it was seen as the list grew on the other phone too)
+    const caption = await A.js(`document.querySelector("#placing .award").textContent`);
+    if (!/^In first place: No\\.\\d, /.test(caption)) throw new Error(`the last announcement says: ${caption}`);
+  });
+
   await step("the round ends: the placing is the same on both phones, and A's total is the sum of its real numbers", async () => {
-    for (const p of [A, B]) await p.until(`!document.getElementById("placing").hidden`, "the placing", 70000);
+    for (const p of [A, B]) await p.until(`document.querySelectorAll("#placing li").length === 5 && !!document.querySelector("#placing .big")`, "the five places announced", 30000);
     // the same list on both phones, compared BY DATA (rank, place, name, house or not, total from each row's data attributes), not by the
     // row's text: A's own row says "you" and B's does not (23.44), which is checked on its own below
     const rows = `[...document.querySelectorAll("#placing li")].map((li) => [li.dataset.rank, li.dataset.place, li.dataset.name, li.dataset.h, li.dataset.total].join(":")).join(" | ")`;

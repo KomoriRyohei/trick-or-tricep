@@ -99,8 +99,17 @@ describe("nothing from outside (H22)", () => {
     expect(html).toMatch(/html\[data-away\][^{]*\{animation-play-state:paused!important\}/);
   });
 
-  it("uses no gradient but the hard dots, no blur, no glow", () => {
-    expect(html).not.toMatch(/linear-gradient|filter:\s*blur|drop-shadow|backdrop-filter/);
+  it("uses no linear gradient, no drop shadow, no glow; a blur only on the near layer (requirements 25.1) and radial light only in the back-light flares", () => {
+    expect(html).not.toMatch(/linear-gradient|drop-shadow|backdrop-filter/);
+    // a blur is written in one rule, the `.near` layer's, and in no other
+    const css = html.replace(/\/\*[\s\S]*?\*\//g, "");
+    const blurs = [...css.matchAll(/([^{}]*)\{[^{}]*filter:\s*blur[^{}]*\}/g)].map((m) => m[1]!.trim());
+    expect(blurs).toEqual([".near"]);
+    // the near layers are the back-lights and the row in front: nothing that carries a mark or a name
+    for (const id of ["flares", "frontRow"]) expect(html).toMatch(new RegExp(`id="${id}" class="near"`));
+    expect(html).not.toMatch(/class="near"[^>]*id="(?:stageJudges|seatJudges|placing|callBanner)"/);
+    // every radial gradient other than the hard dots is in the flares' rule
+    for (const m of css.matchAll(/([^{}]*)\{[^{}]*radial-gradient\(ellipse[^{}]*\}/g)) expect(m[1]!.trim()).toBe("#flares");
     for (const m of html.matchAll(/box-shadow:([^;}]*)/g)) expect(m[1], m[0]).not.toMatch(/\d+px \d+px [1-9]\d*px (?!0)/);
   });
 });

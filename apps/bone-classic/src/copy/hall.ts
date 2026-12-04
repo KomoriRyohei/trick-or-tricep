@@ -64,6 +64,27 @@ export const hall = {
     react: "The judges are looking.",
     score: "Scores up.",
   } as Record<string, string>,
+  // the order of a real contest (requirements 25.13 to 25.19): the number call, three named calls, the awards
+  introHead: "The number call",
+  introCaption: ["No.1, No.2, step forward.", "No.3, No.4, No.5, step forward."] as readonly string[],
+  introWait: "Cheers open when the first pose is called.",
+  /** The head judge's words in the posedown: the same four stages of a call, with the free posing said plainly (25.16). */
+  posedownPhase: {
+    call: "The head judge calls the posedown.",
+    hold: "Everyone poses freely. This is the time to cheer, seats.",
+    react: "The judges are looking.",
+    score: "Scores up.",
+  } as Record<string, string>,
+  awardsHead: "The awards",
+  awardWords: ["first", "second", "third", "fourth", "fifth"] as readonly string[],
+  award: (rank: number, number: number, name: string, house: boolean) => {
+    const words = ["first", "second", "third", "fourth", "fifth"];
+    return `In ${words[rank - 1] ?? `place ${rank}`} place: No.${number}, ${name}${house ? " (house)" : ""}`;
+  },
+  lineupHead: "Line-up",
+  lineupMove: (n: number) => `No.${n} moves to the centre.`,
+  lineupOrder: (numbers: readonly number[], mine: number | null) => `Line-up from the left: ${numbers.map((n) => `No.${n}${mine === n ? " (you)" : ""}`).join(", ")}.`,
+  supporters: (names: readonly string[]) => (names.length === 0 ? "Nobody in the seats has picked you yet." : `In the seats, cheering for you: ${names.join(", ")}.`),
   roundOver: "The round is over. The judges announce the placing.",
   lean: (n: number) => `The judges lean toward number ${n}.`,
   marks: (n: number, mirror: number, echo: number, old: number, staged: boolean) =>

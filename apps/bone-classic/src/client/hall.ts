@@ -10,8 +10,10 @@ import { readHallParams } from "../shared/hallparams.ts";
 import type { WirePose } from "../shared/posedata.ts";
 import { hearCheer } from "./cheer.ts";
 import { createAthlete } from "./hallcamera.ts";
-import { SEAT_ROWS, sceneOf, type Scene, type SeatSlot } from "../shared/scene.ts";
-import { costumeSvg, curtainSvg, emptySeatSvg, frontRowSvg, judgeSvg, seatHeadSvg, seatRowsSvg, type DrawnContestant, type JudgeId } from "./halldraw.ts";
+import { centreOf, lineupOf, slotsOf } from "../shared/lineup.ts";
+import { freePose } from "../shared/round.ts";
+import { crowdOf, kindOfPerson, litSeats, SEAT_ROWS, SEATS, sceneOf, seatOfPerson, type Scene } from "../shared/scene.ts";
+import { costumeSvg, crowdSvg, curtainSvg, fanSvg, frontRowSvg, judgeSvg, seatedSvg, seatRowsSvg, type DrawnContestant, type JudgeId } from "./halldraw.ts";
 import { flyWords, onShownCheer, renderRound, type RoundView } from "./hallround.ts";
 
 interface PlaceInfo {
@@ -31,7 +33,8 @@ interface StateView {
   c: string;
   me: { place: number | null; role: string };
   places: PlaceInfo[];
-  audience: { name: string }[];
+  /** Who is seated: the name, the favourite place (or none) and the seat the hall gave them (25.6, 25.7). */
+  audience: { name: string; fav: number | null; seat: number }[];
   here: number;
   held?: boolean;
   judge?: "ai" | "house";
@@ -116,7 +119,8 @@ let athleteBeat = 0;
 /** The key of the call now, and the called pose while the athletes hold it (null otherwise). */
 function callNow(): { key: string; pose: string | null } {
   const r = latest?.round;
-  if (!r || !r.running) return { key: "idle", pose: null };
+  // no pose is called during the number call (25.14)
+  if (!r || !r.running || r.intro === true) return { key: "idle", pose: null };
   return { key: `${r.n}:${r.call}`, pose: r.phase === "hold" || r.phase === "call" ? (r.pose?.id ?? null) : null };
 }
 
@@ -137,7 +141,7 @@ function startAthleteLoop(): void {
     athleteBeat = (athleteBeat + 1) % 3;
     const mine = latest?.places.find((p) => p.mine);
     if (athleteBeat === 0 && mine && athlete.state() === "on") {
-      $("monitorPic").innerHTML = costumeSvg(mine.contestant, c.pose ?? latest?.round?.pose?.id ?? null, `Your costume on the stage monitor: ${entrantLabel(mine)}`, athlete.wire());
+      $("monitorPic").innerHTML = costumeSvg(mine.contestant, latest ? poseFor(latest, mine.place) : null, `Your costume on the stage monitor: ${entrantLabel(mine)}`, athlete.wire());
     }
   }, 100);
 }
@@ -204,8 +208,7 @@ function fillStatic(): void {
 // ---- drawing the two views ------------------------------------------------------------------------------------------------------
 const drawn: string[] = [];
 /** Where each person seated sits on the athlete's screen (percent of the scene), for the words that fly from their seat. */
-let seatSlots: SeatSlot[] = [];
-let seatNames: string[] = [];
+let seatPos = new Map<string, { x: number; y: number }>();
 
 function entrantLabel(p: PlaceInfo): string {
   const suit = COSTUME[p.kind]?.suit ?? "a costume";
@@ -214,11 +217,50 @@ function entrantLabel(p: PlaceInfo): string {
 
 /** The scene of a view for a state (requirements 23.38 to 23.42): everything is in it with or without a round. */
 function sceneFor(view: "stage" | "seat", s: StateView): Scene {
-  return sceneOf(view, { audience: s.audience.length, round: s.round ? { running: s.round.running, phase: s.round.phase, poseId: s.round.pose?.id ?? null } : null });
+  // in the number call nobody is posing yet: the five stand at ease (25.14)
+  return sceneOf(view, { audience: s.audience.length, round: s.round ? { running: s.round.running, phase: s.round.phase, poseId: s.round.intro === true ? null : (s.round.pose?.id ?? null) } : null });
+}
+
+/** The pose an entrant strikes by itself now: the called pose, or in the posedown its own free pose, changing every few seconds (25.15). */
+function poseFor(s: StateView, place: number): string | null {
+  const id = sceneFor("seat", s).entrantPose;
+  if (id !== "posedown" || !s.round) return id;
+  return freePose(C, s.round.n, place, Math.floor((s.round.msInCall ?? 0) / 3500));
+}
+
+/** Slide the five into the line-up (25.10 to 25.12): the DOM order stays the order of the numbers; only the positions change. */
+let lineupOrderNow: number[] = [0, 1, 2, 3, 4];
+function drawLineup(s: StateView): void {
+  const order = lineupOf(s.round?.calls ?? []);
+  const slots = slotsOf(order);
+  const prev = lineupOrderNow;
+  lineupOrderNow = order;
+  for (const btn of document.querySelectorAll<HTMLElement>("#seatStage .entrant")) {
+    const place = Number(btn.dataset.place);
+    const diff = (slots[place] ?? place) - place;
+    btn.style.setProperty("--slide", diff === 0 ? "0px" : `calc(${diff} * (100% + 2px))`);
+  }
+  const strip = $("lineup");
+  const mine = s.me.place;
+  // the tokens stay in the DOM in the order of their numbers, so that they slide instead of being redrawn
+  if (strip.children.length !== 5) strip.innerHTML = [0, 1, 2, 3, 4].map((p) => `<b class="tk" data-place="${p}" style="--slot:${p}">${p + 1}</b>`).join("");
+  for (const tk of strip.querySelectorAll<HTMLElement>(".tk")) {
+    const p = Number(tk.dataset.place);
+    tk.style.setProperty("--slot", String(slots[p]));
+    tk.classList.toggle("me", p === mine);
+  }
+  const numbers = order.map((p) => p + 1);
+  strip.setAttribute("aria-label", hall.lineupOrder(numbers, mine === null ? null : mine + 1));
+  // the line-up in text, for both views, when the centre changes after a score (25.11)
+  const said = centreOf(prev) !== centreOf(order) && (s.round?.calls.length ?? 0) > 0 ? `${hall.lineupMove(centreOf(order) + 1)} ` : "";
+  const line = `${said}${hall.lineupOrder(numbers, role === "stage" && mine !== null ? mine + 1 : null)}`;
+  if ($("lineupLine").dataset.order !== order.join(",")) {
+    $("lineupLine").dataset.order = order.join(",");
+    $("lineupLine").textContent = line;
+  }
 }
 
 function drawSeatView(s: StateView): void {
-  const scene = sceneFor("seat", s);
   const host = $("seatStage");
   if (host.children.length !== s.places.length) {
     host.innerHTML = s.places.map((p) => `<button type="button" class="entrant" data-place="${p.place}"></button>`).join("");
@@ -226,9 +268,9 @@ function drawSeatView(s: StateView): void {
   }
   s.places.forEach((p, i) => {
     const btn = host.children[i] as HTMLElement;
-    // while a round runs every costume strikes the called pose by itself; between rounds they stand at ease; a person with a camera
-    // moves with their own joints (23.3, 23.32). The scene is whole from the first state, round or no round.
-    const poseId = scene.entrantPose;
+    // while a round runs every costume strikes the called pose by itself (in the posedown, a pose of its own); between rounds they
+    // stand at ease; a person with a camera moves with their own joints (23.3, 23.32). The scene is whole from the first state.
+    const poseId = poseFor(s, p.place);
     const sig = `${p.fence}|${p.name}|${p.house}|${p.mine}|${poseId}|${p.pose ? `${p.pose.pts.join(",")}|${p.pose.tilt}` : ""}`;
     if (drawn[i] !== sig) {
       drawn[i] = sig;
@@ -238,38 +280,44 @@ function drawSeatView(s: StateView): void {
     }
     btn.setAttribute("aria-pressed", favourite === p.place ? "true" : "false");
   });
+  drawLineup(s);
   // the spot is on the favourite, the others are dimmer
   $("seatStage").classList.toggle("has-fav", favourite !== null);
   $("plateText").textContent = favourite === null ? `${hall.seatHint} ${hall.none}` : hall.favourite(favourite + 1);
 }
 
 function drawStageView(s: StateView): void {
-  const scene = sceneFor("stage", s);
   const seats = $("stageSeats");
-  const names = s.audience.map((a) => a.name);
-  // each person seated is a head in a row with the name under it; the seats nobody holds are drawn empty (23.38)
-  if (drawn[8] !== JSON.stringify(names)) {
-    drawn[8] = JSON.stringify(names);
-    seatNames = names;
-    seatSlots = scene.seats;
-    seats.innerHTML =
-      seatSlots
-        .map((slot) =>
-          slot.person === null
-            ? `<div class="empty" style="left:${slot.x.toFixed(2)}%;top:${slot.y.toFixed(2)}%;--s:${slot.s}">${emptySeatSvg()}</div>`
-            : `<div class="head" style="left:${slot.x.toFixed(2)}%;top:${slot.y.toFixed(2)}%;--s:${slot.s}">${seatHeadSvg(names[slot.person]!)}<span>${esc(names[slot.person]!)}</span></div>`,
-        )
-        .join("") + (names.length === 0 ? `<span class="seatsnone">${hall.noOne}</span>` : "");
-  }
+  const people = s.audience;
   const mine = s.places.find((p) => p.mine);
+  // the seated people whose favourite is my place are lit and hold up a fan with my number (25.8)
+  const lit = litSeats(people, s.me.place);
+  const sig = JSON.stringify([people.map((a) => [a.name, a.seat]), lit]);
+  // each seat holds a person, drawn as a small costume character with the name under it, or a member of the crowd (25.5, 25.6)
+  if (drawn[8] !== sig) {
+    drawn[8] = sig;
+    const taken = people.map((a) => seatOfPerson(a.seat));
+    seatPos = new Map(people.map((a, i) => [a.name, { x: SEATS[taken[i]!]!.x, y: SEATS[taken[i]!]!.y }]));
+    const at = (i: number): string => `left:${SEATS[i]!.x.toFixed(2)}%;top:${SEATS[i]!.y.toFixed(2)}%;--s:${SEATS[i]!.s}`;
+    const crowd = crowdOf(C, taken).map((m) => `<div class="empty crowd r${SEATS[m.seat]!.row}" style="${at(m.seat)}">${crowdSvg(m.tone, m.fan, m.light)}</div>`);
+    const seated = people.map((a, i) => {
+      const isLit = lit.includes(i);
+      return `<div class="head r${SEATS[taken[i]!]!.row}${isLit ? " lit" : ""}" data-seat="${taken[i]}" style="${at(taken[i]!)}">${isLit && mine ? fanSvg(mine.place + 1) : ""}${seatedSvg(kindOfPerson(a.name), a.name)}<span>${esc(a.name)}</span></div>`;
+    });
+    // back rows first, so that a nearer figure is drawn over a farther one
+    const byRow = [...crowd, ...seated].sort((a, b) => Number(/ r(\d)/.exec(a)?.[1] ?? 0) - Number(/ r(\d)/.exec(b)?.[1] ?? 0));
+    seats.innerHTML = byRow.join("") + (people.length === 0 ? `<span class="seatsnone">${hall.noOne}</span>` : "");
+  }
+  $("supporters").textContent = mine ? hall.supporters(lit.map((i) => people[i]!.name)) : "";
+  drawLineup(s);
   const monitor = $("monitor");
   if (mine) {
     monitor.hidden = false;
     // the monitor shows what the hall sees. With the camera on, the athlete loop redraws it from the local joints (about 4 a second).
-    const poseId = scene.entrantPose;
-    const sig = `${mine.fence}|${mine.name}|${poseId}`;
-    if (drawn[9] !== sig && athlete.state() !== "on") {
-      drawn[9] = sig;
+    const poseId = poseFor(s, mine.place);
+    const monitorSig = `${mine.fence}|${mine.name}|${poseId}`;
+    if (drawn[9] !== monitorSig && athlete.state() !== "on") {
+      drawn[9] = monitorSig;
       $("monitorPic").innerHTML = costumeSvg(mine.contestant, poseId, `Your costume on the stage monitor: ${entrantLabel(mine)}`, null);
     }
     $("stageText").textContent = `${hall.yourPlace(mine.place + 1)} ${hall.privacyStage}${athlete.state() === "on" && athlete.upperOnly() ? ` ${hall.upperOnly}` : ""}`;
@@ -282,7 +330,8 @@ function drawStageView(s: StateView): void {
 function drawCheerButton(s: StateView): void {
   const b = $("cheerButton") as HTMLButtonElement;
   b.hidden = role !== "seat";
-  const running = s.round?.running === true;
+  // no cheer is taken during the number call (25.14)
+  const running = s.round?.running === true && s.round.intro !== true;
   b.disabled = !cheering && (favourite === null || !running);
   b.textContent = cheering ? hall.cheering : favourite === null ? hall.cheerPick : hall.cheerFor(favourite + 1);
 }
@@ -337,7 +386,8 @@ async function tick(): Promise<void> {
       // the joint numbers, never a picture (23.31): at most one set per heartbeat, which is at most twice a second
       if (camera) heartbeat.joints = athlete.wire();
     }
-    const s = role === "stage" ? await send<StateView>("beat", heartbeat) : await send<StateView>(`state?me=${encodeURIComponent(me)}`);
+    // a seat's heartbeat carries its favourite place (a number from 0 to 4, or `none`), so that the athletes can see who cheers for them (25.7)
+    const s = role === "stage" ? await send<StateView>("beat", heartbeat) : await send<StateView>(`state?me=${encodeURIComponent(me)}&fav=${favourite === null ? "none" : favourite}`);
     if (role !== null) render(s);
     if (offline) {
       offline = false;
@@ -448,7 +498,7 @@ async function doCheer(): Promise<void> {
     finishNow?.();
     return;
   }
-  if (role !== "seat" || favourite === null || latest?.round?.running !== true) return;
+  if (role !== "seat" || favourite === null || latest?.round?.running !== true || latest.round.intro === true) return;
   const place = favourite;
   const fence = latest.places[place]!.fence;
   cheering = true;
@@ -471,7 +521,8 @@ async function doCheer(): Promise<void> {
 
 /** `?role=seat&say=<text>&loud=NN&for=<place>`: one typed cheer, once, as soon as a round is running (23.35). Marked typed in the record. */
 function maybeTypedCheer(s: StateView): void {
-  if (typedSent || role !== "seat" || params.say === null || params.forPlace === null || s.round?.running !== true) return;
+  // the typed cheer waits for the first pose: none is taken in the number call (25.14)
+  if (typedSent || role !== "seat" || params.say === null || params.forPlace === null || s.round?.running !== true || s.round.intro === true) return;
   typedSent = true;
   favourite = params.forPlace;
   const p = s.places[params.forPlace];
@@ -517,6 +568,8 @@ function wire(): void {
       drawSeatView(latest);
       drawCheerButton(latest);
       renderRound(latest.round, latest.now, favourite, null);
+      // the favourite goes out with the next state request: now, so that the athlete sees the supporter at once
+      void tick();
     }
   });
   $("leaveButton").addEventListener("click", () => void leaveNow());
@@ -526,8 +579,7 @@ function wire(): void {
   onShownCheer((c) => {
     if (role !== "stage") return;
     // from the seat of the person who shouted (a seat that is not drawn: from the middle of the back rows)
-    const at = seatNames.indexOf(c.name);
-    const slot = at < 0 ? undefined : seatSlots.find((x) => x.person === at);
+    const slot = seatPos.get(c.name);
     flyWords($("flyLayer"), $("stageBox"), slot ? { x: slot.x, y: slot.y } : { x: 40, y: 12 }, c);
   });
   document.addEventListener("pointerdown", touched);

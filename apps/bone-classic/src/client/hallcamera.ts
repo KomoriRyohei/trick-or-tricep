@@ -5,7 +5,7 @@
  * Without a camera, or when it fails, the costume strikes the called pose by itself and the pose score is staged by the server.
  */
 import { anglesFromLandmarks, figureFromLandmarks, mirrorJoints, neutralJoints, smoothJoints, stanceOf, type Joints } from "../shared/figure.ts";
-import { bestSustained, isTagPose, KEYS, poseScore, TARGETS, UPPER_KEYS, type Sample } from "../shared/angles.ts";
+import { bestSustained, calledScore, KEYS, targetsFor, UPPER_KEYS, type Sample } from "../shared/angles.ts";
 import { REST, simulatedLandmarks } from "../shared/simpose.ts";
 import { toWire, type WirePose } from "../shared/posedata.ts";
 import { openCamera, type CameraSource, type CameraTrouble } from "./camera.ts";
@@ -41,11 +41,11 @@ export function createAthlete(options: { simulated: boolean; acc: number }): Ath
     const fig = figureFromLandmarks(landmarks, joints);
     // mirrored, as the athlete sees themselves, and smoothed so that the costume does not jitter
     joints = smoothJoints(joints, mirrorJoints(fig.joints), 0.5);
-    if (poseId !== null && isTagPose(poseId)) {
+    if (poseId !== null && targetsFor(poseId).length > 0) {
       const angles = anglesFromLandmarks(landmarks);
       const legs = angles.thigh[0] !== null && angles.thigh[1] !== null;
       upper = !legs;
-      samples.push({ t: now, score: poseScore(angles, TARGETS[poseId], legs ? KEYS : UPPER_KEYS) });
+      samples.push({ t: now, score: calledScore(angles, poseId, legs ? KEYS : UPPER_KEYS) });
       if (samples.length > 80) samples = samples.slice(-80);
     }
   }

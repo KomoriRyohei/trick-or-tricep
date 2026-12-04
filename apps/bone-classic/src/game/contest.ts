@@ -72,6 +72,10 @@ interface Presence {
   name: string;
   role: "stage" | "seat" | "watch";
   at: number;
+  /** The favourite place of a seat (0 to 4), or null for none (25.7). Memory only; it is the place's number and nothing else. */
+  fav: number | null;
+  /** The seat number the hall gave this person (0 and up): fixed for as long as they are seated (25.6). Memory only. */
+  seat: number | null;
 }
 interface Occ {
   holder: string;
@@ -122,7 +126,13 @@ export function createContest(options: ContestOptions) {
   function touch(me: string, patch: Partial<Presence> = {}): void {
     const t = now();
     const old = here.get(me);
-    here.set(me, { name: patch.name ?? old?.name ?? nameOf(undefined, me), role: patch.role ?? old?.role ?? "watch", at: t });
+    here.set(me, {
+      name: patch.name ?? old?.name ?? nameOf(undefined, me),
+      role: patch.role ?? old?.role ?? "watch",
+      at: t,
+      fav: patch.fav !== undefined ? patch.fav : (old?.fav ?? null),
+      seat: old?.seat ?? null,
+    });
     if (here.size > 500) for (const [k, p] of here) if (t - p.at > 60_000) here.delete(k);
   }
 
@@ -194,6 +204,21 @@ export function createContest(options: ContestOptions) {
     const t = now();
     const mine = placeOf(views, me);
     const seated = [...here.entries()].filter(([, p]) => p.role === "seat" && t - p.at <= HERE_MS);
+    // Each person seated keeps a seat number for as long as they are seated: the lowest one nobody else holds (25.6). A person who
+    // was away and found their seat taken is given a new one. Memory only; the page draws the seat from the number.
+    for (const p of here.values()) if (p.seat !== null && !(p.role === "seat" && t - p.at <= HERE_MS)) p.seat = null;
+    const held = new Set<number>();
+    for (const [, p] of seated) {
+      if (p.seat !== null && !held.has(p.seat)) held.add(p.seat);
+      else p.seat = null;
+    }
+    for (const [, p] of seated) {
+      if (p.seat !== null) continue;
+      let s = 0;
+      while (held.has(s)) s++;
+      p.seat = s;
+      held.add(s);
+    }
     return {
       now: t,
       c: id,
@@ -202,7 +227,8 @@ export function createContest(options: ContestOptions) {
         const e = entrantAt(v);
         return { place: v.place, number: v.place + 1, fence: v.fence, house: e.house, name: e.name, kind: e.contestant.kind, mine: v.person === me, contestant: publicContestant(e.contestant), pose: v.person === null ? null : (poses.get(v.place)?.w ?? null) };
       }),
-      audience: seated.slice(0, MAX_SEATED).map(([, p]) => ({ name: p.name })),
+      // who is seated, in the order of joining: the name, the favourite place (or null) and the seat; never an id (25.6, 25.7)
+      audience: seated.filter(([, p]) => (p.seat ?? 0) < MAX_SEATED).map(([, p]) => ({ name: p.name, fav: p.fav, seat: p.seat ?? 0 })),
       here: [...here.values()].filter((p) => t - p.at <= HERE_MS).length,
       record: readLog(),
       lease: LEASE_MS,
@@ -212,10 +238,11 @@ export function createContest(options: ContestOptions) {
     };
   }
 
-  function state(q: { me: string }): Promise<Reply> {
+  /** `fav` is the seat's favourite place (a place's number only), `null` for none; left out, it is not changed (25.7). */
+  function state(q: { me: string; fav?: number | null }): Promise<Reply> {
     return serial(async () => {
       await ready();
-      touch(q.me);
+      touch(q.me, q.fav === undefined ? {} : { fav: q.fav === null || validPlace(q.fav) ? q.fav : null });
       return { status: 200, body: stateBody(q.me, await look()) };
     });
   }

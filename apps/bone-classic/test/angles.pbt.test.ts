@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { STANCES } from "../src/client/skeleton.ts";
-import { KEYS, TAG_POSES, TARGETS, UPPER_KEYS, bestSustained, cleanAngles, gap, mirror, norm, poseScore, type AngleSet, type Sample } from "../src/shared/angles.ts";
+import { KEYS, TAG_POSES, TARGETS, UPPER_KEYS, bestSustained, calledScore, cleanAngles, gap, mirror, norm, poseScore, targetsFor, type AngleSet, type Sample } from "../src/shared/angles.ts";
 import { anglesFromLandmarks } from "../src/shared/figure.ts";
 import { simulatedLandmarks } from "../src/shared/simpose.ts";
 
@@ -180,5 +180,46 @@ describe("P76: the pose score from the upper body alone (requirements 22.34)", (
 
   it("uses all four kinds by default, as before", () => {
     fc.assert(fc.property(full, set, (a, t) => poseScore(a, t) === poseScore(a, t, KEYS)), { numRuns: runs });
+  });
+});
+
+describe("the three calls of a round are scored by the camera (requirements 25.15)", () => {
+  it("the back double biceps asks for the front double biceps' arm angles, and the posedown for the best of the poses", () => {
+    expect(targetsFor("front-double-biceps")).toEqual([TARGETS["front-double-biceps"]]);
+    expect(targetsFor("back-double-biceps")).toEqual([TARGETS["front-double-biceps"]]);
+    expect(targetsFor("posedown")).toEqual(TAG_POSES.map((p) => TARGETS[p]));
+    expect(targetsFor("nothing-like-it")).toEqual([]);
+    expect(targetsFor(42)).toEqual([]);
+  });
+
+  it("the first two calls score exactly as the front double biceps does, and the posedown is never below any single pose", () => {
+    fc.assert(
+      fc.property(full, (a) => {
+        const front = poseScore(a, TARGETS["front-double-biceps"]);
+        expect(calledScore(a, "front-double-biceps")).toBe(front);
+        expect(calledScore(a, "back-double-biceps")).toBe(front);
+        const free = calledScore(a, "posedown");
+        for (const p of TAG_POSES) expect(free).toBeGreaterThanOrEqual(poseScore(a, TARGETS[p]));
+        expect(free).toBeLessThanOrEqual(100);
+        expect(Number.isInteger(free)).toBe(true);
+      }),
+      { numRuns: runs },
+    );
+  });
+
+  it("a body in any one of the poses scores 100 in the posedown, and a call that asks for nothing scores 0", () => {
+    for (const p of TAG_POSES) expect(calledScore(TARGETS[p], "posedown")).toBe(100);
+    expect(calledScore(TARGETS["front-double-biceps"], "something-else")).toBe(0);
+  });
+
+  it("a simulated athlete at accuracy `acc` scores `acc` in the back double biceps too, and at least `acc` in the posedown", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 100 }), (acc) => {
+        const lm = simulatedLandmarks("back-double-biceps", acc);
+        expect(calledScore(anglesFromLandmarks(lm), "back-double-biceps")).toBe(acc);
+        expect(calledScore(anglesFromLandmarks(simulatedLandmarks("posedown", acc)), "posedown")).toBeGreaterThanOrEqual(acc);
+      }),
+      { numRuns: runs },
+    );
   });
 });
