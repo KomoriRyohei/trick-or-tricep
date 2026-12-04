@@ -1,26 +1,37 @@
 // Checks against a running instance of apps/edge (wrangler dev, or the deployed Worker).
 //   node apps/edge/smoke.mjs <base-url>
-//   SMOKE_SKIP_ALARM=1 node apps/edge/smoke.mjs <base-url>     skip the Deploy Baton alarm hand-over (it waits for a hold to end)
-// For the Deploy Baton alarm check, start the Worker with a short hold:  wrangler dev --port 8787 --var BATON_HOLD_MS:3000
-// Every hall check runs in a contest of its own (a random id), and typed cheers are marked as such in its record.
-// The place lease (10 seconds) is checked by waiting for it. Exit code 0 only if every check passes. No dependencies: Node 24 and fetch.
+// Every check runs in a contest of its own (a random id), and typed cheers are marked as such in its record.
+// The athlete's heartbeat is sent every 2 seconds while the script waits (the number call, a round), because a place whose
+// holder is silent for the lease (10 seconds) goes back to the house and its fence changes. The lease itself is checked by
+// stopping the heartbeat and waiting for it. Exit code 0 only if every check passes. No dependencies: Node 24 and fetch.
 
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 if (!/^https?:\/\//.test(base)) {
   console.error("usage: node apps/edge/smoke.mjs <base-url>   e.g. http://127.0.0.1:8787");
   process.exit(2);
 }
-const skipAlarm = process.env.SMOKE_SKIP_ALARM === "1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = Math.random().toString(36).replace(/[^a-z0-9]/g, "").slice(2, 8).padEnd(6, "x");
 const contest = `smoke${run}`;
-const token = `deploy:smoke-${run}`;
 const post = (path, body) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const hall = (route, body) => post(`/api/hall/${route}?c=${contest}`, body).then((r) => r.json());
 const hallState = async (me) => (await fetch(`${base}/api/hall/state?c=${contest}&me=${me}`)).json();
-const status = async () => (await fetch(`${base}/baton/api/status?token=${encodeURIComponent(token)}`)).json();
 const expect = (cond, what) => {
   if (!cond) throw new Error(what);
+};
+
+// The athlete's heartbeat: one at once, then one every 2 seconds, until it is stopped.
+const BEAT_MS = 2000;
+let beating = null;
+const stopBeats = () => {
+  if (beating !== null) clearInterval(beating);
+  beating = null;
+};
+const startBeats = (me) => {
+  stopBeats();
+  const send = () => void hall("beat", { me }).catch(() => {});
+  send();
+  beating = setInterval(send, BEAT_MS);
 };
 const CALL = "Nice wings! I can see the sky through your back! Hollow bones, zero percent body!";
 
@@ -84,6 +95,7 @@ await check("two simultaneous requests for one place: one is placed, the other i
   ]);
   expect([a.result, b.result].sort().join() === "placed,taken", `got ${JSON.stringify([a, b])}`);
   racer = a.result === "placed" ? "ann" : "ben";
+  startBeats(racer); // keep the place while the script waits for the number call
   const taken = a.result === "taken" ? a : b;
   expect(typeof taken.offered === "number" && taken.offered !== 2, `no free place offered: ${JSON.stringify(taken)}`);
 });
@@ -126,7 +138,8 @@ await check("a resend counts once, a second cheer inside six seconds is refused,
 });
 
 await check("a place with no heartbeat goes back to the house within the lease (10 seconds)", async () => {
-  // nobody beats for the racer: wait for the lease, polling the state
+  // nobody beats for the racer from now on: wait for the lease, polling the state
+  stopBeats();
   let s;
   for (let i = 0; i < 30; i++) {
     await sleep(1000);
@@ -137,42 +150,7 @@ await check("a place with no heartbeat goes back to the house within the lease (
   expect(s.places[2].fence % 2 === 1, "the fence did not change when the house took the place");
 });
 
-let winner = "";
-let loser = "";
-await check("Deploy Baton: two simultaneous takes: one received, one queued", async () => {
-  const [a, b] = await Promise.all([
-    post("/baton/api/take", { token, as: "ann", key: `ka-${run}` }).then((r) => r.json()),
-    post("/baton/api/take", { token, as: "ben", key: `kb-${run}` }).then((r) => r.json()),
-  ]);
-  expect([a.result, b.result].sort().join() === "queued,received", `got ${JSON.stringify([a, b])}`);
-  [winner, loser] = a.result === "received" ? ["ann", "ben"] : ["ben", "ann"];
-});
-
-let leftMs = Infinity;
-await check("Deploy Baton: status names the one who received it, with the other queued", async () => {
-  const s = await status();
-  expect(s.holder === winner && s.state === "held" && s.fence === 0 && s.queue.join() === loser, JSON.stringify(s));
-  leftMs = s.leftMs;
-});
-
-if (!skipAlarm) {
-  await check("Deploy Baton alarm hand-over: at the end of the hold the queued caller is the holder, nobody asked", async () => {
-    expect(leftMs <= 30_000, `the hold is ${leftMs} ms left; start the Worker with --var BATON_HOLD_MS:3000 or set SMOKE_SKIP_ALARM=1`);
-    await sleep(leftMs + 500);
-    let s = await status();
-    // The alarm may be a moment late. Look for up to 10 more seconds, and never ask with a take.
-    for (let i = 0; i < 20 && s.holder !== loser; i++) {
-      await sleep(500);
-      s = await status();
-    }
-    expect(s.holder === loser && s.state === "delivered" && s.fence === 1 && s.expired === false, JSON.stringify(s));
-    const again = await post("/baton/api/take", { token, as: loser, key: `kc-${run}` }).then((r) => r.json());
-    expect(again.result === "received" && again.fence === 1, `the queued caller's take was ${JSON.stringify(again)}`);
-    const old = await fetch(`${base}/baton/api/check?token=${encodeURIComponent(token)}&as=${winner}&fence=0`);
-    expect(old.status === 409, `the old fence is not stale: ${old.status}`);
-  });
-}
-
+stopBeats();
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed}/${results.length} checks passed`);
 process.exit(failed === 0 && results.length > 0 ? 0 : 1);

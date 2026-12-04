@@ -3,7 +3,6 @@ dist
 .git
 .kiro
 docs
-infra
 **/.DS_Store
 
 # Markdown is not needed to build or run.

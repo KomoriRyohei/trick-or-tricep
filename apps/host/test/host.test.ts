@@ -14,7 +14,7 @@ afterAll(() => close());
 const post = (path: string, body: unknown) =>
   fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-describe("one server, two apps", () => {
+describe("one server, one work", () => {
   it("serves the hall's page and /api/hall/state at the root (house judge only)", async () => {
     const page = await fetch(base + "/");
     expect(page.status).toBe(200);
@@ -29,7 +29,7 @@ describe("one server, two apps", () => {
     expect(body.judge).toBe("house");
   });
 
-  it("serves Bone Classic's browser sources with the types stripped, and none of its server code", async () => {
+  it("serves the browser sources with the types stripped, and none of the server code", async () => {
     const res = await fetch(base + "/src/shared/poses.ts");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/javascript/);
@@ -48,7 +48,7 @@ describe("one server, two apps", () => {
     expect(other.places.every((p) => p.house)).toBe(true);
   });
 
-  it("answers a typed cheer in a round of its own with the house judge, and refuses the arena's old routes", async () => {
+  it("answers a typed cheer in a round of its own with the house judge, and refuses the old routes", async () => {
     await post("/api/hall/join?c=hosttyped", { me: "bob", role: "seat", name: "Bob" });
     await post("/api/hall/start?c=hosttyped", { me: "bob" });
     const s = (await (await fetch(base + "/api/hall/state?c=hosttyped&me=bob")).json()) as { places: { fence: number }[]; round: { intro: boolean } };
@@ -64,98 +64,16 @@ describe("one server, two apps", () => {
     for (const path of ["/api/state?me=x", "/api/take", "/api/shout", "/api/judge-preview"]) expect((await post(path, { me: "x" })).status).toBe(404);
   }, 20_000);
 
-  it("serves Deploy Baton under /baton: status, take, and a second take is queued", async () => {
-    const token = "deploy:status-check";
-    const missing = await fetch(`${base}/baton/api/status?token=${encodeURIComponent(token)}`);
-    expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ error: "no-such-token" });
-
-    const first = await post("/baton/api/take", { token, as: "alice", key: "k1" });
-    expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ result: "received", fence: 0 });
-
-    const status = await fetch(`${base}/baton/api/status?token=${encodeURIComponent(token)}`);
-    expect(status.status).toBe(200);
-    expect(JSON.stringify(await status.json())).toContain("alice");
-
-    const second = await post("/baton/api/take", { token, as: "bob", key: "k2" });
-    expect(await second.json()).toEqual({ result: "queued", position: 1 });
-  });
-
-  it("gives exactly one of two simultaneous takes the baton", async () => {
-    const token = "deploy:race";
-    const [a, b] = await Promise.all([
-      post("/baton/api/take", { token, as: "ann", key: "ka" }).then((r) => r.json() as Promise<{ result: string }>),
-      post("/baton/api/take", { token, as: "ben", key: "kb" }).then((r) => r.json() as Promise<{ result: string }>),
-    ]);
-    expect([a.result, b.result].sort()).toEqual(["queued", "received"]);
-  });
-
-  it("serves the read-only board at /baton and /baton/?token=..., with this address in its commands, and its script", async () => {
-    for (const path of ["/baton", "/baton/", "/baton?token=deploy:api", "/baton/?token=deploy:api"]) {
-      const page = await fetch(base + path);
-      expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
-      const body = await page.text();
-      expect(body).toContain(`export BATON_URL=${base}/baton\n`);
-      expect(body).toContain('src="/board/board-client.js"');
-      expect(body).not.toMatch(/<(button|form|input)\b/); // the board never writes
-    }
-    // The script and the module it imports arrive with the types stripped and the specifier rewritten to .js.
-    const client = await fetch(base + "/board/board-client.js");
-    expect([client.status, client.headers.get("content-type")]).toEqual([200, "text/javascript; charset=utf-8"]);
-    const code = await client.text();
-    expect(code).toContain('from "./board.js"');
-    expect(code).not.toContain("PollState,"); // no type import is left
-    const view = await fetch(base + "/board/board.js");
-    expect(view.status).toBe(200);
-    expect(await view.text()).toContain("export function boardView");
-    expect((await fetch(base + "/board/other.js")).status).toBe(404);
-    // An unknown token stays what it was for the API; the board is what shows it as free.
-    const status = await fetch(`${base}/baton/api/status?token=deploy:never-made`);
-    expect([status.status, await status.json()]).toEqual([404, { error: "no-such-token" }]);
-  });
-
   it("answers /healthz with 200 ok", async () => {
     const res = await fetch(base + "/healthz");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("ok");
   });
 
-  it("answers an unknown path with 404", async () => {
+  it("answers an unknown path with 404, and has no route under /baton", async () => {
     expect((await fetch(base + "/nothing-here")).status).toBe(404);
-    expect((await fetch(base + "/baton/nothing-here")).status).toBe(404);
-    expect((await fetch(base + "/batonx/api/status?token=t")).status).toBe(404);
-  });
-
-  it("keeps the two apps' paths apart", async () => {
-    // The game's /api/take is gone; the baton's take is only under /baton.
-    const boneTake = await post("/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
-    expect(boneTake.status).toBe(404);
-    const after = await fetch(`${base}/baton/api/status?token=${encodeURIComponent("deploy:apart")}`);
-    expect(after.status).toBe(404); // nothing was created in the baton
-
-    // /baton/ is the baton's board, not the ghost's page and not a JSON answer.
-    const root = await fetch(base + "/baton/");
-    expect(root.status).toBe(200);
-    expect(root.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await root.text()).toContain("Deploy Baton");
-
-    // The game's state is not under /baton, and the baton's status is not at the root.
-    expect((await fetch(`${base}/baton/api/hall/state?c=abcd1234&me=x`)).status).toBe(404);
-    expect((await fetch(`${base}/api/status?token=t`)).status).toBe(404);
-  });
-
-  it("passes holdMs on to Deploy Baton: the status shows the hold time that was set", async () => {
-    const s = await startHost({ port: 0, holdMs: 123_000 });
-    try {
-      const token = "deploy:hold";
-      await fetch(`${s.url}/baton/api/take`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, as: "alice", key: "k1" }) });
-      const status = (await (await fetch(`${s.url}/baton/api/status?token=${encodeURIComponent(token)}`)).json()) as { leftMs: number };
-      // Real time passes between the two requests, so the time left is a little under the setting.
-      expect(status.leftMs).toBeGreaterThan(120_000);
-      expect(status.leftMs).toBeLessThanOrEqual(123_000);
-    } finally {
-      await s.close();
-    }
+    expect((await fetch(base + "/baton")).status).toBe(404);
+    expect((await fetch(base + "/baton/api/status?token=t")).status).toBe(404);
+    expect((await post("/baton/api/take", { token: "t", as: "ann", key: "k1" })).status).toBe(404);
   });
 });

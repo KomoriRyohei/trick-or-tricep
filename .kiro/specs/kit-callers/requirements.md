@@ -2,7 +2,7 @@
 
 ## Introduction
 
-One Baton Kit hands one thing from holder to holder. Until now the kit has taken a participant id as a string and trusted it: in Deploy Baton a name is a label that anyone can type. A team that wants to use the kit for real needs to know who is calling. This spec adds two parts to the kit, both as new files:
+One Baton Kit hands one thing from holder to holder. Until now the kit has taken a participant id as a string and trusted it: in Deploy Baton (an earlier sample, since removed) a name was a label that anyone could type. A team that wants to use the kit for real needs to know who is calling. This spec adds two parts to the kit, both as new files:
 
 1. **Caller auth** (`packages/kit/src/auth/`): signed caller tokens that a server can verify with no storage, and two helpers that keep one team's batons apart from another's.
 2. **The Durable Object store** (`packages/kit/src/store/durable-object.ts`): the `BatonStore` that `apps/edge` has used since the hosting spec, moved into the kit as the third store (after `memoryStore` and `dynamoStore`), with no change in behaviour.

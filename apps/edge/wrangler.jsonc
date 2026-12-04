@@ -1,6 +1,6 @@
 {
-  // Bone Classic at "/" and Deploy Baton at "/baton" on one Worker. Keys follow the Cloudflare docs for Workers Static Assets,
-  // SQLite-backed Durable Objects and the Workers AI binding.
+  // Costume Contest on one Worker: the page at "/" and the hall's API at "/api/hall/*". Keys follow the Cloudflare docs for
+  // Workers Static Assets, SQLite-backed Durable Objects and the Workers AI binding.
   "name": "one-baton-kit",
   "main": "src/worker.ts",
   "compatibility_date": "2026-09-01",
@@ -9,32 +9,30 @@
   "workers_dev": true,
 
   // Written by scripts/build-edge.sh. The Worker runs only for the paths listed in run_worker_first; every other request is
-  // answered from the assets and does not start the Worker. "/api/*" is Bone Classic's API now.
+  // answered from the assets and does not start the Worker.
   "assets": {
     "directory": "../../dist/edge",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/baton", "/baton/*", "/healthz"]
+    "run_worker_first": ["/api/*", "/healthz"]
   },
 
-  // Workers AI: the judge of Bone Classic (env.AI.run). In `wrangler dev` this calls the real service on your account.
+  // Workers AI: the judge (env.AI.run). In `wrangler dev` this calls the real service on your account.
   // On the Free plan the allocation is 10,000 neurons a day; above it the request is refused, not billed, and the house judge answers.
   "ai": { "binding": "AI" },
 
   "durable_objects": {
     "bindings": [
-      // One object per contest of the hall: idFromName("contest:<id>"). Holds the five places (kit batons), the round, the cheers, the
+      // One object per contest: idFromName("contest:<id>"). Holds the five places (kit batons), the round, the cheers, the
       // record. The binding and the class keep their old names (ARENA, ArenaObject): renaming a class needs a migration that erases its data.
-      { "name": "ARENA", "class_name": "ArenaObject" },
-      // One object per Deploy Baton token.
-      { "name": "BATON", "class_name": "BatonObject" },
-      // The archived Faceless Ghost (archive/noppera). Bound but not routed: its stored data stays, and no migration deletes it.
-      { "name": "GHOST", "class_name": "GhostObject" }
+      { "name": "ARENA", "class_name": "ArenaObject" }
     ]
   },
-  // SQLite-backed classes: the only kind the Workers Free plan has. v1 is what is already deployed; v2 adds ArenaObject.
+  // SQLite-backed classes: the only kind the Workers Free plan has. v1 and v2 are what is already deployed. v3 deletes the two
+  // classes of the earlier samples (GhostObject, BatonObject), which are no longer in the code: it erases their stored data.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GhostObject", "BatonObject"] },
-    { "tag": "v2", "new_sqlite_classes": ["ArenaObject"] }
+    { "tag": "v2", "new_sqlite_classes": ["ArenaObject"] },
+    { "tag": "v3", "deleted_classes": ["GhostObject", "BatonObject"] }
   ],
 
   "vars": {
@@ -42,10 +40,6 @@
     "JUDGE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     // The athlete's camera (pose estimation in the browser, joint numbers only). "on" offers it; "off" does not offer it at all, so
     // a deploy can switch it off if it proves unstable. The rest of the game does not use the camera.
-    "TAG_CAMERA": "on",
-    // The archived ghost's match score (its class is still bound). Not used by Bone Classic.
-    "NOPPERA_THRESHOLD": "60",
-    // Deploy Baton's hold time in milliseconds: 10 minutes. For a try-out, run `wrangler dev --var BATON_HOLD_MS:3000`.
-    "BATON_HOLD_MS": "600000"
+    "TAG_CAMERA": "on"
   }
 }

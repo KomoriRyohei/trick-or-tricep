@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { route, type ObjectNamespace, type RouterEnv } from "../src/router.ts";
 
@@ -10,9 +9,9 @@ interface Call {
   body: string;
 }
 
-/** Fake Durable Object namespaces that only write down what they were asked, and answer 200 `{"from":"object"}`. */
+/** A fake Durable Object namespace that only writes down what it was asked, and answers 200 `{"from":"object"}`. */
 function fakeEnv() {
-  const calls: { arena: Call[]; baton: Call[]; assets: string[] } = { arena: [], baton: [], assets: [] };
+  const calls: { arena: Call[]; assets: string[] } = { arena: [], assets: [] };
   const ns = (list: Call[]): ObjectNamespace => ({
     idFromName: (name) => name,
     get: ((id: string) => ({
@@ -25,7 +24,6 @@ function fakeEnv() {
   });
   const env: RouterEnv = {
     ARENA: ns(calls.arena),
-    BATON: ns(calls.baton),
     ASSETS: { fetch: async (request) => { calls.assets.push(new URL(request.url).pathname); return new Response("asset"); } },
   };
   return { env, calls };
@@ -40,81 +38,7 @@ describe("routing", () => {
     const { env, calls } = fakeEnv();
     const res = await send(env, "/healthz");
     expect([res.status, await res.text()]).toEqual([200, "ok"]);
-    expect(calls).toEqual({ arena: [], baton: [], assets: [] });
-  });
-
-  it("sends a Deploy Baton request to the object of its token, with the prefix removed and nothing but the body and its type", async () => {
-    const { env, calls } = fakeEnv();
-    const res = await post(env, "/baton/api/take", { token: "deploy:web", as: "ann", key: "k1" });
-    expect(await res.json()).toEqual({ from: "object" });
-    expect(calls.baton).toHaveLength(1);
-    const call = calls.baton[0]!;
-    expect([call.name, call.method, call.path]).toEqual(["deploy:web", "POST", "/api/take"]);
-    expect(JSON.parse(call.body)).toEqual({ token: "deploy:web", as: "ann", key: "k1" });
-    expect(Object.keys(call.headers)).toEqual(["content-type"]); // no User-Agent, no address
-    expect(calls.arena).toEqual([]);
-  });
-
-  it("sends status and check by the token in the query, keeping the query", async () => {
-    const { env, calls } = fakeEnv();
-    await send(env, "/baton/api/status?token=deploy%3Aweb");
-    await send(env, "/baton/api/check?token=deploy:api&as=ann&fence=3");
-    expect(calls.baton.map((c) => [c.name, c.path])).toEqual([
-      ["deploy:web", "/api/status?token=deploy%3Aweb"],
-      ["deploy:api", "/api/check?token=deploy:api&as=ann&fence=3"],
-    ]);
-  });
-
-  it("every valid token reaches the object of exactly that name, once", async () => {
-    await fc.assert(
-      // `demo:*` tokens are the server's own and are refused for a write (a separate test below).
-      fc.asyncProperty(fc.stringMatching(/^[A-Za-z0-9._:/-]{1,60}$/).filter((t) => !t.startsWith("demo:")), async (token) => {
-        const { env, calls } = fakeEnv();
-        await post(env, "/baton/api/take", { token, as: "ann", key: "k1" });
-        expect(calls.baton.map((c) => c.name)).toEqual([token]);
-      }),
-      { numRuns: 100 },
-    );
-  });
-
-  it("refuses without waking an object: a bad body, a token that is not an id, an unknown path, a body that is too large", async () => {
-    const { env, calls } = fakeEnv();
-    const a = await post(env, "/baton/api/take", { token: "t", as: "ann" });
-    expect([a.status, await a.json()]).toEqual([400, { error: "bad-request" }]);
-    const b = await send(env, "/baton/api/status?token=" + encodeURIComponent("no spaces allowed"));
-    expect([b.status, await b.json()]).toEqual([400, { error: "bad-input" }]);
-    const c = await send(env, "/baton/nothing-here");
-    expect([c.status, await c.json()]).toEqual([404, { error: "not-found" }]);
-    // /baton itself, opened in a browser, is the read-only board with this address in its commands. It needs no state either,
-    // with or without a token in the query (the page's script asks /baton/api/status for it).
-    for (const path of ["/baton", "/baton/", "/baton?token=deploy:api", "/baton/?token=deploy:api"]) {
-      const page = await send(env, path);
-      expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
-      const body = await page.text();
-      expect(body).toContain("export BATON_URL=https://example.test/baton\n");
-      expect(body).toContain('src="/board/board-client.js"');
-      expect(body).not.toMatch(/<(button|form|input)\b/); // the board never writes
-    }
-    const d = await post(env, "/baton/api/take", "x".repeat(5000));
-    expect([d.status, await d.json()]).toEqual([400, { error: "bad-request" }]);
-    // The game's old /api/take is gone: it is not found here, and no object is woken.
-    const e = await post(env, "/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
-    expect([e.status, await e.json()]).toEqual([404, { error: "not found" }]);
-    expect(calls).toEqual({ arena: [], baton: [], assets: [] });
-  });
-
-  it("refuses a write to any demo:* token before any object, answers another demo token without one, and sends demo:loop's status to its object", async () => {
-    const { env, calls } = fakeEnv();
-    const take = await post(env, "/baton/api/take", { token: "demo:loop", as: "ann", key: "k1" });
-    expect([take.status, (await take.json() as { error: string }).error]).toEqual([403, "demo-token"]);
-    const pass = await post(env, "/baton/api/pass", { token: "demo:other", as: "ann", to: "bob", key: "k2" });
-    expect(pass.status).toBe(403);
-    const other = await send(env, "/baton/api/status?token=demo:other&board=1");
-    expect([other.status, await other.json()]).toEqual([200, { result: "free" }]);
-    expect(calls.baton).toEqual([]);
-
-    await send(env, "/baton/api/status?token=demo:loop&board=1");
-    expect(calls.baton.map((c) => [c.name, c.path])).toEqual([["demo:loop", "/api/status?token=demo:loop&board=1"]]);
+    expect(calls).toEqual({ arena: [], assets: [] });
   });
 
   it("P20: sends the hall's /api/hall/* to the object of its contest only, `contest:<id>`, with the path, the query and the body", async () => {
@@ -126,10 +50,15 @@ describe("routing", () => {
     expect(calls.arena.map((c) => c.name)).toEqual(["contest:abcd1234", "contest:zzzz9999", "contest:abcd1234", "contest:zzzz9999"]);
     expect(calls.arena[2]!.path).toBe("/api/hall/step?c=abcd1234");
     expect(JSON.parse(calls.arena[2]!.body)).toEqual({ me: "ann", key: "k1", kind: "mummy", name: "Ann" });
-    expect(calls.baton).toEqual([]);
   });
 
-  it("refuses without waking a contest: a bad contest id, a bad body, an extra key, an unknown path, the arena's old routes", async () => {
+  it("passes on only the body and its type: no User-Agent, no address", async () => {
+    const { env, calls } = fakeEnv();
+    await post(env, "/api/hall/step?c=abcd1234", { me: "ann", key: "k1", kind: "mummy" });
+    expect(Object.keys(calls.arena[0]!.headers)).toEqual(["content-type"]);
+  });
+
+  it("refuses without waking a contest: a bad contest id, a bad body, an extra key, an unknown path, a route that is not the hall's", async () => {
     const { env, calls } = fakeEnv();
     const bad = await send(env, "/api/hall/state?c=has%20space&me=ann");
     expect([bad.status, await bad.json()]).toEqual([400, { error: "bad contest" }]);
@@ -146,25 +75,24 @@ describe("routing", () => {
 
   it("never routes an internal path to an object", async () => {
     const { env, calls } = fakeEnv();
-    await post(env, "/_internal/demo-init", { token: "demo-ann-1" });
-    await send(env, "/api/../_internal/demo-init");
+    await post(env, "/_internal/anything", { token: "x" });
+    await send(env, "/api/../_internal/anything");
     expect(calls.arena).toEqual([]);
-    expect(calls.baton).toEqual([]);
   });
 
-  it("serves everything else from Static Assets, and a path that only starts like /baton is not Deploy Baton", async () => {
+  it("serves everything else from Static Assets, and /baton is just another path with no route of its own", async () => {
     const { env, calls } = fakeEnv();
-    for (const path of ["/", "/src/client/main.js", "/src/shared/poses.js", "/batonx/api/status?token=t", "/nothing-here"]) {
+    for (const path of ["/", "/hall", "/src/client/hall.js", "/src/shared/poses.js", "/baton", "/baton/api/status?token=t", "/nothing-here"]) {
       expect(await (await send(env, path)).text()).toBe("asset");
     }
-    expect(calls.assets).toEqual(["/", "/src/client/main.js", "/src/shared/poses.js", "/batonx/api/status", "/nothing-here"]);
-    expect(calls.baton).toEqual([]);
+    expect(calls.assets).toEqual(["/", "/hall", "/src/client/hall.js", "/src/shared/poses.js", "/baton", "/baton/api/status", "/nothing-here"]);
+    expect(calls.arena).toEqual([]);
   });
 
   it("is a 500 and not a crash when an object fails", async () => {
     const { env } = fakeEnv();
-    env.BATON = { idFromName: (n) => n, get: (() => ({ fetch: async () => { throw new Error("down"); } })) as never };
-    const res = await post(env, "/baton/api/take", { token: "t", as: "ann", key: "k1" });
+    env.ARENA = { idFromName: (n) => n, get: (() => ({ fetch: async () => { throw new Error("down"); } })) as never };
+    const res = await post(env, "/api/hall/step?c=abcd1234", { me: "ann", key: "k1", kind: "mummy" });
     expect([res.status, await res.json()]).toEqual([500, { error: "internal" }]);
   });
 });

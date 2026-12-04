@@ -21,7 +21,7 @@ The request logic is one function (`src/http/api.ts`, `planBone`), called by the
 
 | Game event | Kit operation | Notes |
 |---|---|---|
-| Press "Take the mic" | `claim(mic)` | `received` (fence = hop version) or `queued`. A free microphone is `released`; an expired hold is released by `pass` first when nobody waits (the Deploy Baton way) |
+| Press "Take the mic" | `claim(mic)` | `received` (fence = hop version) or `queued`. A free microphone is `released`; an expired hold is released by `pass` first when nobody waits (as Deploy Baton, an earlier sample since removed, did) |
 | 5 seconds run out | `pass(mic)` without `to` by the holder on record (the alarm) | head of the queue gets it as `delivered` (8 s lease), or it is `released` |
 | Shout accepted | `pass(mic)` right after the belt attempt | key `rel:<shout key>` |
 | Shout scored | `pick(belt)` | the rule closes over the judgement; handover only if `score > payload.score`; the hall entry is an `appWrite` in the same commit |
@@ -133,7 +133,7 @@ Rates given by the owner from the Workers AI pricing page (fetched 2026-12-04): 
 
 - Live: 1,800 requests per visitor-hour. Idle: 360 per visitor-hour.
 - Each `/api/*` request is one Worker request and one Durable Object request. The Free plan allows 100,000 of each a day. At 2 s that is about 55 visitor-hours of live polling a day, at 10 s about 277 visitor-hours. Ten judges for 10 minutes each is about 100 visitor-minutes, under 1% of the allowance.
-- Static files are served from Static Assets and do not start the Worker (`run_worker_first` lists `/api/*`, `/baton`, `/baton/*`, `/healthz`).
+- Static files are served from Static Assets and do not start the Worker (`run_worker_first` lists `/api/*` and `/healthz`).
 - A poll writes nothing to storage (the audience is memory). A take writes about 4 rows, a shout about 30.
 
 ## Page
@@ -152,9 +152,9 @@ Rates given by the owner from the Workers AI pricing page (fetched 2026-12-04): 
 
 ## Hosting
 
-- `wrangler.jsonc`: `"ai": { "binding": "AI" }`, DO binding `ARENA` → `ArenaObject`, migration `v2` with `new_sqlite_classes: ["ArenaObject"]`. `GhostObject` and `BatonObject` stay bound and listed in `v1`. The ghost's class is kept (bound, unrouted) rather than deleted: a `deleted_classes` migration would erase the ghost's stored data and cannot be undone; keeping it costs nothing. `vars.JUDGE_MODEL` has the default model.
-- `run_worker_first` is unchanged: `/api/*` now means Bone Classic.
-- `build/assets.ts` writes `dist/edge` from `apps/bone-classic` (page, `src/client`, `src/shared`, `src/copy`) and Deploy Baton's board. The face model and MediaPipe are no longer shipped.
+- `wrangler.jsonc`: `"ai": { "binding": "AI" }`, DO binding `ARENA` → `ArenaObject`, migration `v2` with `new_sqlite_classes: ["ArenaObject"]`. `GhostObject` and `BatonObject`, the classes of two earlier samples since removed, are listed in `v1` and deleted by `v3` (a `deleted_classes` migration erases their stored data and cannot be undone; the owner decides when it is deployed). `vars.JUDGE_MODEL` has the default model.
+- `run_worker_first` lists `/api/*` and `/healthz`.
+- `build/assets.ts` writes `dist/edge` from `apps/bone-classic` (page, `src/client`, `src/shared`, `src/copy`, the font) and the pose model and its runtime from `dist/site`. The ghost's face model is no longer shipped.
 
 ## Honest limits
 
@@ -164,7 +164,7 @@ Rates given by the owner from the Workers AI pricing page (fetched 2026-12-04): 
 - The AI judge at temperature 0 is consistent but not identical across model versions; `eval/judge-eval.mjs` shows the spread.
 - The browser's cloud recognition may send audio to its maker. The page says so.
 
-OWNER TO CONFIRM: (1) the live behaviour of `env.AI.run` with `response_format` and this model on your account (shape of the returned `response`), (2) the error given when the free allocation is used up, (3) that `SpeechRecognition.available/install` exist in the browsers you test.
+Not verified: (1) the live shape of the `response` returned by `env.AI.run` with `response_format` for this model, beyond what the parser accepts; (2) the exact error given when the free allocation is used up; (3) `SpeechRecognition.available/install` in browsers other than Chrome.
 
 ## Correctness Properties
 

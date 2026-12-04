@@ -9,12 +9,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join, relative } from "node:path";
-import { BOARD_FILES } from "../../../archive/deploy-baton/src/board-page.ts";
 
 /** Static Assets: the largest file a Worker version may hold (25 MiB, Workers Free and Paid). */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 
-/** The source folders of Bone Classic that the browser loads. The server-side folders (game, http, judge) are not sent. */
+/** The source folders of Costume Contest that the browser loads. The server-side folders (game, http, judge) are not sent. */
 export const BROWSER_DIRS = ["client", "shared", "copy"] as const;
 
 export type Entry = { path: string; text: string } | { path: string; from: string };
@@ -62,13 +61,7 @@ export function collectEntries(repoRoot: string): Entry[] {
     }
   }
 
-  // The script of Deploy Baton's board (/baton): board.ts and board-client.ts, served as /board/*.js.
-  for (const name of BOARD_FILES) {
-    const source = readFileSync(join(repoRoot, "archive", "deploy-baton", "src", `${name}.ts`), "utf8");
-    entries.push({ path: `board/${name}.js`, text: stripAndRewrite(source) });
-  }
-
-  // The tag team's pose estimator (requirements 22.20): the runtime and the lite pose model that scripts/build-site.sh put in
+  // The athlete's pose estimator (requirements 22.20): the runtime and the lite pose model that scripts/build-site.sh put in
   // dist/site, served as /vendor/... so that the page never asks a third party. Not there (build-site.sh not run): left out, and
   // the page says the camera could not be used and plays on without it.
   const site = join(repoRoot, "dist", "site");
@@ -96,14 +89,14 @@ export function checkEntries(entries: readonly Entry[]): string[] {
   for (const e of entries) {
     const size = "text" in e ? Buffer.byteLength(e.text) : statSync(e.from).size;
     if (size > MAX_ASSET_BYTES) problems.push(`${e.path} is ${size} bytes, over the Static Assets limit of ${MAX_ASSET_BYTES}`);
-    if ("text" in e && (e.path.startsWith("src/") || e.path.startsWith("board/"))) {
+    if ("text" in e && e.path.startsWith("src/")) {
       for (const spec of relativeImports(e.text)) {
         const target = new URL(spec, `https://x/${e.path}`).pathname.slice(1);
         if (!paths.has(target)) problems.push(`${e.path} imports ${spec}, which is not in the build (${target})`);
       }
     }
   }
-  for (const needed of ["index.html", "hall.html", "src/client/hall.js", "src/shared/poses.js", "src/shared/contest.js", "src/copy/hall.js", "src/shared/party.js", "fonts/fredoka-600-latin.woff2", "board/board-client.js", "board/board.js"]) {
+  for (const needed of ["index.html", "hall.html", "src/client/hall.js", "src/shared/poses.js", "src/shared/contest.js", "src/copy/hall.js", "src/shared/party.js", "fonts/fredoka-600-latin.woff2"]) {
     if (!paths.has(needed)) problems.push(`${needed} is missing`);
   }
   return problems;

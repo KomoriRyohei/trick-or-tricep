@@ -126,7 +126,7 @@ try {
   await step("A steps on stage with a simulated pose, as the werewolf suit, on the first free place", async () => {
     A = await open(url("role=stage&pose=auto&acc=80&kind=werewolf&name=Ann&me=pageA1"));
     await A.until(`!document.getElementById("stageView").hidden && document.getElementById("monitor").hidden === false`, "A on stage with a monitor");
-    await A.until(`document.getElementById("stageText").textContent.includes("You are on place")`, "A told its place");
+    await A.until(`document.getElementById("stageText").textContent.includes("You are in place")`, "A told its place");
     const a = await A.js(`document.getElementById("stageText").textContent`);
     if (!/no picture ever does/.test(a)) throw new Error(`the stage page does not say what leaves the phone: ${a}`);
   });

@@ -67,11 +67,11 @@ mayTouch({ scope? }, tokenId): boolean;
 
 `TEAM = ^[a-z0-9][a-z0-9_-]{0,31}$` has no `/`. `scopedTokenId(team, id) = team + "/" + id`, so the text before the first `/` is always exactly the team, whatever `id` contains. Two scoped ids are equal only if the teams are equal and the ids are equal. `participantOf` is built the same way (`name` has no `/` either). Both functions validate the team and throw rather than build a string that could be read as another team's.
 
-What the kit does not do: it does not decide that a request for token id `x` should be turned into `scopedTokenId(team, x)`. The app does that, once, at its edge, with the team of a verified caller (see the deploy-baton spec). The kit gives it the function and the property that makes it safe.
+What the kit does not do: it does not decide that a request for token id `x` should be turned into `scopedTokenId(team, x)`. The app does that, once, at its edge, with the team of a verified caller (as Deploy Baton, an earlier sample since removed, did). The kit gives it the function and the property that makes it safe.
 
 ## The Durable Object store
 
-`durable-object.ts` is `apps/edge/src/store.ts` moved as it was (same keys `s: h: w: n: i: a:`, same percent-encoding, same single `transactionSync` per commit), with its storage interface (`SyncKv`, `TxStorage`) in the same file and the imports changed from `@one-baton/kit` to the kit's own relative paths. `apps/edge/src/storage.ts` keeps `AlarmStorage` and `ObjectStorage = TxStorage & AlarmStorage`, importing `TxStorage` from the kit. `apps/edge/src/baton-object.ts` and `ghost-object.ts` import `doStore` and `firstToken` from `@one-baton/kit`. The test moves with it (Requirement 8.3); `apps/edge/test/support/fake-storage.ts` stays, because the object tests need its alarm.
+`durable-object.ts` is `apps/edge/src/store.ts` moved as it was (same keys `s: h: w: n: i: a:`, same percent-encoding, same single `transactionSync` per commit), with its storage interface (`SyncKv`, `TxStorage`) in the same file and the imports changed from `@one-baton/kit` to the kit's own relative paths. `apps/edge/src/storage.ts` keeps `AlarmStorage` and `ObjectStorage = TxStorage & AlarmStorage`, importing `TxStorage` from the kit. The objects of the two earlier samples (`baton-object.ts`, `ghost-object.ts`, since removed) imported `doStore` and `firstToken` from `@one-baton/kit`; today the contest's object reaches `doStore` through `createContest`. The test moves with it (Requirement 8.3); `apps/edge/test/support/fake-storage.ts` stays, because the contest object's test checks that an old alarm is cleared.
 
 ## Correctness Properties
 

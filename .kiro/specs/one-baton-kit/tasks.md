@@ -2,13 +2,13 @@
 
 ## Overview
 
-The deadline is 2026-12-05 07:00 JST. Order of principles: get the kit and the PBT green first -> sample 1 (The Faceless Ghost) -> delivery on AWS -> sample 2 -> the video.
-A task is marked done only when its code and tests are in the repository and `corepack pnpm -r test` passes. The tasks for sample 1 are in `.kiro/specs/noppera/tasks.md`.
+Order of work: the kit and its property tests first, then the app built on it.
+A task is marked done only when its code and tests are in the repository and `corepack pnpm -r test` passes. The app built on this kit is Costume Contest (`.kiro/specs/bone-classic`).
 
 ## Tasks
 
 - [x] 1. Set up the workspace
-  - pnpm workspace, TypeScript, vitest, fast-check. `packages/kit` and `apps/noppera`
+  - pnpm workspace, TypeScript, vitest, fast-check. `packages/kit` and `apps/noppera` (an earlier sample, since removed)
   - _Requirements: 10.1_
 
 - [x] 2. Types and the pure decision function
@@ -62,27 +62,4 @@ A task is marked done only when its code and tests are in the repository and `co
     - Not done, and no longer planned for the public demo: the DynamoDB store is written and has never run against a real table. The public demo keeps its state in Durable Object storage (`doStore` in `apps/edge`), which passes the same contract on a fake storage (`packages/kit/test/props/durable-object-store.pbt.test.ts`)
     - _Requirements: 5.3, 10.2, 10.3_
 
-- [x] 8. HTTP API and infrastructure (the AWS route was dropped; see `.kiro/specs/hosting`)
-  - [x] 8.1 One container that serves both samples (`apps/host`, `Dockerfile`), and a deploy script (`infra/aws`). Never deployed or run: a fallback only
-  - [x] 8.2 What happened instead of Lambda + HTTP API + DynamoDB: the public demo is on Cloudflare Workers + Durable Objects (`apps/edge`, https://one-baton-kit.one-baton-edge.workers.dev), one object per baton. The AWS route (S3 + CloudFront, Lambda, AppSync) is dropped. `place` from CloudFront's geo headers is not built; neither sample stores a place
-    - _Requirements: 7.3_
-  - [ ] 8.3 Check a handover between two separate devices on the public address (not done; the ghost's end-to-end run and the baton's two-callers race were run against it from one machine)
-
-- [x] 9. Sample 2: Deploy Baton (`policy: "directed"`)
-  - CLI `baton status | take | pass @name`, one GitHub Actions step, a race demo. Its own spec is `.kiro/specs/deploy-baton`; the state page there is optional and not built
-  - Built without changing any file under `packages/kit`. The generalization to an `attempt` that takes per-participant input was not needed
-  - _Requirements: 3.3, 4.1_
-
-- [ ]* 10. Real-time updates (AppSync Events: dropped with the AWS route; a push would be a WebSocket, which the edge design avoids)
-  - For now the screen re-reads every few seconds. If there is time
-
-- [ ] 11. Video and submission
-  - Captions in English. Within 3 minutes
-  - Shoot the video's "never duplicated, never lost" scene starting from the PBT producing a counterexample after the `rev` condition is removed
-  - The Devpost description (in English), category Skeleton Crew
-
-## Notes
-
-- Tasks marked with `*` are optional
-- The property tests correspond one-to-one with the Correctness Properties in design.md
-- To change an invariant itself, change requirements.md before the code (`.kiro/steering/invariants.md`)
+- [x] 8. Hosting: the public site runs on Cloudflare Workers with one Durable Object per contest (`apps/edge`, `packages/kit/src/store/durable-object.ts`; see `.kiro/specs/kit-callers` and `docs/why-durable-objects.md`). A Lambda and DynamoDB route was planned first and dropped.

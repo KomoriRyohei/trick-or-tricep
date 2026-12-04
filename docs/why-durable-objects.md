@@ -1,3 +1,9 @@
-# Why Durable Objects fit One Baton Kit
+# Why Durable Objects fit this game
 
-One Baton Kit promises that a unique thing always has exactly one holder and that a handover happens exactly once. A Cloudflare Durable Object has the same shape: for one id there is exactly one live object in the world, it runs one event at a time, and its storage is transactional. So we give each baton its own object (`idFromName` of the token id) and let that object be the only place that decides about the baton. The kit's own `rev` condition on every commit stays in place as a second line of defence, so the promise does not depend on the platform alone: if two commits ever raced, one would be refused. The same contract tests (INV-1 to INV-8) run against the memory store and against the object's storage, and the DynamoDB store (`TransactWriteItems`) is written to the same contract, so the choice of platform is a choice of where the store lives, not of what is promised. The object also has an alarm, which lets Deploy Baton hand the right to the next in line at the end of a hold without anyone asking, using the same `pass` the kit already has.
+Costume Contest promises that each of the five places on stage has exactly one holder, and that a place changes hands exactly once when two phones ask for it at the same instant. A Cloudflare Durable Object has the same shape: for one id there is exactly one live object in the world, it handles one event at a time, and its storage is transactional.
+
+So each contest is one Durable Object (`contest:<id>`) with SQLite storage. Every request for that contest, whether it is a claim of a place, a heartbeat, a cheer or the start of a round, goes through that single object. The kit's `decide` function stays pure: it takes the stored state, the request and `now`, and returns the new state. The object reads, decides and writes in one turn, so no lock and no second service is needed.
+
+The same code runs in the Node host ([`apps/host`](../apps/host)) with the kit's memory store. The store contract in [`packages/kit`](../packages/kit) is what keeps the two in step: both stores pass the same contract tests.
+
+What this buys on the free plan: no always-on server, one small object per contest that sleeps when nobody is in the hall, and nothing to clean up afterwards.

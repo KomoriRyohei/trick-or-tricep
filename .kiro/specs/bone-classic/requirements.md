@@ -1,6 +1,6 @@
 # Bone Classic: requirements
 
-Sample 1 of One Baton Kit, replacing the Faceless Ghost at `/`. A skeleton bodybuilder strikes a pose every 8 seconds. There is one microphone in the world and one championship belt. You hold the microphone for at most 5 seconds and shout a bodybuilding call turned inside out: you praise-roast the skeleton for having no body. An AI judge scores the shout. A higher score than the belt's takes the belt.
+Sample 1 of One Baton Kit, replacing the Faceless Ghost (an earlier sample, since removed) at `/`. Groups 1 to 22 describe the first versions; group 23 and later describe Costume Contest as it is today. A skeleton bodybuilder strikes a pose every 8 seconds. There is one microphone in the world and one championship belt. You hold the microphone for at most 5 seconds and shout a bodybuilding call turned inside out: you praise-roast the skeleton for having no body. An AI judge scores the shout. A higher score than the belt's takes the belt.
 
 The kit does not change. The microphone is a `queue` baton with a hold limit (a lease). The belt is a `pick` baton whose rule is "strictly higher score". The fence number of the microphone refuses a late shout.
 
@@ -154,10 +154,10 @@ These are the promises of this sample. No change may break them. Each has a prop
 
 ### 17. Where it runs
 
-17.1 `apps/edge` SHALL serve Bone Classic at `/` (Static Assets and `/api/...`). Deploy Baton SHALL stay at `/baton`.
-17.2 `wrangler.jsonc` SHALL gain the `AI` binding and the `ArenaObject` class with a new migration tag. Existing classes SHALL NOT be removed or renamed.
+17.1 `apps/edge` SHALL serve Bone Classic at `/` (Static Assets and `/api/...`). (Deploy Baton, then at `/baton`, was an earlier sample, since removed.)
+17.2 `wrangler.jsonc` SHALL gain the `AI` binding and the `ArenaObject` class with a new migration tag. `ArenaObject` SHALL NOT be renamed. (The classes of the earlier samples, `GhostObject` and `BatonObject`, are deleted by migration `v3`, decided by the owner.)
 17.3 THE Node host SHALL serve it too, with the house judge only.
-17.4 THE Faceless Ghost SHALL move to `archive/noppera` and its tests SHALL still run. It SHALL be off the routes.
+17.4 THE Faceless Ghost SHALL be off the routes. (It was first moved to `archive/noppera`, and has since been removed.)
 
 ### 18. The haunting stage (Costume Contest)
 

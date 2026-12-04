@@ -2,7 +2,7 @@
 
 Order: pure core with its property tests, then the arena on the kit, then the request logic, then the page, then the hosts. Each task names the requirements and properties it covers. `[x]` means written; "not run" means the owner still has to run it (no shell was used while writing).
 
-- [x] 1. Move the ghost: `apps/noppera` to `archive/noppera`; `pnpm-workspace.yaml` lists `archive/*`; edge imports follow it. _Requirements: 17.4_
+- [x] 1. Move the ghost: `apps/noppera` to `archive/noppera`; `pnpm-workspace.yaml` lists `archive/*`; edge imports follow it (the ghost and `archive/` have since been removed). _Requirements: 17.4_
 - [x] 2. Package `apps/bone-classic` (package.json, tsconfig, vitest config). _Requirements: 17_
 - [x] 3. Shared pure modules
   - [x] 3.1 `shared/poses.ts` (list, `poseAt`) with `pose-clock.pbt.test.ts` (P1)
@@ -119,7 +119,7 @@ Order: pure core with its property tests, then the arena on the kit, then the re
     - Costume wording (23.33): `judge/prompt.ts` (no "monster" anywhere in a prompt; `monsters.pbt.test.ts` checks it), `shared/kinds.ts` `KIND_PLAIN`, `judge/house.ts` lines. The kind id `monster` and the file `copy/monsters.ts` keep their names in the code.
     - Docs: root README, `apps/bone-classic/README.md`, `apps/edge/README.md`, `apps/host/README.md`, steering (`product`, `privacy`, `tech`, `structure`, `voice`, `run-checks`).
     - Left on purpose (dead but tested, pure): the belt, pride and fuse functions of `shared/haunt.ts`, `shared/mischief.ts`, `copy/en.ts` apart from `en.alt` (read by `shared/alt.ts`). Removing them means cutting `skeleton.ts`'s imports first.
-    - `wrangler.jsonc`: `WORLD_SEASON` removed; the binding `ARENA` and the class `ArenaObject` keep their names (renaming needs a migration that erases data). Deploying is the owner's step and follows `.kiro/steering/deploy-baton.md`.
+    - `wrangler.jsonc`: `WORLD_SEASON` removed; the binding `ARENA` and the class `ArenaObject` keep their names (renaming needs a migration that erases data). Deploying is the owner's step (it followed `.kiro/steering/deploy-baton.md`, since removed; today `apps/edge/README.md`).
 - [ ] 32. Owner: run the tests (`corepack pnpm -r test`, the type check, `scripts/guard-privacy.sh`), `node apps/bone-classic/server.ts` and `node apps/bone-classic/e2e/hall.mjs`, then `wrangler dev` with `apps/edge/smoke.mjs`. Then, on two real phones: the camera, speech recognition, the first screen at 390x844 on both views. Not run by the author.
 - [x] 33. The two views as a scene (requirements 23.38 to 23.45; H16 to H18), after the owner's first look at 390x844. Written, NOT RUN, and nobody has looked at it in a browser:
   - `shared/scene.ts` (seat rows, `seatLayout`, `placingRows`, `placingHtml`, `placeLine`, `ordinal`), `client/halldraw.ts` (the judges from the front and from behind with a card each, the curtain, the curved rows, the front row, empty seats), `client/hallround.ts` (the banner row, the cards, the opaque placing, the flying words from the seat), `client/hall.ts`, `hall.html` (a new layout and all the CSS), `copy/hall.ts` (`cardFor`), `test/scene.pbt.test.ts`, `e2e/hall.mjs` (new step "the two views look like a hall", the banner against the monitor).

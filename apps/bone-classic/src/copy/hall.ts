@@ -27,7 +27,7 @@ export const hall = {
   leaveSeat: "Leave the seat",
   houseLabel: "house",
   houseNote: "House entrants are the game's own costumes. They fill any place nobody holds.",
-  yourPlace: (n: number) => `You are on place ${n}.`,
+  yourPlace: (n: number) => `You are in place ${n}.`,
   lost: "Your place went back to the house. Step on stage again to take one.",
   stepAgain: "Step on stage again",
   taken: (offered: number | null) => (offered === null ? "That place is taken, and the stage is full." : `That place is taken. Place ${offered + 1} is free.`),
@@ -71,7 +71,7 @@ export const hall = {
   /** The head judge's words in the posedown: the same four stages of a call, with the free posing said plainly (25.16). */
   posedownPhase: {
     call: "The head judge calls the posedown.",
-    hold: "Everyone poses freely. This is the time to cheer, seats.",
+    hold: "Everyone poses freely. Seats, this is the time to cheer.",
     react: "The judges are looking.",
     score: "Scores up.",
   } as Record<string, string>,

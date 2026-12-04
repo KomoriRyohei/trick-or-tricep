@@ -3,13 +3,14 @@ inclusion: always
 ---
 # Privacy
 
-Participants stay anonymous. Nothing about a body, a face or a voice is kept: a voice becomes words and one number, a body becomes joint numbers, and they are the only things that leave a device. Every app follows this.
+Participants stay anonymous. Nothing about a body, a face or a voice is kept: a voice becomes words and one number, a body becomes joint numbers, and they are the only things that leave a device. Everything in this repository follows this.
 
 - A participant ID is a random string made in the browser (it can also be set with `?me=` so one machine can try several people). Real names, emails, phone numbers, IP addresses and User-Agent strings are not stored. They are not logged either
-- A name is the optional name field of the hall (letters, digits and a few marks, at most 20 characters, checked against the fixed word list; empty or refused means "Guest #<number>"). It is the only free text a visitor types. Deploy Baton's names are labels, not accounts
-- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). No sample stores a place
+- A name is the optional name field of the hall (letters, digits and a few marks, at most 20 characters, checked against the fixed word list; empty or refused means "Guest #<number>"). It is the only free text a visitor types
+- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). Costume Contest stores no place
 
 ## What leaves a phone in the hall (`apps/bone-classic`)
+
 
 | From | What | Limits |
 |---|---|---|
@@ -44,18 +45,8 @@ The camera is used for one thing: to find the athlete's joints on the device (Me
 
 ## The guard
 
-`scripts/guard-privacy.sh` searches the `.ts`, `.tsx`, `.html` and `.mjs` files under `apps/` and `archive/` (tests and e2e excluded) and the hook blocks the change if it finds:
+`scripts/guard-privacy.sh` searches the `.ts`, `.tsx`, `.html` and `.mjs` files under `apps/` (tests and e2e excluded). CI runs it, and the hook blocks the change if it finds:
 
 - images: `MediaRecorder`, `captureStream`, `ImageCapture`, `toDataURL`, `toBlob`, `getImageData`, `putImageData`, `drawImage`, `createImageBitmap`, `getContext(`, the geolocation API
 - sound: `createMediaStreamDestination`, `createScriptProcessor`, `AudioWorklet`, `getChannelData`, `getFloatTimeDomainData`, `decodeAudioData`, `AudioBuffer`, `OfflineAudioContext`, `ondataavailable`, `MediaStreamTrackProcessor`, `MediaStreamTrackGenerator`, `new Blob(`, `new File(`, `FileReader`, `FormData`, `sendBeacon`, `new WebSocket`, `RTCPeerConnection`, audio MIME types, and a `fetch` whose `body:` is audio, samples or a buffer
-- allowed on purpose: `getUserMedia({ audio })` and `getByteTimeDomainData` on an `AnalyserNode` (loudness on the device), and `getUserMedia({ video })` in `apps/bone-classic/src/client/camera.ts` ONLY (and in the archived ghost's own folder), because the landmarker needs the picture to find joints. It still refuses, everywhere and in that file too: `getContext(`, `drawImage`, `getImageData`, `putImageData`, `toDataURL`, `toBlob`, `createImageBitmap`, `MediaRecorder`, `captureStream`, `ImageCapture`, video MIME types, and any `body:` that is a frame, video, image, pixels, landmarks or joints. `test/guard.test.ts` runs the script on small fixtures
-
-## Faces (The Faceless Ghost, archived in `archive/noppera`)
-
-The ghost is off the routes, but its code stays and its rules hold if it is run again.
-
-- The camera opens only when the participant taps "Copy it" or "Pick your face". It stops all tracks as soon as the try or the recording ends (also when the page is hidden or left)
-- Face analysis happens only inside the browser. One face is 57 numbers, measured as the difference from the person's own resting face. Only those 57 bytes leave the device; the server rejects anything else and any extra key
-- Video, images, and face shape (landmark coordinates) are never shown, stored, or sent
-- When the ghost is taken, the previous holder's face numbers are erased by that same write. Face numbers do not go into the past holders, the notices, or the score log
-- The real token (`noppera`) never gets fake tries or fake holders
+- allowed on purpose: `getUserMedia({ audio })` and `getByteTimeDomainData` on an `AnalyserNode` (loudness on the device), and `getUserMedia({ video })` in `apps/bone-classic/src/client/camera.ts` ONLY, because the landmarker needs the picture to find joints. It still refuses, everywhere and in that file too: `getContext(`, `drawImage`, `getImageData`, `putImageData`, `toDataURL`, `toBlob`, `createImageBitmap`, `MediaRecorder`, `captureStream`, `ImageCapture`, video MIME types, and any `body:` that is a frame, video, image, pixels, landmarks or joints. `test/guard.test.ts` runs the script on small fixtures

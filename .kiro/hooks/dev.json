@@ -14,7 +14,7 @@
     },
     {
       "name": "bone-classic-tests-on-save",
-      "description": "Run Bone Classic's tests (the belt, the microphone, the judge gate) when the agent saves a file under apps/bone-classic.",
+      "description": "Run Costume Contest's tests (the hall and its five places, the round clock, the judge gate, the party look) when the agent saves a file under apps/bone-classic.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/bone-classic/.*\\.(ts|mjs)$",
       "action": {
@@ -24,30 +24,8 @@
       "timeout": 120
     },
     {
-      "name": "noppera-tests-on-save",
-      "description": "After the agent saves the faceless-ghost app or its tests, run its tests: the score, the sliders, three tries, turned away, the ten-minute stand-in face.",
-      "trigger": "PostFileSave",
-      "matcher": "(^|/)archive/noppera/(src|test)/.*\\.ts$",
-      "action": {
-        "type": "command",
-        "command": "./scripts/hook-test.sh @one-baton/noppera"
-      },
-      "timeout": 120
-    },
-    {
-      "name": "deploy-baton-tests-on-save",
-      "description": "After the agent saves the deploy-baton sample or its tests, run its tests: one winner when two take at once, no double take on a CI re-run.",
-      "trigger": "PostFileSave",
-      "matcher": "(^|/)archive/deploy-baton/.*\\.(ts|mjs)$",
-      "action": {
-        "type": "command",
-        "command": "./scripts/hook-test.sh @one-baton/deploy-baton"
-      },
-      "timeout": 120
-    },
-    {
       "name": "host-tests-on-save",
-      "description": "Run the host tests (both samples through one server) when the agent saves a file under apps/host.",
+      "description": "Run the host's tests (Costume Contest through the one Node server) when the agent saves a file under apps/host.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/host/.*\\.ts$",
       "action": {
@@ -58,7 +36,7 @@
     },
     {
       "name": "edge-tests-on-save",
-      "description": "Run the edge tests (store contract, routing, alarm hand-over) when the agent saves a file under apps/edge.",
+      "description": "Run the Worker's tests (routing, the contest's object, assets, the font) when the agent saves a file under apps/edge.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/edge/.*\\.(ts|mjs)$",
       "action": {
@@ -71,7 +49,7 @@
       "name": "privacy-guard-on-save",
       "description": "After the agent saves app code, fail if anything could keep or send the camera image or read an exact location. Faces are numbers only.",
       "trigger": "PostFileSave",
-      "matcher": "(^|/)(apps|archive)/.*\\.(ts|tsx|html|mjs)$",
+      "matcher": "(^|/)apps/.*\\.(ts|tsx|html|mjs)$",
       "action": {
         "type": "command",
         "command": "./scripts/guard-privacy.sh"
@@ -80,12 +58,12 @@
     },
     {
       "name": "voice-check-on-copy-save",
-      "description": "After the agent saves the app's wording, check it against the voice rules and that Japanese and English have the same keys.",
+      "description": "After the agent saves the app's wording, check it against the voice rules.",
       "trigger": "PostFileSave",
-      "matcher": "(^|/)(apps/bone-classic|archive/noppera)/src/copy/.*\\.ts$",
+      "matcher": "(^|/)apps/bone-classic/src/copy/.*\\.ts$",
       "action": {
         "type": "agent",
-        "prompt": "The wording in the copy files of the app that was saved (apps/bone-classic/src/copy or archive/noppera/src/copy) was just saved. Compare it with .kiro/steering/voice.md. List, with line numbers, any phrase that breaks the \"do not\" rules (real harm, death, illness, self-harm, rushing the player, naming a group, a character or mascot) and suggest a replacement. Check that ja.ts and en.ts have the same keys and that en.ts contains no Japanese characters. Do not rewrite the files yourself."
+        "prompt": "The wording in apps/bone-classic/src/copy was just saved. Compare it with .kiro/steering/voice.md. List, with line numbers, any phrase that breaks the \"do not\" rules (real harm, death, illness, self-harm, rushing the player, naming a group, a character or mascot, a joke about a person's body) and suggest a replacement. Check that the copy contains English only. Do not rewrite the files yourself."
       }
     },
     {
@@ -95,7 +73,7 @@
       "matcher": "(^|/)\\.kiro/specs/[^/]+/(requirements|design)\\.md$",
       "action": {
         "type": "agent",
-        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts for the kit; apps/noppera/test/*.pbt.test.ts and apps/noppera/test/copy.test.ts for the ghost; archive/deploy-baton/test/*.pbt.test.ts for Deploy Baton). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
+        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts and packages/kit/test for the kit; apps/bone-classic/test, apps/edge/test and apps/host/test for Costume Contest). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
       }
     },
     {

@@ -1,7 +1,7 @@
-# One container, one process: Bone Classic at / and Deploy Baton at /baton (apps/host).
+# One container, one process: Costume Contest at / (apps/host).
 # The app speaks plain HTTP. Put a TLS-terminating proxy in front (the microphone needs HTTPS in the browser).
 # State is memory inside the process, so run exactly ONE instance of this container.
-# There is no AI judge off Cloudflare: the house judge scores the shouts here.
+# There is no AI judge off Cloudflare: the house judge scores the cheers here.
 FROM node:24-slim
 
 # corepack comes with the image's Node; npm and tar too.

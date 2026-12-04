@@ -12,7 +12,7 @@ packages/kit/                 # @one-baton/kit
   src/contract/index.ts       # runStoreContract: the INV-1 to INV-8 properties. Takes the store as an argument (public)
   src/index.ts                # public API
   test/props/                 # *.pbt.test.ts (the contract tests pointed at memoryStore)
-apps/bone-classic/            # @one-baton/bone-classic (the Costume Contest hall; the folder keeps the old name)
+apps/bone-classic/            # @one-baton/bone-classic: Costume Contest (the folder keeps its old name)
   hall.html                   # the page (served at / and /hall): the party look (palette in `:root`, one web font from `fonts/`); the name field is the only text input
   server.ts                   # local server: static files and /api/hall/* (house judge only). State is memory, one object per contest
   src/shared/                 # pure, no DOM, run in tests and in the browser:
@@ -30,29 +30,24 @@ apps/bone-classic/            # @one-baton/bone-classic (the Costume Contest hal
   src/http/                   # hall-api.ts (the request logic with no HTTP server in it, shared with apps/edge), api.ts (the shape of a request)
   test/                       # *.pbt.test.ts (properties), *.test.ts (examples), support/ (fake clock, fake judge)
   e2e/hall.mjs                # headless Chrome, several pages in one contest of its own (a random id)
-archive/deploy-baton/         # @one-baton/deploy-baton: earlier work on the same kit (CLI, server, MCP server, Actions step, the read-only board at /baton). Kept and tested, not presented
-archive/on-call-example/      # an example of the kit (who is on call). Kept and tested, not presented
-apps/host/                    # one process serving the hall at / (and the archived board at /baton, not presented)
-apps/edge/                    # @one-baton/edge: the hall on Cloudflare Workers + Durable Objects (one object per contest, binding ARENA, class ArenaObject: the old names stay, a rename needs a migration that erases data)
-  wrangler.jsonc  smoke.mjs   # config (assets, AI binding, DO bindings, migrations, vars), and checks against a running instance
-  src/                        # router.ts (Worker; verifies team tokens), arena-object.ts (the contest's object), baton-object.ts, ghost-object.ts (archived ghost, bound but not routed), lease.ts (Deploy Baton's alarm), storage.ts, worker.ts (entry)
+apps/host/                    # one Node process serving Costume Contest at / and a health check at /healthz (the container's entry)
+apps/edge/                    # @one-baton/edge: Costume Contest on Cloudflare Workers + Durable Objects (one object per contest, binding ARENA, class ArenaObject: the old names stay, a rename needs a migration that erases data)
+  wrangler.jsonc  smoke.mjs   # config (assets, AI binding, DO binding, migrations, vars), and checks against a running instance
+  src/                        # router.ts (/healthz, /api/hall/*, static assets), arena-object.ts (the contest's object), http.ts, storage.ts, worker.ts (entry)
   build/                      # assets.ts, build.ts: dist/edge (browser TS stripped to .js; hall.html is written as index.html and hall.html)
-  test/                       # store contract, routing, objects, assets (vitest in Node, no workerd)
-archive/noppera/              # @one-baton/noppera: the Faceless Ghost, off the routes. Its tests still run; see its README
+  test/                       # routing, the contest's object, assets, font (vitest in Node, no workerd)
 Dockerfile                    # one container for apps/host (the fallback to apps/edge)
-infra/aws/                    # a fallback container deploy script (ECS Express Mode), never run. The public demo is apps/edge on Cloudflare
-scripts/                      # build-site.sh (the pose model and its runtime), build-edge.sh, hook-test.sh, guard-privacy.sh, demo scripts
+scripts/                      # build-site.sh (the pose model and its runtime), build-edge.sh, hook-test.sh, guard-privacy.sh
 .kiro/
   specs/one-baton-kit/        # requirements.md, design.md, tasks.md
+  specs/kit-callers/          # signed caller tokens of the kit
   specs/bone-classic/         # requirements.md (group 23 is the hall; groups 2, 8, 9, 11, 22 are superseded), design.md (H1 to H15), tasks.md (task 31)
-  specs/noppera/ specs/deploy-baton/ specs/hosting/
-  settings/mcp.json           # the Deploy Baton MCP server for Kiro (name deploy-baton, caller kiro-agent)
   steering/   hooks/
 ```
 
 - Test file names: properties are `*.pbt.test.ts`, examples are `*.test.ts`. In `fc.property` and `fc.asyncProperty` the arrow MUST have a block body (an `expect(...)` as an expression body returns a value that fast-check reads as false)
-- `apps/*` and `archive/*` may import `packages/kit`, but never the reverse
-- `apps/edge` and `apps/host` may import the apps they serve
-- New browser code goes in `apps/bone-classic/src/{client,shared,copy}`; pure decisions go in `shared/` (with a PBT), DOM and Web Audio in `client/`
+- `apps/*` may import `packages/kit`, but never the reverse
+- `apps/edge` and `apps/host` may import the app they serve
+- New browser code goes in `apps/bone-classic/src/{client,shared,copy}`. Pure decisions go in `shared/` (with a PBT); DOM and Web Audio go in `client/`
 - Do not commit `dist/` (the built assets, the fetched pose model) or `node_modules/`
-- Dead code kept on purpose, to be removed with its tests when someone has run the suite: the belt, pride and fuse functions of `shared/haunt.ts`, `shared/mischief.ts`, `copy/en.ts` (the older page's words, apart from `en.alt` which `alt.ts` reads)
+- Dead code kept on purpose, to be removed with its tests when someone has run the suite: the belt, pride and fuse functions of `shared/haunt.ts`, `shared/mischief.ts`, and `copy/en.ts` (the older page's words, apart from `en.alt`, which `alt.ts` reads)

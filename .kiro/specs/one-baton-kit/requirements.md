@@ -180,7 +180,7 @@ This document matches the implementation (`packages/kit`). Whatever is not built
 7. IF the holder calls `pick` on their own token, THEN THE Kit SHALL write nothing and return the error `SELF_PASS`.
 8. THE Kit SHALL not roll back the `rev` of an app record even when the record is deleted (a writer holding an old `rev` cannot write to a record that was deleted and recreated).
 
-Note: an app whose rule needs per-participant input (for example, the numbers of the imitated face) builds the kit with a `rule` that carries that input for each request (sample 1, The Faceless Ghost). Generalizing this to an `attempt` that takes the input as-is will be done when sample 2 needs it.
+Note: an app whose rule needs per-participant input (for example, the numbers of the imitated face) builds the kit with a `rule` that carries that input for each request (as The Faceless Ghost, an earlier sample since removed, did). Generalizing this to an `attempt` that takes the input as-is was never needed.
 
 ### Requirement 14: Input validation
 
@@ -204,4 +204,4 @@ Note: an app whose rule needs per-participant input (for example, the numbers of
 | INV-7 | A stored `place` has only the four fields, and latitude and longitude are at one decimal place | 11.1, 11.2 |
 | INV-8 | When `handover` is false in `pick`, neither the holder nor the hops change; only when it is true does exactly one hop get added. A `pick` with a stale `expectVersion`, and a `pick` the rule turned down, change nothing. `appWrites` are committed together with the token update in either outcome | 13.2, 13.3, 13.5, 13.6 |
 
-*Why INV-7 is in a general kit.* `place` is optional. A kit that passes a one-of-a-kind thing between people can be asked to show where it is, and a kit that stores a holder's position must not become a tracker. So the kit never stores where a holder is more precisely than about 11 km (one decimal place of latitude and longitude, `sanitizePlace`), whatever the app passes in. An app that does not use `place` is not affected, and neither sample of this repository stores one.
+*Why INV-7 is in a general kit.* `place` is optional. A kit that passes a one-of-a-kind thing between people can be asked to show where it is, and a kit that stores a holder's position must not become a tracker. So the kit never stores where a holder is more precisely than about 11 km (one decimal place of latitude and longitude, `sanitizePlace`), whatever the app passes in. An app that does not use `place` is not affected, and Costume Contest, the one app of this repository, stores none.

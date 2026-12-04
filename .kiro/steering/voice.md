@@ -60,7 +60,7 @@ Every error state gets ONE deadpan line from the skeleton, then plain small text
 
 ## The skeleton's mischief
 
-When the visitor is idle it points at the button; when the visitor is silent on the mic it cups a hand to its ear ("Louder. The skeleton is listening."); it counts the queue on its finger bones. It never speaks for long, never blocks the game, and with reduced motion it only says the words. No ghost, no mascot, no emoji.
+When the visitor is idle it points at the button; when the visitor is silent on the mic it cups a hand to its ear ("Louder. The skeleton is listening."); it counts the queue on its finger bones. It never speaks for long, never blocks the game, and with reduced motion it only says the words. No mascot, no emoji.
 - Red text is for refusals and "stale" only
 
 ## Examples

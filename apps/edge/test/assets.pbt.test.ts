@@ -42,18 +42,18 @@ describe("dist/edge from the real sources", () => {
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
   const entries = collectEntries(root);
 
-  it("has the page, the modules the page loads and Deploy Baton's board, and no import points at a file that is not there", () => {
+  it("has the page and the modules the page loads, and no import points at a file that is not there", () => {
     expect(checkEntries(entries)).toEqual([]);
     const paths = entries.map((e) => e.path);
-    for (const p of ["index.html", "hall.html", "src/client/hall.js", "src/client/halldraw.js", "src/client/hallround.js", "src/client/hallcamera.js", "src/client/camera.js", "src/client/cheer.js", "src/client/skeleton.js", "src/client/voice.js", "src/shared/poses.js", "src/shared/contest.js", "src/shared/round.js", "src/shared/posedata.js", "src/shared/moderation.js", "src/copy/hall.js", "board/board.js", "board/board-client.js", "_headers"]) expect(paths).toContain(p);
+    for (const p of ["index.html", "hall.html", "src/client/hall.js", "src/client/halldraw.js", "src/client/hallround.js", "src/client/hallcamera.js", "src/client/camera.js", "src/client/cheer.js", "src/client/skeleton.js", "src/client/voice.js", "src/shared/poses.js", "src/shared/contest.js", "src/shared/round.js", "src/shared/posedata.js", "src/shared/moderation.js", "src/copy/hall.js", "_headers"]) expect(paths).toContain(p);
+    expect(paths.filter((p) => p.startsWith("board/"))).toEqual([]);
   });
 
-  it("emits no .ts file, loads the .js entry, and sends none of the server-side code or the archived ghost", () => {
+  it("emits no .ts file, loads the .js entry, and sends none of the server-side code", () => {
     const paths = entries.map((e) => e.path);
     expect(paths.filter((p) => p.endsWith(".ts"))).toEqual([]);
     expect(paths.filter((p) => /^src\/(game|http|judge)\//.test(p))).toEqual([]);
-    // the archived ghost's face model is not shipped; the tag team's pose estimator is, from /vendor/ only (requirements 22.20)
-    expect(paths.filter((p) => /face|noppera/.test(p))).toEqual([]);
+    // the pose estimator is shipped from /vendor/ only (requirements 22.20)
     expect(paths.filter((p) => /mediapipe/.test(p) && !p.startsWith("vendor/mediapipe/"))).toEqual([]);
     expect(paths.filter((p) => /models/.test(p) && p !== "vendor/models/pose_landmarker_lite.task")).toEqual([]);
     const html = entries.find((e) => e.path === "index.html") as { text: string };
