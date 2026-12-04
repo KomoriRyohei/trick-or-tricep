@@ -6,9 +6,12 @@
 <title>Costume Contest</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060d16'/%3E%3Ccircle cx='16' cy='14' r='9' fill='%23d4eaf2'/%3E%3Crect x='11' y='22' width='10' height='5' fill='%23d4eaf2'/%3E%3Ccircle cx='12.5' cy='13' r='2.4' fill='%23060d16'/%3E%3Ccircle cx='19.5' cy='13' r='2.4' fill='%23060d16'/%3E%3C/svg%3E">
 <style>
-/* The paper programme with an X-ray plate clipped to it (washi, sumi ink, system serif, thin rules). Nothing is fetched. Red only for refusals. */
+/* The paper programme with an X-ray plate clipped to it (washi, sumi ink, system serif, thin rules). Nothing is fetched. Red only for refusals.
+   The plate is the hall drawn as a scene (requirements 23.38 to 23.45). Animations write transforms and opacity only. */
 :root{--paper:#f3eee2;--ink:#1b1915;--mute:#57514a;--red:#9c1f1d;--hair:rgba(27,25,21,.28);--serif:"Iowan Old Style","Palatino","Georgia","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Songti SC",serif;
-  --plate:#060d16;--bone:#d4eaf2;--bone-hot:#f4fdff;--bone-mute:#8fb3c0;--bone-gold:#ffd68a;--bone-tint:rgba(200,235,245,.1)}
+  --plate:#060d16;--bone:#d4eaf2;--bone-hot:#f4fdff;--bone-mute:#8fb3c0;--bone-gold:#ffd68a;--bone-tint:rgba(200,235,245,.1);
+  /* the height of the judges' table in both views: a fifth of the plate's width, never taller than a quarter of the window */
+  --jh:min(25vh,31vw)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{background:var(--paper)}
@@ -33,65 +36,123 @@ input[type=text]{font:inherit;width:100%;min-height:44px;padding:.3rem .5rem;bor
 #costumes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
 #costumes button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #status{min-height:1.4em}
-
-/* ---- the plate: the hall drawn in pale bone-light ---- */
-#plate{position:relative;min-height:0;display:grid;margin-top:.4rem;padding:.5rem .5rem .3rem;color:var(--bone);background:var(--plate);overflow:hidden;
-  clip-path:polygon(0 12px,12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px));box-shadow:inset 0 0 0 1px rgba(160,210,230,.22)}
-#plate::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,rgba(120,190,220,.18),rgba(0,0,0,0) 70%)}
-#plate>*{position:relative}
-.view{min-height:0;display:grid;gap:.25rem}
-#seatView{grid-template-rows:minmax(0,1fr) auto auto auto}
-#stageView{grid-template-rows:minmax(0,1fr) auto auto auto}
-#stageText{text-align:center;color:var(--bone)}
-.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.25rem;min-height:0}
-.entrant{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-height:0;padding:.15rem .1rem;border:1px solid rgba(212,234,242,.25);background:var(--bone-tint);color:var(--bone);font:inherit;text-align:center;min-height:0}
-button.entrant{min-height:0;border-radius:0}
-.entrant[aria-pressed=true]{border-color:var(--bone-hot);box-shadow:0 0 10px rgba(190,235,255,.5)}
-.entrant.mine{border-color:var(--bone-gold)}
-.entrant .pic{position:relative;min-height:0}
-.entrant .pic svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 3px rgba(160,225,255,.5))}
-.entrant .num{font-size:12px;line-height:1.2;color:var(--bone-hot);font-weight:700}
-.entrant .who{font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.entrant .tag{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--bone-gold)}
-.footlights{display:flex;justify-content:space-around;height:8px;border-top:1px solid rgba(212,234,242,.4)}
-.footlights i{display:block;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--bone-hot);box-shadow:0 0 6px 2px rgba(190,235,255,.7)}
-.judges{display:flex;justify-content:space-around;align-items:flex-end;border-bottom:2px solid rgba(212,234,242,.55);padding-bottom:2px}
-.judge{width:30%;text-align:center;font-size:10px;line-height:1.15;color:var(--bone-mute)}
-.judge svg{display:block;margin:0 auto;width:44px;height:34px}
-.seats{display:flex;flex-wrap:wrap;gap:.2rem .5rem;align-content:flex-start;overflow:hidden;font-size:11px;color:var(--bone-mute)}
-.seats .head{display:flex;flex-direction:column;align-items:center;width:3.6rem}
-.seats .head svg{width:22px;height:22px}
-.seats .head span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#monitor{position:absolute;right:.4rem;top:.4rem;width:5.2rem;height:6.8rem;border:2px solid rgba(212,234,242,.7);background:#02060b;z-index:2}
-#monitor .pic{position:absolute;inset:0}
-#monitor .pic svg{width:100%;height:100%}
-#monitor small{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:9px;background:rgba(2,6,11,.8)}
-#plateText{text-align:center;font-size:13px;line-height:1.35;color:var(--bone)}
-#plateText.red{color:#ff7a6e}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-/* the round: the call in large type, the judges leaning (transform only), words flying up (transform and opacity only), the placing */
-#callBanner{position:absolute;left:0;right:0;top:.3rem;text-align:center;z-index:3;pointer-events:none;color:var(--bone-hot);text-shadow:0 0 12px rgba(190,235,255,.8),0 0 3px #000}
-#callHead{display:block;font:700 clamp(1.3rem,7vw,2.2rem)/1.1 var(--serif);letter-spacing:.03em}
-#callPhase{display:block;font-size:12px;color:var(--bone)}
-.judges .judge{transition:transform .3s ease-out}
-.judges[data-phase="react"] .judge{transform:translateX(calc(var(--lean,0)*6px)) rotate(calc(var(--lean,0)*5deg))}
-#flyLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
-.fly{position:absolute;bottom:30%;max-width:60%;font-size:13px;color:var(--bone-hot);text-shadow:0 0 6px rgba(190,235,255,.9);white-space:nowrap;animation:rise 2.6s ease-out forwards}
-@keyframes rise{from{transform:translateY(0);opacity:1}to{transform:translateY(-120px);opacity:0}}
-#placing{position:absolute;inset:.4rem;z-index:4;padding:.6rem .7rem;overflow:auto;background:rgba(2,6,11,.94);border:1px solid rgba(212,234,242,.5);color:var(--bone);font-size:14px;line-height:1.35}
-#placing h2{color:var(--bone-hot)}
-#placing ol{margin:.2rem 0;padding-left:1.2rem}
-#placing i{color:var(--bone-gold);font-style:normal;font-size:12px}
+
+/* ---- the plate: a banner row, then the scene ---- */
+#plate{position:relative;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);margin-top:.4rem;padding:.4rem .4rem .3rem;color:var(--bone);background:var(--plate);overflow:hidden;
+  clip-path:polygon(0 12px,12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px));box-shadow:inset 0 0 0 1px rgba(160,210,230,.22)}
+#plate::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 38%,rgba(120,190,220,.2),rgba(0,0,0,0) 72%)}
+#plate>*{position:relative}
+/* the pose call: its own row, one or two lines, above the scene: it covers neither the monitor nor the seats' names */
+/* the rows are named: with the banner hidden (no round) the scene must still take the tall row, not the auto row */
+#callBanner{grid-row:1;grid-column:1;text-align:center;pointer-events:none;color:var(--bone-hot);text-shadow:0 0 12px rgba(190,235,255,.8),0 0 3px #000;padding-bottom:.2rem}
+#callHead{display:block;font:700 clamp(1.05rem,5.2vw,1.9rem)/1.1 var(--serif);letter-spacing:.02em;max-height:2.3em;overflow:hidden}
+#callPhase{display:block;font-size:12px;line-height:1.3;color:var(--bone)}
+.view{grid-row:2;grid-column:1;min-height:0;display:grid;gap:.25rem;grid-template-rows:minmax(0,1fr) auto}
+#seatView{grid-template-rows:minmax(0,1fr) auto auto auto}
+.stagebox{position:relative;min-height:0;overflow:hidden}
+.scenebg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stageText,#plateText{text-align:center;font-size:12px;line-height:1.3;color:var(--bone)}
+#plateText{min-height:2.6em}
+
+/* the stage's front edge: the footlights, in both views */
+.footlights{position:absolute;left:0;right:0;bottom:0;height:6%;min-height:14px;display:flex;justify-content:space-around;align-items:center;border-top:1px solid rgba(212,234,242,.6);background:linear-gradient(to top,rgba(212,234,242,.16),rgba(212,234,242,0));z-index:4}
+.footlights i{display:block;width:6px;height:6px;border-radius:50%;background:var(--bone-hot);box-shadow:0 0 8px 3px rgba(190,235,255,.7)}
+
+/* ---- the judges: three at a table, in both views ---- */
+.judges{display:flex;align-items:flex-end;height:var(--jh)}
+.judge{flex:1 1 0;height:100%;transition:transform .3s ease-out}
+.jsvg{display:block;width:100%;height:100%;overflow:visible}
+.jsvg .card{display:none}
+.judge[data-up] .card{display:block}
+.jsvg .headg,.jsvg .pen{transform-box:fill-box;transform-origin:50% 100%}
+.judges[data-phase="react"] .judge{transform:translateX(calc(var(--lean,0)*6px))}
+.judges[data-phase="hold"] .headg,.judges[data-phase="react"] .headg{transform:rotate(calc(var(--lean,0)*12deg))}
+.judges[data-phase="react"] .judge[data-mood="wince"] .headg{transform:rotate(-7deg) translateY(2px)}
+.judges[data-phase="react"] .judge[data-mood="nod"] .headg{animation:nod .6s ease-in-out 2}
+.judges[data-phase="hold"] .pen{animation:scribble .45s ease-in-out infinite alternate}
+@keyframes nod{50%{transform:rotate(calc(var(--lean,0)*12deg)) translateY(3px)}}
+@keyframes scribble{to{transform:translateX(5px)}}
+
+/* ---- the view from the stage ---- */
+/* the table and the judges are the foreground: the lower third of the scene, a little wider than the scene so that they are larger */
+#stageJudges{position:absolute;left:-3%;right:-3%;bottom:6%;height:36%;z-index:2}
+#stageSeats{position:absolute;inset:0;z-index:1;pointer-events:none}
+.head,.empty{position:absolute;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,0);width:calc(12% * var(--s,1));color:var(--bone-mute)}
+.head svg,.empty svg{display:block;width:100%;height:auto}
+.empty{opacity:.7}
+.head span{max-width:calc(26% * var(--s,1) * 3);font-size:max(9px,calc(11px * var(--s,1)));line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;color:var(--bone)}
+.seatsnone{position:absolute;left:4%;top:20%;font-size:11px;color:var(--bone-mute);max-width:55%}
+/* the stage monitor: a framed screen at one side, a third of the width */
+#monitor{position:absolute;right:2%;top:2%;width:33%;aspect-ratio:3/4;max-height:41%;z-index:3;border:3px solid rgba(212,234,242,.8);border-radius:4px;background:#02060b;box-shadow:0 0 14px rgba(160,210,230,.35)}
+#monitor .pic{position:absolute;inset:0}
+#monitor .pic svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 3px rgba(160,225,255,.5))}
+#monitor small{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:9px;line-height:1.4;background:rgba(2,6,11,.8);letter-spacing:.1em;text-transform:uppercase}
+#flyLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+/* a cheer flies from its seat toward the stage, its line growing as it comes (transform and opacity only) */
+.fly{position:absolute;transform-origin:0 100%;white-space:nowrap;font-size:13px;color:var(--bone-hot);text-shadow:0 0 6px rgba(190,235,255,.9),0 0 2px #000;border-bottom:1px solid var(--bone-hot);padding:0 .15rem .1rem 0;animation:fly 2.6s ease-in forwards}
+@keyframes fly{from{transform:translate(0,0) scale(.35);opacity:1}70%{opacity:1}to{transform:translate(var(--dx,0),var(--dy,-170px)) scale(1.15);opacity:0}}
+
+/* ---- the view from the seats ---- */
+/* the five: each in its own fifth with a small gap; the labels are above the footlights, which stand on the stage's front edge */
+#seatStage{position:absolute;left:0;right:0;top:3%;bottom:max(7%,18px);z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:2px}
+.entrant{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:0;min-width:44px;padding:0 1px 1px;border:0;background:transparent;overflow:visible;color:var(--bone);font:inherit;text-align:center;overflow-wrap:normal;word-break:normal;hyphens:none;transition:opacity .25s}
+.entrant>*{position:relative}
+/* the figure's own bounds (props and card included) fill its fifth: the drawing's view box is cropped to them, feet on the bottom line */
+.entrant .pic{flex:1 1 0;min-height:0;width:94%}
+.entrant .pic svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 3px rgba(160,225,255,.5))}
+.entrant .num{font-size:12px;line-height:1.2;color:var(--bone-hot);font-weight:700;white-space:nowrap}
+.entrant .who{max-width:100%;font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entrant .tag{max-width:100%;font-size:9px;line-height:1.15;letter-spacing:.04em;text-transform:uppercase;color:var(--bone-gold);white-space:normal;overflow-wrap:normal;word-break:normal}
+.entrant.mine .num{color:var(--bone-gold)}
+/* the spot: a cone of brighter plate on the favourite; the others are dimmer */
+.entrant::before{content:"";position:absolute;left:-8%;right:-8%;top:0;bottom:0;z-index:0;pointer-events:none;opacity:0;background:linear-gradient(to bottom,rgba(244,253,255,0),rgba(244,253,255,.28));clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);transition:opacity .25s}
+.entrant[aria-pressed=true]::before{opacity:1}
+#seatStage.has-fav .entrant[aria-pressed=false]{opacity:.5}
+#seatJudges{margin-top:-1%}
+.frontrow{display:block;width:100%;height:clamp(14px,3.2vh,26px);margin-top:-.15rem}
+
+/* ---- the controls and the cheers ---- */
 #controls .row{margin:.3rem 0}
-#cheerLog{margin:0;padding-left:1rem;max-height:4.2em;overflow:hidden}
+#cardFor{font-size:13px;line-height:1.35}
+#cheerLog{margin:0;padding-left:1rem;max-height:4.2em;overflow:hidden;font-size:13px}
+
+/* ---- the placing: opaque, over everything ---- */
+#placing{position:absolute;inset:.4rem;z-index:6;padding:.6rem .7rem;overflow:auto;background:#02060b;border:1px solid rgba(212,234,242,.6);color:var(--bone);font-size:14px;line-height:1.35}
+#placing h2{color:var(--bone-hot);margin:0 0 .15rem}
+#placing .over{margin:0 0 .2rem;color:var(--bone-mute);font-size:12px}
+#placing .big{font:700 2.7rem/1.05 var(--serif);color:var(--bone-hot);margin:.1rem 0 .3rem;text-shadow:0 0 12px rgba(190,235,255,.6)}
+#placing ol{list-style:none;margin:.2rem 0;padding:0}
+#placing li{display:grid;grid-template-columns:1.6rem minmax(0,1fr) auto;gap:.4rem;align-items:baseline;padding:.12rem 0;border-bottom:1px solid rgba(212,234,242,.15)}
+#placing li.you{font-weight:700;color:var(--bone-hot)}
+#placing .rank{color:var(--bone-gold);font-weight:700}
+#placing .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
+#placing i{font-style:normal;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--bone-gold)}
+#placing b.yu{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--bone-hot)}
+#placing p.note{margin:.3rem 0 0;font-size:12px;color:var(--bone-mute)}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media (min-width:900px){main{padding:.5rem 2rem}.judge svg{width:64px;height:48px}.entrant .who{font-size:13px}}
+
+/* a wide window: the scene is wide and the controls stand beside it */
+@media (min-width:900px){
+  main{grid-template-columns:minmax(0,1fr) 20rem;grid-template-rows:auto minmax(0,1fr) auto;column-gap:1.2rem;padding:.5rem 2rem calc(.5rem + env(safe-area-inset-bottom))}
+  #headRow{grid-column:1/-1}
+  #screen{grid-column:1/-1;grid-row:2}
+  #plate{grid-column:1;grid-row:2/span 2}
+  #controls{grid-column:2;grid-row:2;overflow:auto;align-self:start}
+  #status{grid-column:2;grid-row:3;align-self:end}
+  :root{--jh:min(26vh,19vw)}
+  .entrant .who{font-size:13px}
+  .entrant .num{font-size:14px}
+  .entrant .tag{font-size:11px}
+  .head span{font-size:max(10px,calc(12px * var(--s,1)))}
+}
 </style>
 <main>
   <div id="headRow"><h1>Costume Contest</h1><button id="leaveButton" hidden></button></div>
 
   <section id="screen" class="panel" aria-live="polite">
-    <!-- the part chooser (23.2) and the shared link (23.1) are written here by the page script; the plate takes over once a part is chosen -->
+    <!-- the part chooser (23.2) and the shared link (23.1) are written here by the page; the plate takes over once a part is chosen -->
     <section id="shareBox" hidden>
       <h2 id="shareHead"></h2>
       <p class="small mute" id="shareHint"></p>
@@ -112,28 +173,39 @@ button.entrant{min-height:0;border-radius:0}
   </section>
 
   <section id="plate" hidden>
-    <div id="seatView" class="view" hidden>
-      <div id="seatStage" class="five" role="group" aria-label="The five on stage. Tap one to pick your favourite."></div>
-      <div class="footlights" aria-hidden="true"></div>
-      <div id="seatJudges" class="judges"></div>
-      <p id="plateText" class="small" role="status" aria-live="polite"></p>
-    </div>
-    <div id="stageView" class="view" hidden>
-      <div id="stageSeats" class="seats" aria-label="The audience, in rows of seats"></div>
-      <div id="stageJudges" class="judges"></div>
-      <div class="footlights" aria-hidden="true"></div>
-      <p id="stageText" class="small" role="status" aria-live="polite"></p>
-    </div>
-    <div id="monitor" hidden><div class="pic" id="monitorPic"></div><small>stage monitor</small></div>
     <div id="callBanner" hidden role="status" aria-live="polite"><b id="callHead"></b><span id="callPhase"></span></div>
+
+    <div id="seatView" class="view" hidden>
+      <div class="stagebox" id="seatBox">
+        <div id="seatBg"></div>
+        <div id="seatStage" role="group" aria-label="The five on stage. Tap one to pick your favourite."></div>
+        <div class="footlights" aria-hidden="true"></div>
+      </div>
+      <div id="seatJudges" class="judges"></div>
+      <div id="frontRow" aria-hidden="true"></div>
+      <p id="plateText" role="status" aria-live="polite"></p>
+    </div>
+
+    <div id="stageView" class="view" hidden>
+      <div class="stagebox" id="stageBox">
+        <div id="stageBg"></div>
+        <div id="stageSeats" aria-label="The audience, in rows of seats"></div>
+        <div id="stageJudges" class="judges"></div>
+        <div id="monitor" hidden><div class="pic" id="monitorPic"></div><small>stage monitor</small></div>
+        <div class="footlights" aria-hidden="true"></div>
+      </div>
+      <p id="stageText" role="status" aria-live="polite"></p>
+    </div>
+
     <div id="flyLayer" aria-hidden="true"></div>
     <div id="placing" hidden aria-live="polite"></div>
   </section>
 
   <section id="controls" hidden>
     <div class="row"><button id="startButton" class="primary"></button><button id="cheerButton" hidden></button><button id="cameraButton" hidden></button></div>
-    <p id="marksLine" class="small mute" aria-live="polite"></p>
-    <ul id="cheerLog" class="small" aria-label="Cheers"></ul>
+    <p id="cardFor" class="mute"></p>
+    <p id="marksLine" class="sr" aria-live="polite"></p>
+    <ul id="cheerLog" aria-label="Cheers"></ul>
   </section>
 
   <p id="status" class="small mute" role="status" aria-live="polite"></p>

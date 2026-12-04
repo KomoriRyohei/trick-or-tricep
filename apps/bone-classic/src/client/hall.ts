@@ -10,7 +10,8 @@ import { readHallParams } from "../shared/hallparams.ts";
 import type { WirePose } from "../shared/posedata.ts";
 import { hearCheer } from "./cheer.ts";
 import { createAthlete } from "./hallcamera.ts";
-import { costumeSvg, judgeSvg, seatHeadSvg, type DrawnContestant, type JudgeId } from "./halldraw.ts";
+import { SEAT_ROWS, sceneOf, type Scene, type SeatSlot } from "../shared/scene.ts";
+import { costumeSvg, curtainSvg, emptySeatSvg, frontRowSvg, judgeSvg, seatHeadSvg, seatRowsSvg, type DrawnContestant, type JudgeId } from "./halldraw.ts";
 import { flyWords, onShownCheer, renderRound, type RoundView } from "./hallround.ts";
 
 interface PlaceInfo {
@@ -189,21 +190,35 @@ function fillStatic(): void {
   sb.textContent = hall.share;
   if (typeof navigator.share === "function") sb.hidden = false;
   $("costumes").innerHTML = KINDS.map((k) => `<button type="button" data-kind="${k}" aria-pressed="${k === myKind ? "true" : "false"}">${esc(COSTUME[k]!.short)}<br><span class="small">${esc(COSTUME[k]!.flaw)}</span></button>`).join("");
+  // the three judges at their table: seen from the seats (their backs) and from the stage (their faces, name plates on the table)
   const judges = hall.judges;
-  $("seatJudges").innerHTML = judges.map((j) => `<div class="judge">${judgeSvg(j.id as JudgeId, "back")}<span>${esc(j.name)}</span></div>`).join("");
-  $("stageJudges").innerHTML = judges.map((j) => `<div class="judge">${judgeSvg(j.id as JudgeId, "front")}<span>${esc(j.name)}</span></div>`).join("");
-  for (const f of document.querySelectorAll(".footlights")) f.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i><i></i>";
+  $("seatJudges").innerHTML = judges.map((j) => `<div class="judge">${judgeSvg(j.id as JudgeId, "back", j.name)}</div>`).join("");
+  $("stageJudges").innerHTML = judges.map((j) => `<div class="judge">${judgeSvg(j.id as JudgeId, "front", j.name)}</div>`).join("");
+  // the stage with its curtain (from the seats), the curved rows of seats (from the stage), the row in front of the audience
+  $("seatBg").innerHTML = curtainSvg();
+  $("stageBg").innerHTML = seatRowsSvg(SEAT_ROWS.map((r) => r.y + 8));
+  $("frontRow").innerHTML = frontRowSvg();
+  for (const f of document.querySelectorAll(".footlights")) f.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>";
 }
 
 // ---- drawing the two views ------------------------------------------------------------------------------------------------------
 const drawn: string[] = [];
+/** Where each person seated sits on the athlete's screen (percent of the scene), for the words that fly from their seat. */
+let seatSlots: SeatSlot[] = [];
+let seatNames: string[] = [];
 
 function entrantLabel(p: PlaceInfo): string {
   const suit = COSTUME[p.kind]?.suit ?? "a costume";
   return `Number ${p.number}, ${p.name}, wearing ${suit}${p.house ? ", a house entrant" : ""}`;
 }
 
+/** The scene of a view for a state (requirements 23.38 to 23.42): everything is in it with or without a round. */
+function sceneFor(view: "stage" | "seat", s: StateView): Scene {
+  return sceneOf(view, { audience: s.audience.length, round: s.round ? { running: s.round.running, phase: s.round.phase, poseId: s.round.pose?.id ?? null } : null });
+}
+
 function drawSeatView(s: StateView): void {
+  const scene = sceneFor("seat", s);
   const host = $("seatStage");
   if (host.children.length !== s.places.length) {
     host.innerHTML = s.places.map((p) => `<button type="button" class="entrant" data-place="${p.place}"></button>`).join("");
@@ -211,30 +226,47 @@ function drawSeatView(s: StateView): void {
   }
   s.places.forEach((p, i) => {
     const btn = host.children[i] as HTMLElement;
-    // while a round runs every costume strikes the called pose by itself; a person with a camera moves with their own joints (23.3, 23.32)
-    const poseId = s.round?.running ? (s.round.pose?.id ?? null) : null;
+    // while a round runs every costume strikes the called pose by itself; between rounds they stand at ease; a person with a camera
+    // moves with their own joints (23.3, 23.32). The scene is whole from the first state, round or no round.
+    const poseId = scene.entrantPose;
     const sig = `${p.fence}|${p.name}|${p.house}|${p.mine}|${poseId}|${p.pose ? `${p.pose.pts.join(",")}|${p.pose.tilt}` : ""}`;
     if (drawn[i] !== sig) {
       drawn[i] = sig;
       btn.className = `entrant${p.mine ? " mine" : ""}`;
       btn.setAttribute("aria-label", entrantLabel(p));
-      btn.innerHTML = `<div class="pic">${costumeSvg(p.contestant, poseId, entrantLabel(p), p.pose)}</div><div class="num">No. ${p.number}</div><div class="who">${esc(p.name)}</div><div class="tag">${p.house ? hall.houseLabel : esc(COSTUME[p.kind]?.short ?? "")}</div>`;
+      btn.innerHTML = `<div class="pic">${costumeSvg(p.contestant, poseId, entrantLabel(p), p.pose, true)}</div><div class="num">No. ${p.number}</div><div class="who">${esc(p.name)}</div><div class="tag">${p.house ? hall.houseLabel : esc(COSTUME[p.kind]?.short ?? "")}</div>`;
     }
     btn.setAttribute("aria-pressed", favourite === p.place ? "true" : "false");
   });
+  // the spot is on the favourite, the others are dimmer
+  $("seatStage").classList.toggle("has-fav", favourite !== null);
   $("plateText").textContent = favourite === null ? `${hall.seatHint} ${hall.none}` : hall.favourite(favourite + 1);
 }
 
 function drawStageView(s: StateView): void {
+  const scene = sceneFor("stage", s);
   const seats = $("stageSeats");
   const names = s.audience.map((a) => a.name);
-  seats.innerHTML = names.length === 0 ? `<span>${hall.noOne}</span>` : names.map((n) => `<div class="head">${seatHeadSvg(n)}<span>${esc(n)}</span></div>`).join("");
+  // each person seated is a head in a row with the name under it; the seats nobody holds are drawn empty (23.38)
+  if (drawn[8] !== JSON.stringify(names)) {
+    drawn[8] = JSON.stringify(names);
+    seatNames = names;
+    seatSlots = scene.seats;
+    seats.innerHTML =
+      seatSlots
+        .map((slot) =>
+          slot.person === null
+            ? `<div class="empty" style="left:${slot.x.toFixed(2)}%;top:${slot.y.toFixed(2)}%;--s:${slot.s}">${emptySeatSvg()}</div>`
+            : `<div class="head" style="left:${slot.x.toFixed(2)}%;top:${slot.y.toFixed(2)}%;--s:${slot.s}">${seatHeadSvg(names[slot.person]!)}<span>${esc(names[slot.person]!)}</span></div>`,
+        )
+        .join("") + (names.length === 0 ? `<span class="seatsnone">${hall.noOne}</span>` : "");
+  }
   const mine = s.places.find((p) => p.mine);
   const monitor = $("monitor");
   if (mine) {
     monitor.hidden = false;
     // the monitor shows what the hall sees. With the camera on, the athlete loop redraws it from the local joints (about 4 a second).
-    const poseId = latest?.round?.running ? (latest.round.pose?.id ?? null) : null;
+    const poseId = scene.entrantPose;
     const sig = `${mine.fence}|${mine.name}|${poseId}`;
     if (drawn[9] !== sig && athlete.state() !== "on") {
       drawn[9] = sig;
@@ -260,7 +292,7 @@ function render(s: StateView): void {
   if (role === "seat") drawSeatView(s);
   // the round: the call, the judges, the marks, the words from the seats, the placing (23.19 to 23.24)
   const focus = role === "seat" ? favourite : (s.me.place ?? null);
-  renderRound(s.round, s.now, focus);
+  renderRound(s.round, s.now, focus, role === "stage" ? (s.me.place ?? null) : null);
   if (role !== null) drawCheerButton(s);
   maybeTypedCheer(s);
   if (role === "stage") {
@@ -484,7 +516,7 @@ function wire(): void {
     if (latest) {
       drawSeatView(latest);
       drawCheerButton(latest);
-      renderRound(latest.round, latest.now, favourite);
+      renderRound(latest.round, latest.now, favourite, null);
     }
   });
   $("leaveButton").addEventListener("click", () => void leaveNow());
@@ -492,7 +524,11 @@ function wire(): void {
   $("cheerButton").addEventListener("click", () => void doCheer());
   // the words from the seats fly up on the athlete's screen, from the seat of the person who shouted (23.28)
   onShownCheer((c) => {
-    if (role === "stage" && latest) flyWords($("flyLayer"), latest.audience.map((a) => a.name), c);
+    if (role !== "stage") return;
+    // from the seat of the person who shouted (a seat that is not drawn: from the middle of the back rows)
+    const at = seatNames.indexOf(c.name);
+    const slot = at < 0 ? undefined : seatSlots.find((x) => x.person === at);
+    flyWords($("flyLayer"), $("stageBox"), slot ? { x: slot.x, y: slot.y } : { x: 40, y: 12 }, c);
   });
   document.addEventListener("pointerdown", touched);
   document.addEventListener("keydown", touched);

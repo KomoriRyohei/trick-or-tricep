@@ -1,11 +1,13 @@
 /**
- * The round on the hall's page (requirements 23.19 to 23.24): the head judge's call in large type, the judges leaning toward the
- * entrant being cheered, their marks held up after they have reacted, words flying up from the seats, and the placing. Only DOM
- * work lives here. Every number comes from the state answer; the phase is worked out by `roundAt` from the server's clock.
- * Everything that moves has a text form (`#callBanner`, `#marksLine`, `#cheerLog`, `#placing`), and with reduced motion nothing flies.
+ * The round on the hall's page (requirements 23.19 to 23.24, 23.38 to 23.45): the head judge's call in a banner row of its own, the
+ * judges leaning toward the entrant being cheered, their marks held up on cards after they have reacted, words flying up from the
+ * seats, and the placing. Only DOM work lives here. Every number comes from the state answer; the phase is worked out by `roundAt` from
+ * the server's clock. Everything that moves has a text form (`#callBanner`, `#marksLine`, `#cheerLog`, `#placing`), and with reduced
+ * motion nothing flies: the cards, the heads and the spot are still forms.
  */
 import { hall } from "../copy/hall.ts";
 import { roundAt } from "../shared/round.ts";
+import { placeLine, placingHtml, placingRows } from "../shared/scene.ts";
 
 export interface RoundView {
   n: number;
@@ -38,7 +40,8 @@ export function onShownCheer(fn: (c: RoundView["cheers"][number]) => void): void
 function paintBanner(): void {
   const r = current;
   const banner = $("callBanner");
-  if (!r) {
+  // the placing panel has its own heading: the banner steps aside, so that no text shows through anything
+  if (!r || !$("placing").hidden) {
     banner.hidden = true;
     return;
   }
@@ -54,11 +57,35 @@ function paintBanner(): void {
   for (const el of document.querySelectorAll<HTMLElement>(".judges")) el.dataset.phase = c.phase;
 }
 
-/** Draw what the round says. `focus` is the place the marks line speaks about (the favourite, or the athlete's own place). */
-export function renderRound(round: RoundView | null | undefined, serverNow: number, focus: number | null): void {
+/**
+ * The judges hold their cards up (23.43): one number each, readable, and a mood (a nod for a good mark, a wince for a poor one). With
+ * `null` the cards go down. Both views have the same three judges, in the same order: symmetry, crowd, 1911.
+ */
+function cards(marks: { mirror: number; echo: number; old: number } | null): void {
+  const values = marks ? [marks.mirror, marks.echo, marks.old] : [];
+  for (const row of document.querySelectorAll<HTMLElement>(".judges")) {
+    row.querySelectorAll<HTMLElement>(".judge").forEach((j, i) => {
+      const v = values[i];
+      if (v === undefined) {
+        delete j.dataset.up;
+        delete j.dataset.mood;
+        return;
+      }
+      j.dataset.up = "1";
+      j.dataset.mood = v >= 50 ? "nod" : "wince";
+      const t = j.querySelector(".cardnum");
+      if (t) t.textContent = String(v);
+    });
+  }
+}
+
+/**
+ * Draw what the round says. `focus` is the place the cards and the marks line speak about (the favourite, or the athlete's own place);
+ * `youPlace` is the athlete's own place (null for a seat).
+ */
+export function renderRound(round: RoundView | null | undefined, serverNow: number, focus: number | null, youPlace: number | null): void {
   skew = serverNow - Date.now();
   current = round ?? null;
-  paintBanner();
   const start = $("startButton");
   const running = current !== null && roundAt(current.start, serverNow).running;
   start.hidden = running;
@@ -66,6 +93,9 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
   if (current === null) {
     $("placing").hidden = true;
     $("marksLine").textContent = "";
+    $("cardFor").textContent = "";
+    cards(null);
+    paintBanner();
     return;
   }
   // the judges lean toward the entrant being cheered, in text too (23.21)
@@ -76,6 +106,12 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
   const at = focus ?? 0;
   const p = shown?.places.find((x) => x.place === at);
   $("marksLine").textContent = lean !== null ? hall.lean(lean + 1) : p ? hall.marks(at + 1, p.marks.mirror, p.marks.echo, p.marks.old, p.poseStaged) : "";
+
+  // the cards go up once the judges have reacted, and stay up to the end of the call (and through the placing)
+  const clock = roundAt(current.start, serverNow);
+  const up = p !== undefined && (!clock.running || clock.phase === "score");
+  cards(up ? p.marks : null);
+  $("cardFor").textContent = up ? hall.cardFor(at + 1) : "";
 
   // words from the seats: each shown cheer once, in the log and (stage view) flying up
   const fresh = current.cheers.filter((c) => c.seq > seen);
@@ -88,25 +124,40 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
     .map((c) => `<li>${esc(c.name)}: “${esc(c.text)}” for number ${c.place + 1}${c.total === undefined ? "" : `, ${c.total}`}</li>`)
     .join("");
 
+  // the placing (23.44): opaque, the rank once, "house" once, the viewer's row bold with "you", one line about what is staged
   const panel = $("placing");
   if (!running && current.placing) {
+    const rows = placingRows(current.placing, youPlace);
+    const fav = youPlace === null ? focus : null;
+    const big = placeLine(rows, fav);
     panel.hidden = false;
-    panel.innerHTML = `<h2>${hall.placingHead}</h2><ol>${current.placing
-      .map((e, i) => `<li><b>${hall.place(i)}</b> ${esc(e.name)}${e.house ? ` <i>${hall.houseLabel}</i>` : ""} ${e.total}${e.staged > 0 ? ` <i>(${e.house ? hall.houseTotal : `${e.staged} ${hall.staged}`})</i>` : ""}</li>`)
-      .join("")}</ol><p>${hall.swayed}</p><p class="small">${hall.stagedNote}</p>`;
+    panel.innerHTML = `<h2>${hall.placingHead}</h2><p class="over">${hall.roundOver}</p>${big === "" ? "" : `<p class="big">${esc(big)}</p>`}${placingHtml(rows)}<p class="note">${hall.swayed}</p><p class="note">${hall.stagedNote}</p>`;
   } else panel.hidden = true;
+  paintBanner();
 
   if (ticker === null) ticker = setInterval(() => (document.hidden ? undefined : paintBanner()), 250);
 }
 
-/** A word flying up from the seat of the person who shouted (23.28). Not at all with reduced motion: the log has the words. */
-export function flyWords(host: HTMLElement, names: string[], c: RoundView["cheers"][number]): void {
+/**
+ * A cheer flies from the seat of the person who shouted toward the stage, its line growing as it comes (23.40). `from` is the seat in
+ * percent of `box` (the scene). Not at all with reduced motion: the log has the words.
+ */
+export function flyWords(layer: HTMLElement, box: HTMLElement, from: { x: number; y: number }, c: RoundView["cheers"][number]): void {
   if (reduced()) return;
-  const i = Math.max(0, names.indexOf(c.name));
+  const b = box.getBoundingClientRect();
+  const l = layer.getBoundingClientRect();
+  const x = b.left - l.left + (from.x / 100) * b.width;
+  const y = b.top - l.top + (from.y / 100) * b.height + 24;
+  // toward the stage: down the scene and to its middle
+  const dx = b.left - l.left + b.width * 0.5 - x;
+  const dy = b.top - l.top + b.height * 0.92 - y;
   const el = document.createElement("div");
   el.className = "fly";
   el.textContent = `${c.name}: ${c.text}`.slice(0, 48);
-  el.style.left = `${6 + (i % 5) * 18}%`;
-  host.append(el);
+  el.style.left = `${Math.max(0, Math.min(l.width - 40, x)).toFixed(0)}px`;
+  el.style.top = `${y.toFixed(0)}px`;
+  el.style.setProperty("--dx", `${(dx * 0.6).toFixed(0)}px`);
+  el.style.setProperty("--dy", `${(dy * 0.6).toFixed(0)}px`);
+  layer.append(el);
   setTimeout(() => el.remove(), 2800);
 }

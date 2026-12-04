@@ -68,6 +68,7 @@ export const hall = {
   lean: (n: number) => `The judges lean toward number ${n}.`,
   marks: (n: number, mirror: number, echo: number, old: number, staged: boolean) =>
     `Number ${n}: Judge Mirror ${mirror}, Judge Echo ${echo}, Judge 1911 ${old}${staged ? " (pose staged)" : ""}.`,
+  cardFor: (n: number) => `The judges' cards are for number ${n}.`,
   cheerFor: (n: number) => `Cheer for number ${n}`,
   cheerPick: "Pick an entrant first",
   cheering: "Listening. Shout your cheer now.",

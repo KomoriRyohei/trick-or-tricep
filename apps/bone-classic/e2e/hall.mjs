@@ -77,7 +77,16 @@ async function open(target0) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
       return js(`(()=>{const r=(sel)=>{const e=document.querySelector(sel);if(!e||e.hidden||e.offsetParent===null)return null;const b=e.getBoundingClientRect();return {top:Math.round(b.top),bottom:Math.round(b.bottom),left:Math.round(b.left),right:Math.round(b.right)}};
-        return {scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:window.innerHeight,leave:r("#leaveButton"),five:r("#seatStage"),judges:r("#seatJudges"),stageJudges:r("#stageJudges"),monitor:r("#monitor"),plate:r("#plate")}})()`);
+        const w=(sel)=>[...document.querySelectorAll(sel)].map(e=>Math.round(e.getBoundingClientRect().width));
+        const broken=[...document.querySelectorAll(".entrant .tag, .entrant .who, .entrant .num")].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).whiteSpace!=="nowrap").map(e=>e.textContent);
+        return {scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:window.innerHeight,docHeight:document.documentElement.scrollHeight,leave:r("#leaveButton"),five:r("#seatStage"),judges:r("#seatJudges"),stageJudges:r("#stageJudges"),monitor:r("#monitor"),plate:r("#plate"),controls:r("#controls"),banner:r("#callBanner"),
+          entrantH:Math.min(Infinity,...[...document.querySelectorAll("#seatStage .entrant")].map(e=>Math.round(e.getBoundingClientRect().height))),
+          stageBoxH:Math.round((document.getElementById("stageBox")?.getBoundingClientRect().height)||0),seatBoxH:Math.round((document.getElementById("seatBox")?.getBoundingClientRect().height)||0),
+          stageJudgesH:Math.round((document.getElementById("stageJudges")?.getBoundingClientRect().height)||0),seatJudgesH:Math.round((document.getElementById("seatJudges")?.getBoundingClientRect().height)||0),
+          curtain:!!document.querySelector("#seatBg svg"),rowsBg:!!document.querySelector("#stageBg svg"),
+          figsOut:[...document.querySelectorAll("#seatStage .entrant")].filter(e=>{const s=e.querySelector(".pic svg");if(!s)return true;const a=s.getBoundingClientRect(),b=e.getBoundingClientRect(),p=document.getElementById("plate").getBoundingClientRect();return a.left<b.left-1||a.right>b.right+1||a.left<p.left||a.right>p.right}).length,
+          labelsAbove:[...document.querySelectorAll("#seatStage .entrant .tag")].filter(t=>{const f=document.querySelector("#seatBox .footlights");return !f||t.getBoundingClientRect().bottom>f.getBoundingClientRect().top+1}).length,
+          columns:w("#seatStage .entrant"),judgeWidths:w("#stageJudges .judge"),seatJudgeWidths:w("#seatJudges .judge"),heads:document.querySelectorAll("#stageSeats .head").length,empties:document.querySelectorAll("#stageSeats .empty").length,frontRow:r("#frontRow"),broken}})()`);
     },
   };
   pages.push(page);
@@ -171,7 +180,43 @@ try {
       if (!l.leave || l.leave.bottom > l.height) throw new Error(`${who}: the leave button is not on the first screen: ${JSON.stringify(l.leave)}`);
       if (who === "seat" && (!l.five || l.five.bottom > l.height)) throw new Error(`seat: the five are not on the first screen: ${JSON.stringify(l.five)}`);
       if (who === "stage" && (!l.stageJudges || l.stageJudges.bottom > l.height)) throw new Error(`stage: the judges' table is not on the first screen`);
+      if (l.docHeight > l.height + 1) throw new Error(`${who}: the page scrolls down (${l.docHeight} > ${l.height})`);
     }
+  });
+
+  await step("the two views look like a hall at 390x844 and 1280x720 (23.38 to 23.45)", async () => {
+    for (const [w, h] of [[390, 844], [1280, 720]]) {
+      const a = await A.layout(w, h);
+      const b = await B.layout(w, h);
+      for (const [l, who] of [[a, "stage"], [b, "seat"]]) {
+        if (l.scroll > l.client) throw new Error(`${who} ${w}x${h}: sideways scroll`);
+        if (l.docHeight > l.height + 1) throw new Error(`${who} ${w}x${h}: the page scrolls down (${l.docHeight} > ${l.height})`);
+        if (!l.plate || l.plate.bottom > l.height) throw new Error(`${who} ${w}x${h}: the plate is not inside the window`);
+      }
+      // the stage: a monitor about a third of the plate's width, three judges each about a fifth, heads in rows
+      const plateW = a.plate.right - a.plate.left;
+      const mw = a.monitor.right - a.monitor.left;
+      if (mw < plateW * 0.2) throw new Error(`stage ${w}x${h}: the monitor is only ${mw}px of a plate ${plateW}px wide`);
+      if (a.judgeWidths.length !== 3 || a.judgeWidths.some((x) => x < plateW * 0.2)) throw new Error(`stage ${w}x${h}: the judges are too narrow: ${a.judgeWidths}`);
+      if (a.heads < 1 || a.empties < 5) throw new Error(`stage ${w}x${h}: ${a.heads} heads and ${a.empties} empty seats are drawn`);
+      // the seats: five columns, each a tap target of at least 44px, the judges' backs, the row in front
+      if (b.columns.length !== 5 || b.columns.some((x) => x < 44)) throw new Error(`seat ${w}x${h}: the columns are ${b.columns}`);
+      if (b.seatJudgeWidths.length !== 3 || b.seatJudgeWidths.some((x) => x < plateW * 0.2)) throw new Error(`seat ${w}x${h}: the judges' backs are too small: ${b.seatJudgeWidths}`);
+      if (!b.frontRow) throw new Error(`seat ${w}x${h}: no row of heads in front`);
+      // the whole scene is drawn BEFORE any round (this step runs before the round starts): the stage, the curtain, the five, the judges (23.38, 23.41)
+      if (!b.curtain || b.seatBoxH < 150 || b.entrantH < 90) throw new Error(`seat ${w}x${h}: the stage is not drawn: curtain ${b.curtain}, stage ${b.seatBoxH}px, entrants ${b.entrantH}px high`);
+      if (b.seatJudgesH < 50) throw new Error(`seat ${w}x${h}: the judges' backs are ${b.seatJudgesH}px high`);
+      if (!a.rowsBg || a.stageBoxH < 150 || a.stageJudgesH < 60 || a.judgeWidths.some((x) => x < 40)) throw new Error(`stage ${w}x${h}: the scene is not drawn: rows ${a.rowsBg}, scene ${a.stageBoxH}px, table ${a.stageJudgesH}px`);
+      // the table and the judges are the foreground, about the lower third of the scene
+      if (a.stageJudgesH < a.stageBoxH * 0.28) throw new Error(`stage ${w}x${h}: the table is ${a.stageJudgesH}px of a scene ${a.stageBoxH}px`);
+      // each of the five stays in its own fifth, inside the plate, and its labels are above the footlights (23.41)
+      if (b.figsOut > 0) throw new Error(`seat ${w}x${h}: ${b.figsOut} figures reach outside their fifth or the plate`);
+      if (b.labelsAbove > 0) throw new Error(`seat ${w}x${h}: ${b.labelsAbove} labels sit on the footlights`);
+      if (b.broken.length) throw new Error(`seat ${w}x${h}: a label breaks inside a word: ${b.broken}`);
+      if (w >= 900 && !(b.controls && b.plate && b.controls.left >= b.plate.right - 1)) throw new Error(`seat ${w}x${h}: the controls are not beside the scene`);
+    }
+    await A.layout(390, 844);
+    await B.layout(390, 844);
   });
 
   // ---- part 2 (task 31.3): a round, cheers, the judges, the placing ----------------------------------------------------------
@@ -184,6 +229,14 @@ try {
     const a = await A.js(`document.getElementById("callHead").textContent`);
     const b = await B.js(`document.getElementById("callHead").textContent`);
     if (a !== b) throw new Error(`the two phones call different poses: ${a} / ${b}`);
+    // the call is a row of its own: it covers neither the monitor nor the seats (23.39)
+    for (const [w, h] of [[390, 844], [1280, 720]]) {
+      const l = await A.layout(w, h);
+      if (!l.banner || !l.monitor) throw new Error(`stage ${w}x${h}: no banner (${JSON.stringify(l.banner)}) or no monitor`);
+      if (l.banner.bottom > l.monitor.top + 1) throw new Error(`stage ${w}x${h}: the call (bottom ${l.banner.bottom}) reaches the monitor (top ${l.monitor.top})`);
+      if (l.banner.bottom - l.banner.top > 90) throw new Error(`stage ${w}x${h}: the call is taller than two lines: ${l.banner.bottom - l.banner.top}px`);
+    }
+    await A.layout(390, 844);
   });
 
   await step("B cheers for A (typed): the cheer shows on A's screen with B's name", async () => {
@@ -205,9 +258,25 @@ try {
 
   await step("the round ends: the placing is the same on both phones, and A's total is the sum of its real numbers", async () => {
     for (const p of [A, B]) await p.until(`!document.getElementById("placing").hidden`, "the placing", 70000);
-    const a = await A.js(`document.querySelector("#placing ol").textContent`);
-    const b = await B.js(`document.querySelector("#placing ol").textContent`);
-    if (a !== b) throw new Error(`the placing differs:\n${a}\n${b}`);
+    // the same list on both phones, compared BY DATA (rank, place, name, house or not, total from each row's data attributes), not by the
+    // row's text: A's own row says "you" and B's does not (23.44), which is checked on its own below
+    const rows = `[...document.querySelectorAll("#placing li")].map((li) => [li.dataset.rank, li.dataset.place, li.dataset.name, li.dataset.h, li.dataset.total].join(":")).join(" | ")`;
+    const a = await A.js(rows);
+    const b = await B.js(rows);
+    if (!a || a !== b) throw new Error(`the placing differs:\n${a}\n${b}`);
+    // "you" is on exactly A's own row on A's phone, and on no row on B's
+    const mine = (await state("pageA1")).me.place;
+    const youRows = `[...document.querySelectorAll("#placing li")].filter((li) => li.querySelector(".yu")).map((li) => li.dataset.place)`;
+    const youA = await A.js(youRows);
+    const youB = await B.js(youRows);
+    if (JSON.stringify(youA) !== JSON.stringify([String(mine)])) throw new Error(`"you" is on rows ${JSON.stringify(youA)} of A's phone; A's own place is ${mine}`);
+    if (youB.length !== 0) throw new Error(`"you" is on rows ${JSON.stringify(youB)} of B's phone; it should be on none`);
+    const boldA = await A.js(`[...document.querySelectorAll("#placing li.you")].map((li) => li.dataset.place)`);
+    if (JSON.stringify(boldA) !== JSON.stringify([String(mine)])) throw new Error(`the bold row on A's phone is ${JSON.stringify(boldA)}`);
+    const ranks = await A.js(`[...document.querySelectorAll("#placing .rank")].map((e) => e.textContent).join(",")`);
+    if (ranks !== "1,2,3,4,5") throw new Error(`the ranks are ${ranks}`);
+    const big = await A.js(`parseFloat(getComputedStyle(document.querySelector("#placing .big")).fontSize)`);
+    if (!(big >= 40)) throw new Error(`the big place line is ${big}px`);
     const s = await state("pageB1");
     const entry = s.round.placing.find((e) => e.place === 0);
     const cheers = s.round.cheers.filter((c) => c.place === 0).reduce((n, c) => n + c.total, 0);
