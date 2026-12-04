@@ -33,7 +33,7 @@ The roast is at the COSTUME and its wearer's act (bones, wrapping, a wolf's fur,
 | Footlights, skull heads in the rows | Who is here |
 | "(not shown)" | A cheer was moderated or not a call; only you see this |
 
-Everything the look says is also said in text (`aria-live`). With `prefers-reduced-motion` nothing flies or leans, and the same facts come as text. The look stays the paper programme with an X-ray plate clipped to it (washi, sumi ink, system serif, thin rules; pale bone-light on a blue-black plate, all CSS and inline SVG, no emoji, no web fonts, no outside images). Red is for refusals and "stale" only. Text contrast at least 4.5:1. The skeleton and the other costumes are content, drawn from strokes; they must not resemble an existing character or the mascot of any product.
+Everything the look says is also said in text (`aria-live`). With `prefers-reduced-motion` nothing flies or leans, and the same facts come as text. The look is a pop, loud, friendly Halloween party (requirements group 24: purple night sky, pumpkin, lime and hot pink, thick near-black outlines, sticker cards with hard shadows, tilted signs; all CSS and inline SVG, one same-origin web font, no emoji, no outside images). The pink-red danger tone is for refusals, "taken", "stale" and "(not shown)" only, always with words. Text contrast at least 4.5:1. The skeleton and the other costumes are content, drawn from strokes; they must not resemble an existing character or the mascot of any product.
 
 ## The rest
 

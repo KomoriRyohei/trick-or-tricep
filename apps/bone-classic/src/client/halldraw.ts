@@ -1,7 +1,7 @@
 /**
- * The hall drawn in the plate's look (requirements 23.13 to 23.15, 23.38 to 23.45): strokes in pale bone-light, inline SVG only, no
- * images, no canvas. Pure: each function returns SVG text. Every drawing gets its text form from the caller (an aria-label or a visible
- * caption).
+ * The hall drawn as a party (requirements 23.13 to 23.15, 23.38 to 23.45, 24): chunky shapes with thick near-black outlines and flat
+ * fills in the page's palette (palette variables only, defined in hall.html), inline SVG only, no images, no canvas. Pure: each function
+ * returns SVG text. Every drawing gets its text form from the caller (an aria-label or a visible caption).
  */
 import { stanceOf } from "../shared/figure.ts";
 import { POSES } from "../shared/poses.ts";
@@ -18,11 +18,22 @@ export interface DrawnContestant {
   variant: number;
 }
 
-const STROKE = 'fill="none" stroke="var(--bone)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
-/** Lines that stay one pixel wide however the drawing is stretched. */
-const THIN = 'fill="none" stroke="var(--bone)" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linecap="round"';
-const DARK = "#0a1622";
+/** The outline of a drawing in a box about 100 units wide (the judges): 2.4 units is about 3 px where they are shown. */
+const O = 'stroke="var(--outline)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
+/** The same for a box about 24 units wide (a head in the seats). */
+const O24 = 'stroke="var(--outline)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+/** The same for a box about 40 units wide (the moon, the bats). */
+const O40 = 'stroke="var(--outline)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+/** Lines that stay 3 px wide however a drawing is stretched (the scenery drawn to fill a box). */
+const FAT = 'stroke="var(--outline)" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"';
 const safe = (s: string): string => s.replace(/[&<>"]/g, "");
+/** A small number from a name, so that the same person always gets the same mask and seat. */
+const hashOf = (s: string): number => {
+  let h = 7;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return h;
+};
+const ACCENTS = ["accent1", "accent2", "accent3"] as const;
 
 /** Standing at ease: arms by the sides, feet together. What the costumes do between rounds, and without a camera. */
 const EASE = { view: "front" as const, upper: [12, 12] as [number, number], fore: [10, 10] as [number, number], legs: [6, 6] as [number, number] };
@@ -111,7 +122,8 @@ export function costumeSvg(c: DrawnContestant, poseId: string | null, label: str
     cast: { quirks: c.quirks, number: c.number, card: c.card, prop: c.prop, kind: c.kind, variant: c.variant },
     ...(stance ? { stance } : {}),
   });
-  const svg = renderSkeleton(model, label);
+  // the costume's colours come from a class on the drawing (`k-skeleton`, `k-mummy`, ...: hall.html)
+  const svg = renderSkeleton(model, label).replace("<svg ", `<svg class="fig k-${c.kind.replace(/[^a-z]/g, "")}" `);
   if (!fit) return svg;
   const v = fitViewBox(figureBounds(model));
   // written to one decimal and ALWAYS rounded down, so that x + w and y + h never pass the drawing's edge by a rounding (23.41)
@@ -127,87 +139,179 @@ const JUDGE_TEXT: Record<JudgeId, string> = {
   old: "a judge who has seen everything since 1911, with a high collar and a monocle",
 };
 
-/** The card a judge holds up: hidden until the page marks the judge `data-up`; the number is written into `.cardnum`. */
-const CARD = `<g class="card"><rect x="58" y="2" width="34" height="42" rx="2" fill="#f4fdff" stroke="var(--bone)" stroke-width="1.4"/><text class="cardnum" x="75" y="31" text-anchor="middle" font-size="22" font-weight="700" fill="#060d16">0</text></g>`;
+/** What tells the three apart even in one colour: a jacket and a hair colour each (and a flat-top, a big ear and bow, a top hat). */
+const JACKET: Record<JudgeId, string> = { symmetry: "accent2", crowd: "accent3", old: "accent1" };
+const HAIR: Record<JudgeId, string> = { symmetry: "accent1", crowd: "accent2", old: "white" };
 
 /**
- * A judge at the table. Seen from the stage (`front`) the judge has a face and a manner of its own, the table in front with a name
- * plate and two score cards face down. Seen from the seats (`back`) only the head and shoulders from behind, the same manner told by
- * its outline, the table beyond. The drawing is 100 wide and 90 high; the table's slab is wider than that, so that three of them meet.
- * `.headg` turns and nods, `.pen` scribbles, `.card` is raised (all moved by the page's CSS, with a still form).
+ * The judges' drawing box: 100 wide, 104 high (14 units of head room for hats and the raised card). The svg clips to it, so that a
+ * table drawn wider than the box ends at the judge's own column and never covers a neighbour.
+ */
+const JVIEW = 'viewBox="0 -14 100 104" preserveAspectRatio="xMidYMax meet"';
+
+/** The card a judge holds up: hidden until the page marks the judge `data-up`; the number is written into `.cardnum`. Big, tilted, white. */
+const CARD = `<g class="card"><g transform="rotate(6 78 20)"><rect x="57" y="-8" width="42" height="52" rx="6" fill="var(--white)" ${O}/><text class="cardnum" x="78" y="30" text-anchor="middle" font-size="30" font-weight="600" fill="var(--ink)">0</text></g></g>`;
+
+/** A big friendly eye. */
+const eye = (x: number, y = 26): string =>
+  `<circle cx="${x}" cy="${y}" r="3.6" fill="var(--white)" stroke="var(--outline)" stroke-width="1.4"/><circle cx="${x}" cy="${y + 0.6}" r="1.7" fill="var(--outline)"/>`;
+
+/** A tablecloth band: cream with pink stripes and a thick top edge. It is wider than the judge's box, which clips it. */
+function cloth(y: number, h: number): string {
+  const stripes: string[] = [];
+  for (let x = -96; x < 200; x += 16) stripes.push(`<rect x="${x}" y="${y}" width="7" height="${h}" fill="var(--accent3)"/>`);
+  return `<rect x="-300" y="${y}" width="700" height="${h}" fill="var(--panel)"/>${stripes.join("")}<path d="M-300 ${y} H400" fill="none" ${O}/>`;
+}
+
+/**
+ * A judge at the party table. Seen from the stage (`front`) the judge has a big friendly-odd face of its own, the tablecloth in front
+ * with a tilted name sign and a pen. Seen from the seats (`back`) the head and shoulders from behind, told apart by hair and hats, the
+ * table beyond. `.headg` turns and nods, `.pen` scribbles, `.card` is raised (all moved by the page's CSS, with a still form).
  */
 export function judgeSvg(id: JudgeId, view: "front" | "back", name = ""): string {
   const label = `${JUDGE_TEXT[id]}${view === "back" ? ", seen from behind" : ""}`;
-  const shoulders = `<path d="M14 90 L16 66 Q18 52 50 50 Q82 52 84 66 L86 90 Z" fill="${DARK}" ${STROKE.replace('fill="none" ', "")}/>`;
+  const jacket = `var(--${JACKET[id]})`;
+  const hair = `var(--${HAIR[id]})`;
+  const shoulders = `<path d="M12 90 L15 66 Q18 52 50 50 Q82 52 85 66 L88 90 Z" fill="${jacket}" ${O}/>`;
   if (view === "front") {
-    const eyes = id === "crowd" ? `<circle cx="42" cy="25" r="1.6" fill="var(--bone)"/>` : `<circle cx="44" cy="25" r="1.6" fill="var(--bone)"/><circle cx="56" cy="25" r="1.6" fill="var(--bone)"/>`;
-    const head =
-      id === "crowd"
-        ? // half round: the face is turned to one side, a big ear shows on the other
-          `<ellipse cx="50" cy="26" rx="11" ry="13" fill="${DARK}" ${STROKE.replace('fill="none" ', "")}/><path d="M39 26 q-5 1 -2 5" ${STROKE}/><ellipse cx="62" cy="27" rx="4" ry="6" ${STROKE}/><path d="M60 24 q3 3 0 6" ${STROKE}/>${eyes}<path d="M40 34 q4 2 8 0" ${STROKE}/>`
-        : `<circle cx="50" cy="26" r="13" fill="${DARK}" ${STROKE.replace('fill="none" ', "")}/>${eyes}<path d="M45 34 Q50 36 55 34" ${STROKE}/>`;
-    const manner =
+    const face = `<circle cx="50" cy="26" r="14" fill="var(--panel)" ${O}/>`;
+    let collar = "";
+    let head: string;
+    if (id === "symmetry") {
+      // a flat-top, round spectacles, a dashed line down the middle: symmetry
+      head =
+        `${face}<path d="M37 17 L38 3 L62 3 L63 17 Q50 12 37 17 Z" fill="${hair}" ${O}/>${eye(44)}${eye(56)}` +
+        `<circle cx="44" cy="26" r="6" fill="none" ${O}/><circle cx="56" cy="26" r="6" fill="none" ${O}/><path d="M50 26 H50" ${O}/>` +
+        `<path d="M44 34 Q50 38 56 34" fill="none" ${O}/><path d="M50 -10 V52" fill="none" stroke="var(--outline)" stroke-width="1.2" stroke-dasharray="2.5 3"/>`;
+    } else if (id === "crowd") {
+      // turned half round to listen: the eyes look to one side, one very big ear on the other, a bow in the hair
+      head =
+        `<ellipse cx="66" cy="27" rx="6" ry="9" fill="var(--panel)" ${O}/><path d="M64 23 Q68 27 64 32" fill="none" ${O}/>${face}` +
+        `<path d="M38 18 Q42 6 54 8 Q62 10 62 18 Q50 13 38 18 Z" fill="${hair}" ${O}/>` +
+        `<path d="M38 10 L29 5 L29 15 Z M38 10 L47 5 L47 15 Z" fill="var(--accent1)" ${O}/><circle cx="38" cy="10" r="2.2" fill="var(--accent1)" ${O}/>` +
+        `${eye(40)}${eye(51)}<path d="M38 34 Q44 37 49 34" fill="none" ${O}/>`;
+    } else {
+      // seen everything since 1911: a top hat, a monocle on a chain, a big white moustache, a high collar
+      collar = `<path d="M34 52 L40 37 L48 52 Z M66 52 L60 37 L52 52 Z" fill="var(--white)" ${O}/>`;
+      head =
+        `${face}<rect x="33" y="10" width="34" height="6" rx="3" fill="var(--ink)" ${O}/><rect x="39" y="-8" width="22" height="20" rx="3" fill="var(--ink)" ${O}/><rect x="39" y="4" width="22" height="5" fill="var(--accent1)" stroke="var(--outline)" stroke-width="1.4"/>` +
+        `${eye(44)}${eye(56)}<circle cx="56" cy="26" r="6" fill="none" ${O}/><path d="M61 31 Q66 40 62 52" fill="none" stroke="var(--outline)" stroke-width="1.4"/>` +
+        `<path d="M40 33 Q45 29 50 33 Q55 29 60 33 Q55 38 50 35 Q45 38 40 33 Z" fill="var(--white)" ${O}/>`;
+    }
+    const pen = `<g class="pen"><path d="M44 71 L53 65" fill="none" stroke="var(--outline)" stroke-width="4.4" stroke-linecap="round"/><path d="M44 71 L53 65" fill="none" stroke="var(--accent1)" stroke-width="2" stroke-linecap="round"/></g>`;
+    const ruler =
       id === "symmetry"
-        ? `<circle cx="44" cy="25" r="4.6" ${STROKE}/><circle cx="56" cy="25" r="4.6" ${STROKE}/><path d="M48.6 25 H51.4" ${STROKE}/><path d="M50 8 V50" ${THIN} stroke-dasharray="1.5 2.5"/>`
-        : id === "old"
-          ? `<circle cx="56" cy="25" r="5.4" ${STROKE}/><path d="M60 30 Q64 40 60 52" ${THIN}/><path d="M44 34 q6 -3 12 0" ${STROKE}/><path d="M38 52 L42 38 L47 52 M62 52 L58 38 L53 52" ${STROKE}/>`
-          : "";
-    const pen = `<g class="pen"><path d="M44 71 L52 66" ${STROKE}/></g>`;
-    const ruler = id === "symmetry" ? `<g><rect x="66" y="64" width="26" height="5" fill="none" stroke="var(--bone)" stroke-width="1"/><path d="M70 64 v2.5 M74 64 v2.5 M78 64 v2.5 M82 64 v2.5 M86 64 v2.5" ${THIN}/></g>` : "";
+        ? `<g><rect x="62" y="66" width="30" height="7" rx="1.5" fill="var(--accent2)" ${O}/><path d="M67 66 v3 M72 66 v3 M77 66 v3 M82 66 v3 M87 66 v3" fill="none" stroke="var(--outline)" stroke-width="1.2"/></g>`
+        : "";
     return (
-      `<svg class="jsvg" viewBox="0 0 100 90" preserveAspectRatio="xMidYMax meet" overflow="visible" role="img" aria-label="${safe(label)}">` +
-      `<g class="body">${shoulders}</g><g class="headg">${head}${manner}</g>` +
-      // the table: a slab wider than the unit, its top edge, two cards face down, the name plate, a pen
-      `<g class="table"><rect x="-300" y="62" width="700" height="60" fill="#0c1a28" stroke="var(--bone)" stroke-width="1.2"/><path d="M-300 66 H400" ${THIN} opacity=".5"/>` +
-      `<rect x="26" y="70" width="14" height="9" rx="1" fill="none" stroke="var(--bone)" stroke-width="1"/><path d="M28 72 L38 77 M38 72 L28 77" ${THIN} opacity=".7"/>` +
-      `<rect x="58" y="70" width="14" height="9" rx="1" fill="none" stroke="var(--bone)" stroke-width="1" opacity=".0"/>` +
-      `<rect x="30" y="81" width="40" height="8" rx="1" fill="#14222e" stroke="var(--bone)" stroke-width="1"/><text x="50" y="87" text-anchor="middle" font-size="5.4" fill="var(--bone)" letter-spacing=".4">${safe(name)}</text>${pen}${ruler}</g>` +
+      `<svg class="jsvg" ${JVIEW} role="img" aria-label="${safe(label)}">` +
+      `<g class="body">${shoulders}${collar}</g><g class="headg">${head}</g>` +
+      // the table: a cloth with stripes, a tilted name sign, a pen
+      `<g class="table">${cloth(62, 70)}` +
+      `<g transform="rotate(-3 50 80)"><rect x="20" y="74" width="60" height="13" rx="3" fill="var(--accent2)" ${O}/><text x="50" y="83.6" text-anchor="middle" font-size="6.2" font-weight="600" fill="var(--ink)">${safe(name)}</text></g>${pen}${ruler}</g>` +
       `${CARD}</svg>`
     );
   }
-  // from behind: the head lower, the table beyond (higher on the screen), the manner told by the outline
+  // from behind: the head lower, the table beyond (higher on the screen), told apart by hair and hats
+  const base = `<circle cx="50" cy="44" r="14" fill="${hair}" ${O}/>`;
   const back =
     id === "symmetry"
-      ? `<circle cx="50" cy="44" r="13" fill="${DARK}" ${STROKE.replace('fill="none" ', "")}/><path d="M50 31 V50" ${THIN} stroke-dasharray="1.5 2.5"/><path d="M22 72 L40 56" ${STROKE}/>`
+      ? `${base}<path d="M36 38 L37 22 L63 22 L64 38 Z" fill="${hair}" ${O}/><path d="M50 12 V58" fill="none" stroke="var(--outline)" stroke-width="1.2" stroke-dasharray="2.5 3"/><path d="M60 66 L90 50" fill="none" stroke="var(--outline)" stroke-width="6" stroke-linecap="round"/><path d="M60 66 L90 50" fill="none" stroke="var(--accent2)" stroke-width="3" stroke-linecap="round"/>`
       : id === "crowd"
-        ? `<circle cx="52" cy="44" r="13" fill="${DARK}" ${STROKE.replace('fill="none" ', "")}/><ellipse cx="66" cy="45" rx="3.6" ry="5.6" ${STROKE}/><path d="M42 36 q8 -6 18 -1" ${THIN}/>`
-        : `<circle cx="50" cy="44" r="13" fill="${DARK}" ${STROKE.replace('fill="none" ', "")}/><path d="M42 36 Q50 31 58 36" ${THIN}/><path d="M36 58 L40 44 L46 58 M64 58 L60 44 L54 58" ${STROKE}/>`;
+        ? `<ellipse cx="66" cy="45" rx="5.5" ry="8" fill="var(--panel)" ${O}/>${base}<path d="M50 31 L41 26 L41 36 Z M50 31 L59 26 L59 36 Z" fill="var(--accent1)" ${O}/><circle cx="50" cy="31" r="2.2" fill="var(--accent1)" ${O}/>`
+        : `${base}<rect x="33" y="30" width="34" height="6" rx="3" fill="var(--ink)" ${O}/><rect x="39" y="10" width="22" height="22" rx="3" fill="var(--ink)" ${O}/><rect x="39" y="23" width="22" height="5" fill="var(--accent1)" stroke="var(--outline)" stroke-width="1.4"/>`;
   return (
-    `<svg class="jsvg" viewBox="0 0 100 90" preserveAspectRatio="xMidYMax meet" overflow="visible" role="img" aria-label="${safe(label)}">` +
-    `<g class="table"><rect x="-300" y="14" width="700" height="14" fill="#0c1a28" stroke="var(--bone)" stroke-width="1.2"/><path d="M-300 18 H400" ${THIN} opacity=".5"/></g>` +
+    `<svg class="jsvg" ${JVIEW} role="img" aria-label="${safe(label)}">` +
+    `<g class="table">${cloth(14, 14)}</g>` +
     `<g class="body">${shoulders}</g><g class="headg">${back}</g>${CARD}</svg>`
   );
 }
 
-/** A small skull-masked head of a person in the seats. */
+/** A round head of a person in the seats, in a paper mask (cat ears or none, a colour of its own), in a cinema seat. */
 export function seatHeadSvg(name: string): string {
-  return `<svg viewBox="0 0 24 24" role="img" aria-label="${safe(name)}, in the seats"><path d="M3 24 Q3 15 12 15 Q21 15 21 24" fill="${DARK}" ${STROKE}/><circle cx="12" cy="9" r="6.4" fill="${DARK}" ${STROKE}/><circle cx="9.6" cy="8.4" r="1.5" fill="var(--bone)"/><circle cx="14.4" cy="8.4" r="1.5" fill="var(--bone)"/><path d="M9.6 12.6 h4.8 M11 11.6 v2 M13 11.6 v2" ${THIN}/></svg>`;
+  const h = hashOf(name);
+  const mask = `var(--${ACCENTS[h % 3]})`;
+  const seat = `var(--${ACCENTS[(h + 1) % 3]})`;
+  const ears = h % 2 === 0 ? `<path d="M6.4 5.4 L5.6 1 L9.8 3.4 Z M17.6 5.4 L18.4 1 L14.2 3.4 Z" fill="${mask}" ${O24}/>` : "";
+  return (
+    `<svg viewBox="0 0 24 24" role="img" aria-label="${safe(name)}, in the seats">` +
+    `<path d="M1.5 24 V15 Q1.5 11 6 11 H18 Q22.5 11 22.5 15 V24 Z" fill="${seat}" ${O24}/>` +
+    `<path d="M6 24 Q6 17.5 12 17.5 Q18 17.5 18 24 Z" fill="var(--ground)" ${O24}/>${ears}` +
+    `<circle cx="12" cy="9.4" r="6.6" fill="${mask}" ${O24}/>` +
+    `<circle cx="9.6" cy="8.8" r="1.9" fill="var(--white)" stroke="var(--outline)" stroke-width="1"/><circle cx="14.4" cy="8.8" r="1.9" fill="var(--white)" stroke="var(--outline)" stroke-width="1"/>` +
+    `<circle cx="9.8" cy="9" r=".8" fill="var(--outline)"/><circle cx="14.2" cy="9" r=".8" fill="var(--outline)"/>` +
+    `<path d="M9.4 12.4 Q12 14.6 14.6 12.4" fill="none" stroke="var(--outline)" stroke-width="1.2" stroke-linecap="round"/></svg>`
+  );
 }
 
-/** An empty seat: a folded seat and its back, in thin lines. */
+/** An empty seat: a cinema seat with its cushion tipped up. */
 export function emptySeatSvg(): string {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22 V12 Q5 8 12 8 Q19 8 19 12 V22 M5 18 H19" ${THIN} opacity=".55"/></svg>`;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 23 V13 Q2 6 8.5 6 H15.5 Q22 6 22 13 V23 Z" fill="var(--accent3)" ${O24}/><path d="M6 14 H18" fill="none" ${O24}/><path d="M6 19 H18" fill="none" stroke="var(--outline)" stroke-width="1.2" stroke-dasharray="1.5 2.5"/></svg>`;
 }
 
-/** The curved rows behind the judges, seen from the stage (stretched to the scene, with lines that stay thin). */
+/** The curved rows behind the judges, seen from the stage: bands of colourful cinema seat backs, one per row, with seat dividers. */
 export function seatRowsSvg(ys: readonly number[]): string {
-  const arcs = ys.map((y, i) => `<path d="M2 ${y + 4} Q50 ${y - 4} 98 ${y + 4}" ${THIN} opacity="${0.18 + i * 0.07}"/>`).join("");
-  return `<svg class="scenebg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${arcs}</svg>`;
+  const bands = ys
+    .map((y, i) => {
+      const d = `M2 ${y + 4} Q50 ${y - 4} 98 ${y + 4}`;
+      return `<path d="${d}" fill="none" stroke="var(--outline)" stroke-width="14" vector-effect="non-scaling-stroke" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--${ACCENTS[i % 3]})" stroke-width="8" vector-effect="non-scaling-stroke" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--outline)" stroke-width="8" stroke-dasharray="3 24" vector-effect="non-scaling-stroke"/>`;
+    })
+    .join("");
+  return `<svg class="scenebg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bands}</svg>`;
 }
 
-/** The stage seen from the seats: a back curtain in folds with a valance, a raised floor, lines running to the front edge. */
+/** A drape of curtain in stripes with a scalloped hem. */
+function drape(x0: number, n: number, w: number): string {
+  let stripes = "";
+  let hem = `M${x0} 0 V56`;
+  for (let i = 0; i < n; i++) {
+    stripes += `<path d="M${x0 + i * w} 0 H${x0 + (i + 1) * w} V56 q${-w / 2} 10 ${-w} 0 Z" fill="var(--${i % 2 === 0 ? "accent3" : "panel"})"/>`;
+    hem += ` q${w / 2} 10 ${w} 0`;
+  }
+  return `${stripes}<path d="${hem} V0" fill="none" ${FAT}/>`;
+}
+
+/**
+ * The stage seen from the seats: a back wall with coloured spotlight cones, striped scalloped curtains, a scalloped valance, bunting,
+ * and a checker floor; then the moon and the bats (drawn on their own so that they are not stretched). Every part of the first svg
+ * is stretched to the scene; `FAT` lines stay 3 px.
+ */
 export function curtainSvg(): string {
-  const folds: string[] = [];
-  for (let x = 0; x <= 100; x += 5) folds.push(`<path d="M${x} 8 Q${x + 2} 30 ${x} 62" ${THIN} opacity="${x % 10 === 0 ? 0.3 : 0.16}"/>`);
-  const valance = Array.from({ length: 10 }, (_, i) => `<path d="M${i * 10} 0 V6 Q${i * 10 + 5} 13 ${i * 10 + 10} 6 V0" ${THIN} opacity=".5"/>`).join("");
-  const floor = `<path d="M0 64 H100 V100 H0 Z" fill="#0b1a28" opacity=".85"/><path d="M0 64 H100" ${THIN} opacity=".8"/>` + [10, 30, 50, 70, 90].map((x) => `<path d="M${50 + (x - 50) * 0.35} 64 L${x * 1.2 - 10} 100" ${THIN} opacity=".18"/>`).join("");
-  return `<svg class="scenebg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${folds.join("")}${valance}${floor}</svg>`;
+  const wall = `<rect x="0" y="0" width="100" height="64" fill="var(--ground)"/>`;
+  const cones =
+    `<path d="M20 8 L8 64 L32 64 Z" fill="var(--accent2)" opacity=".22"/><path d="M50 8 L38 64 L62 64 Z" fill="var(--accent1)" opacity=".2"/><path d="M80 8 L68 64 L92 64 Z" fill="var(--accent3)" opacity=".24"/>`;
+  const drapes = drape(0, 4, 5.5) + drape(78, 4, 5.5);
+  let valance = `M0 0 H100 V8`;
+  for (let i = 0; i < 20; i++) valance += ` q-2.5 8 -5 0`;
+  valance += " Z";
+  const bunting: string[] = [`<path d="M0 17 Q50 29 100 17" fill="none" ${FAT}/>`];
+  for (let i = 1; i < 10; i++) {
+    const t = i / 10;
+    const x = 100 * t;
+    const y = 17 + 24 * t * (1 - t);
+    bunting.push(`<path d="M${(x - 3).toFixed(1)} ${(y - 0.5).toFixed(1)} L${(x + 3).toFixed(1)} ${(y - 0.5).toFixed(1)} L${x.toFixed(1)} ${(y + 7).toFixed(1)} Z" fill="var(--${ACCENTS[i % 3]})" ${FAT}/>`);
+  }
+  let floor = "";
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) floor += `<rect x="${(c * 100) / 12}" y="${64 + r * 12}" width="${100 / 12}" height="12" fill="var(--${(r + c) % 2 === 0 ? "ground-2" : "accent1"})"/>`;
+  const floorEdge = `<path d="M0 64 H100" fill="none" ${FAT}/>`;
+  const moon =
+    `<svg class="deco deco-l" viewBox="0 0 40 40" aria-hidden="true"><circle cx="18" cy="22" r="14" fill="var(--panel)" ${O40}/><circle cx="13" cy="17" r="3.2" fill="var(--mute-ground)" ${O40}/><circle cx="23" cy="27" r="2.4" fill="var(--mute-ground)" ${O40}/>` +
+    `<path d="M34 4 L36 9 L41 9.4 L37.2 12.6 L38.4 17.6 L34 15 L29.6 17.6 L30.8 12.6 L27 9.4 L32 9 Z" fill="var(--accent2)" ${O40}/></svg>`;
+  const bat = `<path d="M20 22 Q12 10 2 14 Q6 18 5 24 Q10 20 14 26 Q17 22 20 26 Q23 22 26 26 Q30 20 35 24 Q34 18 38 14 Q28 10 20 22 Z" fill="var(--ink)" ${O40}/><circle cx="18" cy="19" r="1.2" fill="var(--white)"/><circle cx="22" cy="19" r="1.2" fill="var(--white)"/>`;
+  const bats = `<svg class="deco deco-r" viewBox="0 0 40 40" aria-hidden="true">${bat}<path d="M8 4 L10 9 L15 9.4 L11.2 12.6 L12.4 17.6 L8 15 L3.6 17.6 L4.8 12.6 L1 9.4 L6 9 Z" fill="var(--accent3)" ${O40}/></svg>`;
+  return (
+    `<svg class="scenebg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${wall}${cones}${floor}${floorEdge}${drapes}` +
+    `<path d="${valance}" fill="var(--accent1)" ${FAT}/>${bunting.join("")}</svg>${moon}${bats}`
+  );
 }
 
 /** The heads of the row in front of the audience, from behind, cut by the bottom edge: it reads as "from the seats". */
 export function frontRowSvg(): string {
   const heads = [8, 24, 41, 59, 76, 92]
-    .map((x, i) => `<g transform="translate(0 ${i % 2 === 0 ? 0 : 2})"><circle cx="${x}" cy="11" r="6" fill="${DARK}" ${THIN}/><path d="M${x - 10} 20 Q${x - 9} 14 ${x} 14 Q${x + 9} 14 ${x + 10} 20" fill="${DARK}" ${THIN}/></g>`)
+    .map(
+      (x, i) =>
+        `<g transform="translate(0 ${i % 2 === 0 ? 0 : 2})"><path d="M${x - 10} 21 Q${x - 9} 13 ${x} 13 Q${x + 9} 13 ${x + 10} 21 Z" fill="var(--${ACCENTS[(i + 1) % 3]})" ${FAT}/><ellipse cx="${x}" cy="10" rx="6" ry="6" fill="var(--${ACCENTS[i % 3]})" ${FAT}/></g>`,
+    )
     .join("");
   return `<svg class="frontrow" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">${heads}</svg>`;
 }

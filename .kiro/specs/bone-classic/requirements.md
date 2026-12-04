@@ -132,7 +132,7 @@ These are the promises of this sample. No change may break them. Each has a prop
 
 ### 14. Look and use
 
-14.1 (The stage is an X-ray plate: see 18.) THE page SHALL use the paper and ink of the programme: washi ground, sumi ink, a serif from system fonts, thin rules, no cards, no gradients, no emoji. Red SHALL be used only for refusals and "stale".
+14.1 (SUPERSEDED by group 24, the party look: purple night, accents, one same-origin web font, outlines, hard shadows. What follows is the first look.) (The stage is an X-ray plate: see 18.) THE page SHALL use the paper and ink of the programme: washi ground, sumi ink, a serif from system fonts, thin rules, no cards, no gradients, no emoji. Red SHALL be used only for refusals and "stale".
 14.2 (Superseded by 18.1 and 18.4: bone-light strokes on the plate.) THE skeleton SHALL be drawn as ink strokes in SVG: bones as lines, small joints, a skull with empty sockets. It SHALL pose, puff its ribcage and tilt its skull prouder as the belt's score rises. It SHALL NOT resemble an existing character.
 14.3 AT 390x844 and at 1280x720, WITHOUT scrolling, THE first screen SHALL hold the belt line, the pose name, the whole skeleton, the microphone line, the name field, the "Take the mic" button (reachable by a thumb) and, after a shout, the score with its four parts and the judge's line. The result MAY replace the audience line, or sit beside the stage on a wide screen. This SHALL hold in the idle state and in the result state.
 14.3a THE skeleton's height SHALL be capped by the viewport's height (`svh`), not by its own width. ON a wide screen the controls and the result SHALL be a column beside the stage. THE baton's record SHALL stay in a corner (a column on a wide screen, collapsed by default on a phone).
@@ -556,3 +556,47 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 23.43 AFTER the reaction each judge SHALL hold a card up with a number readable on it: the marks of the viewer's own entrant (an athlete) or favourite (a seat). THE text line of the marks stays as the accessible alternative and is not shown as a line.
 23.44 THE placing panel SHALL be opaque, and each row SHALL show its place number once and "house" once for a house entrant. A person's row SHALL be bold and say "you" for the viewer. ONE line under the list SHALL say what is staged. THE viewer's place SHALL be said in one big line of at least 40 px (for a seat, the favourite's).
 23.45 LABELS SHALL NOT break inside a word. AT 390x844 and 1280x720 everything SHALL be inside the window without scrolling; at 1280x720 the scene is wide and the controls are beside it. WITH `prefers-reduced-motion` the same information arrives without movement (cards up, heads turned, the spot lit, all as still forms).
+
+### 24. The party look (a design change: the hall as a loud, friendly Halloween party)
+
+**User story:** As a person at a Halloween costume contest, I want the hall to look like a kids' party poster (bright, busy, playful) instead of an X-ray plate on a paper programme, so that the first glance says "party" and every loud thing still tells me something about the game.
+
+**Scope.** This group changes the LOOK only. No behaviour, API, id, data attribute, timing, score, cap or text that a test or `e2e/hall.mjs` reads changes. It supersedes 14.1, 14.2 and 14.4 and 18.1 to 18.A (bone-light strokes on a blue-black plate, washi and sumi, thin rules, serif, "no web fonts", "no gradients", "no cards", "red only for refusals and stale") wherever they differ. Everything that is in 23 about WHAT is shown (the call, the five, the judges, the cards, the placing, the staged labels, the privacy sentences) stays.
+
+**Colour**
+
+24.1 THE page and the hall SHALL stand on a deep purple night sky (token `--ground`), with pumpkin orange (`--accent1`), poisonous lime (`--accent2`) and hot pink (`--accent3`) as accents, white (`--white`) and a near-black (`--ink` for text, `--outline` for strokes). A cream `--panel` SHALL be the ground of sticker cards and fields.
+24.2 THE palette SHALL be defined once, as CSS custom properties in the `:root` of `hall.html`, and listed with their roles in design.md ("The party look"). THE TypeScript drawings SHALL read colours only as `var(--token)`, with no colour literal other than the near-black `--outline` fallback.
+24.3 EVERY text and background pair the page uses SHALL meet a contrast ratio of 4.5:1 (large display type: 3:1), computed from the token values by a test.
+24.4 THE danger tone (`--danger`, a pink-red) SHALL mark refusals, "taken", "stale" and "(not shown)". IT SHALL always come with words (no icon, no colour alone).
+24.5 THE page SHALL NOT use a gradient that reads as a dark glassy app, a blur, a glow or an X-ray tint.
+
+**Shape**
+
+24.6 EVERYTHING drawn SHALL have a thick near-black outline (3 to 4 px on the screen; an SVG's stroke width is chosen for the size the drawing is shown at), rounded corners, and flat fills. CARDS, SIGNS and BUTTONS SHALL be stickers with a hard offset shadow (no blur). Signs and speech bubbles SHALL be tilted by a few degrees. Dotted and striped fills in the accents are welcome.
+24.7 BUTTONS SHALL be chunky stickers that press down (the shadow shrinks and the button moves by the shadow's offset) while pressed. EVERY tap target SHALL stay at least 44 px high and wide.
+24.8 THE focus ring SHALL be a lime ring of 4 px with a near-black gap, visible on the ground and on the panel.
+
+**Type**
+
+24.9 THE page SHALL use ONE web font: Fredoka 600 (Latin, `apps/bone-classic/fonts/fredoka-600-latin.woff2`, SIL OFL, licence beside it), served from this origin by the Node server, the host and the edge build at `/fonts/fredoka-600-latin.woff2`, declared by a same-origin `@font-face` with `font-display: swap` and preloaded. THE page SHALL NOT make a request to any other origin.
+24.10 THE headings, the pose call, the judges' cards, the placing and the buttons SHALL use that font; body text SHALL use a rounded system stack ("ui-rounded", "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", `system-ui`, `sans-serif`). THE judges' score cards and the placing SHALL be big, and their numbers SHALL pop in with an overshoot.
+
+**Motion**
+
+24.11 WHEN a cheer arrives, THE page SHALL make its target bounce (the cheered entrant on the audience's view, the athlete's monitor on the athlete's view) and, on the athlete's view, SHALL show the words in a tilted speech bubble that pops in at the seat of the person who shouted and flies toward the stage.
+24.12 WHEN a cheer's total is 60 or more (a good cheer, `isGoodCheer`), AND when the placing is shown for a round, THE page SHALL throw confetti and sweets (wrapped candies, candy corn, lollipops, stars, drawn as simple shapes from inline SVG), the same pieces for the same round and cheer (the pieces are a pure function of a number).
+24.13 WHEN the judges raise their cards, THE cards SHALL bounce up. THE footlights and the neon sign SHALL blink.
+24.14 EVERY movement SHALL write only `transform` and `opacity`, SHALL run in the page's existing timers and CSS animations (no new loop, no canvas), SHALL NOT run while the tab is hidden, and WITH `prefers-reduced-motion` SHALL be still: the same information arrives as a static change (the cheered entrant is outlined in lime and its words stay in the log, the cards are simply up, the confetti is not thrown, the sign is lit).
+
+**The hall (the same parts, in a party)**
+
+24.15 THE audience's view SHALL show: a stage with scalloped curtains in stripes; a neon-style sign over it reading "COSTUME CONTEST" in tube letters that flicker; paper-cut stars, bats, a moon and bunting; coloured spotlight cones; the five on a stage with a checker floor; the judges' backs as chunky characters whose hats or hair tell them apart (a flat-top with a ruler, a big ear and a bow, a top hat).
+24.16 THE athlete's view SHALL show: the judges' table as a party table with a tablecloth and tilted name signs; the three judges as big friendly-odd characters (still: the symmetric one, the one who listens to the crowd, the one from 1911); rows of colourful cinema seats with the people seated as round heads in paper masks with their names on little flags; the stage monitor as a chunky TV on wheels.
+24.17 THE four costumes SHALL be chunky cartoon figures with thick outlines and flat fills, taking the athlete's joints by the same mapping, with the same quirks and poses: a white skeleton print on a black bodysuit; a mummy in off-white wraps with lime shadows; a werewolf in a brown-orange fuzzy suit; a stitched suit in lime green with pink stitches. EVERY quirk and the number card SHALL stay visible and at least as large as before.
+24.18 THE first screen SHALL be a party invitation: a big tilted title sticker, and the two parts ("Step on stage", "Take a seat") as two big sticker buttons, each with a small drawing (a stage light; a cinema seat).
+
+**What stays**
+
+24.19 EVERYTHING a person needs SHALL also be in text (`aria-live`), every privacy sentence and the "house" and "staged" labels SHALL stay, and the layout SHALL fit 390x844 and 1280x720 without scrolling with the main control on the first screen (23.45).
+24.20 THE look SHALL NOT use a Kiro logo, mascot, character or brand asset, a ghost mascot or any mascot, emoji as graphics, or an image from outside. THE palette and the feel SHALL be this app's own.

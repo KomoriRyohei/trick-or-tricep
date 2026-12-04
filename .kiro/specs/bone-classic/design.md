@@ -688,3 +688,53 @@ The plate is a banner row (the call) above the scene, so that nothing covers any
 
 - **H19 (the scene is whole with no round)** For any audience of 0 to 40 and a round that is absent, over or running in any phase, both views have all their parts and five entrants; with no round the entrants stand at ease and the cards are down; the cards go up in the `score` phase and stay up after the round. `scene.pbt.test.ts`
 - **H20 (each fits its fifth)** The view box of a fitted figure holds the figure's bounds, stays inside the drawing and is never smaller than 60 by 100, for any bounds; every costume in every pose and at ease is drawn fitted with a sane view box; at ease is not the first pose. `scene.pbt.test.ts`. The rest of H18 (nothing outside its fifth, labels above the footlights, the scene drawn before a round, the table a third of the scene) is `e2e/hall.mjs`.
+
+## The party look (requirements 24)
+
+A design change only. The scene's parts, ids, classes, data attributes, texts and timings of 23 are unchanged; what changes is `hall.html`'s CSS, the colours and shapes in `client/halldraw.ts` and `client/skeleton.ts`, and a little DOM work in `client/hallround.ts` for the new motion. One pure module, `shared/party.ts`, holds the decisions: `contrast`, `isGoodCheer`, `confettiPieces`.
+
+### Tokens (`:root` in `hall.html`, the only place)
+
+| Token | Value | Role |
+|---|---|---|
+| `--ground` | `#2a0f4d` | deep purple night: the page and the hall |
+| `--ground-2` | `#4a1f86` | lighter purple: bands, the audience's seats, stripes |
+| `--panel` | `#fff7e6` | cream sticker cards, fields, the placing |
+| `--ink` | `#1d0f33` | text on a panel or an accent |
+| `--outline` | `#0e0618` | every outline and hard shadow |
+| `--white` | `#ffffff` | text on the ground, cards |
+| `--mute` | `#5b4a78` | secondary text on a panel |
+| `--mute-ground` | `#d9c8ff` | secondary text on the ground |
+| `--accent1` | `#ff8a1f` | pumpkin orange |
+| `--accent2` | `#b6f23c` | poisonous lime (focus ring, "on" states) |
+| `--accent3` | `#ff3d9a` | hot pink |
+| `--danger` | `#d4145a` | pink-red on a panel: refusals, taken, stale, "(not shown)", always with words |
+| `--danger-ground` | `#ff9db3` | the same tone as text on the ground |
+| `--fig-bone` `--fig-body` `--fig-hot` `--fig-gold` `--fig-tint` `--fig-mute` | per costume class `k-skeleton`, `k-mummy`, `k-werewolf`, `k-stitched` | the costume's strokes, body fill, bright part, metal, tint and quiet text |
+| `--font-pop` | Fredoka 600, then the rounded stack | headings, call, cards, placing, buttons |
+| `--font-body` | `ui-rounded`, `SF Pro Rounded`, `Hiragino Maru Gothic ProN`, `Arial Rounded MT Bold`, `system-ui`, `sans-serif` | body text |
+| `--bw` | `3px` (4px for the big stickers) | the outline's width |
+| `--shadow` | `4px 4px 0 var(--outline)` | the hard offset shadow, no blur |
+
+Pairs the page uses (`test/party.pbt.test.ts` computes each from the token values): ink on panel, ink on accent1, accent2 and accent3 (stickers), white on ground, mute on panel, mute-ground on ground, danger on panel, danger-ground on ground, white on danger, and for large display type white on ground-2 and accent2 on ground. White on accent3 is used only for large type (3:1).
+
+### Costumes
+
+`costumeSvg` adds the class `fig k-<kind>` to the drawing's root. Each shape is drawn twice: first an outline copy (`--outline`, the shape's width + 4, no `data-*`), then the coloured shape (lines and paths 1.25 times as wide as before, so that the figures are chunky; the figure's bounds still hold them inside the 3-unit margin); the outlines of a group are written before its shapes. The old `--bone`, `--plate`, `--bone-hot`, `--bone-gold`, `--bone-tint`, `--bone-mute` and the undefined `--void` become `--fig-bone`, `--fig-body`, `--fig-hot`, `--fig-gold`, `--fig-tint`, `--fig-mute` and `--outline`. The joint mapping is untouched.
+
+### Motion
+
+CSS keyframes for the pop (cards, numbers, bubbles, the bounce, the sign's flicker, the footlights); all `transform` and `opacity`. `hallround.ts` adds, to the DOM it already writes, the class `bounce` on the cheered entrant (removed after 700 ms) and confetti pieces in `#flyLayer` (removed after 3 s), never while `document.hidden` or with reduced motion. `confettiPieces(seed, n)` is a pure function of its seed.
+
+### Fonts
+
+`server.ts` serves `/fonts/<name>.woff2` from `apps/bone-classic/fonts` (`font/woff2`, one-day cache, nothing outside that folder). `apps/edge/build/assets.ts` copies the same file to `fonts/fredoka-600-latin.woff2` in `dist/edge` (Static Assets answers it without starting the Worker). `hall.html` has `<link rel="preload" as="font" type="font/woff2" crossorigin>` and a same-origin `@font-face` with `font-display: swap`.
+
+### Correctness Properties (the party look)
+
+- **H21 (the palette)** Every token above exists in `hall.html`'s `:root` as a six-digit hex; every pair the page uses is at least 4.5:1 (large display pairs 3:1); `contrast` is symmetric, at least 1 and 21 for black on white. `party.pbt.test.ts`
+- **H22 (nothing from outside)** `hall.html` and the CSS in it contain no `http(s)://` URL except an XML namespace, `@font-face` points at `/fonts/…` only, and the drawings contain no colour literal. `party.pbt.test.ts`
+- **H23 (the font is served)** `/fonts/fredoka-600-latin.woff2` answers 200 `font/woff2` on the Node server and is an entry of the edge build; a path out of the folder is 404. `font.test.ts`, `assets.pbt.test.ts`
+- **H24 (confetti)** For any seed and any count the pieces are finite, inside the box, as many as asked up to 40, and the same for the same seed; `isGoodCheer` is true exactly from 60. `party.pbt.test.ts`
+- **H25 (the scene is still whole)** H16, H19 and H20 hold unchanged for the new drawings. `scene.pbt.test.ts`
+- **H26 (still on screen)** At 390x844 and 1280x720 H18 holds with the new drawing. `e2e/hall.mjs` (needs a browser; not run by vitest)

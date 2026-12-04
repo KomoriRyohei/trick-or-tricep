@@ -87,5 +87,5 @@ The plate speaks in short labels, like a radiographer's film, and every state is
 - Staged numbers are always called staged ("house, staged", "(pose staged)", "Scores of house entrants and of athletes without a camera are staged for the show.")
 - A camera that fails gets a costume joke, then the plain words (`hall.cameraTrouble`): the joke is on the costume, never on the person's body or muscles
 - The swayed judge admits it: "Judge Echo admits it: the crowd was loud, and so were my marks."
-- Red is for refusals and "stale" only. No emoji
+- The pink-red danger tone is for refusals, "taken", "stale" and "(not shown)" only, and always with words. No emoji
 - Where this file's older tables say "microphone", "belt", "hold" or "arena", read them as history: those features are gone

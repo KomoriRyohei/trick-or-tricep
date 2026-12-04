@@ -48,6 +48,8 @@ const TYPES: Record<string, string> = {
   ".mjs": "text/javascript",
   ".wasm": "application/wasm",
   ".task": "application/octet-stream",
+  // the page's one web font (Fredoka 600, SIL OFL), from this origin (requirements 24.9)
+  ".woff2": "font/woff2",
 };
 /** Where scripts/build-site.sh puts the pose estimator's runtime (wasm) and model, relative to the repository's root. */
 const site = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "dist", "site");
@@ -69,6 +71,9 @@ async function files(res: ServerResponse, url: URL): Promise<void> {
     // /vendor/mediapipe/... and /vendor/models/... (the athlete's camera; absent until scripts/build-site.sh has run)
     const v = /^\/vendor\/(mediapipe|models)\/(.+)$/.exec(path);
     if (v) file = inside(join(site, v[1]!), v[2]!);
+    // /fonts/<name>.woff2, from this app's fonts folder and nowhere else
+    const f = /^\/fonts\/([a-z0-9-]+\.woff2)$/.exec(path);
+    if (f) file = inside(join(here, "fonts"), f[1]!);
   }
   if (!file || !(extname(file) in TYPES)) {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
@@ -78,7 +83,7 @@ async function files(res: ServerResponse, url: URL): Promise<void> {
     const data = await readFile(file);
     // The browser gets the same TypeScript sources the server and the tests use, with the types stripped.
     const body = extname(file) === ".ts" ? stripTypeScriptTypes(data.toString("utf8")) : data;
-    res.writeHead(200, { "content-type": TYPES[extname(file)]!, "cache-control": "no-store" });
+    res.writeHead(200, { "content-type": TYPES[extname(file)]!, "cache-control": extname(file) === ".woff2" ? "public, max-age=86400" : "no-store" });
     res.end(body);
   } catch {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");

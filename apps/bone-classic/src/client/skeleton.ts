@@ -510,8 +510,14 @@ export function buildSkeleton(poseId: string, pride: number, opts: BuildOptions 
   };
 }
 
-const FILLS: Record<Fill, string> = { bone: "var(--bone)", plate: "var(--plate)", dark: "var(--void)", tint: "var(--bone-tint)", hot: "var(--bone-hot)", gold: "var(--bone-gold)", none: "none" };
-const TONES: Record<Tone, string> = { hot: "var(--bone-hot)", gold: "var(--bone-gold)", void: "var(--void)", tint: "var(--bone-tint)" };
+// The party look (requirements 24.17): the costume's colours are tokens that a class on the drawing (`k-skeleton`, `k-mummy`, ...) sets in hall.html.
+const FILLS: Record<Fill, string> = { bone: "var(--fig-bone)", plate: "var(--fig-body)", dark: "var(--outline)", tint: "var(--fig-tint)", hot: "var(--fig-hot)", gold: "var(--fig-gold)", none: "none" };
+const TONES: Record<Tone, string> = { hot: "var(--fig-hot)", gold: "var(--fig-gold)", void: "var(--outline)", tint: "var(--fig-tint)" };
+/** The figures are chunky: every stroke is a quarter wider than the model says, and sits on a near-black outline copy of itself. */
+const CHUNK = 1.25;
+const sw = (w: number): number => Math.round(w * CHUNK * 100) / 100;
+/** How much wider than the stroke its outline copy is: a thin detail gets a thinner outline, so that it stays a detail. */
+const outlineExtra = (w: number): number => (w >= 2 ? 4 : 2.4);
 const GROUPS: Record<Part, "torso" | "arms" | "legs" | "head" | "jaw" | "belt"> = {
   spine: "torso",
   ribs: "torso",
@@ -536,25 +542,42 @@ const safeText = (s: string): string => s.replace(/[^A-Za-z0-9 '.\-]/g, "");
 export function renderSkeleton(model: SkeletonModel, label: string): string {
   const safe = label.replace(/[&<>"]/g, "");
   const out: Record<string, string[]> = { legs: [], torso: [], arms: [], belt: [], head: [], jaw: [] };
+  // the outline copies of each group: written before its shapes, with no data-* marks, so that every count of marks stays as it was
+  const under: Record<string, string[]> = { legs: [], torso: [], arms: [], belt: [], head: [], jaw: [] };
   const glows: string[] = [];
-  for (const e of model.ellipses) out[GROUPS[e.part]]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="1.6" fill="${FILLS[e.fill]}"${marks(e)}/>`);
+  const OUT = `stroke="var(--outline)" fill="none"`;
+  for (const e of model.ellipses) {
+    const g = GROUPS[e.part];
+    under[g]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="${sw(1.6) + outlineExtra(1.6)}" ${OUT}/>`);
+    out[g]!.push(`<ellipse cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}" transform="rotate(${e.rot} ${e.cx} ${e.cy})" stroke-width="${sw(1.6)}" fill="${FILLS[e.fill]}"${marks(e)}/>`);
+  }
   for (const s of model.paths) {
     const d = dOf(s.segs);
-    out[GROUPS[s.part]]!.push(`<path d="${d}" stroke-width="${s.w}" fill="${s.fill === "none" ? "none" : FILLS[s.fill]}"${s.bar !== undefined ? ` data-bar="${s.bar}"` : ""}${marks(s)}/>`);
+    const g = GROUPS[s.part];
+    if (s.tone !== "void") under[g]!.push(`<path d="${d}" stroke-width="${sw(s.w) + outlineExtra(s.w)}" ${OUT}/>`);
+    out[g]!.push(`<path d="${d}" stroke-width="${sw(s.w)}" fill="${s.fill === "none" ? "none" : FILLS[s.fill]}"${s.bar !== undefined ? ` data-bar="${s.bar}"` : ""}${marks(s)}/>`);
     if (s.bar !== undefined) glows.push(`<path class="glow" data-bar="${s.bar}" d="${d}" stroke-width="${s.w + 3.4}"${marks({ ...(s.fx === undefined ? {} : { fx: s.fx }), ...(s.prm === undefined ? {} : { prm: s.prm }) })}/>`);
   }
-  for (const l of model.lines) out[GROUPS[l.part]]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${l.w}"${marks(l)}/>`);
-  for (const c of model.circles) out[GROUPS[c.part]]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="1.5" fill="${FILLS[c.fill]}"${marks(c)}/>`);
+  for (const l of model.lines) {
+    const g = GROUPS[l.part];
+    if (l.tone !== "void") under[g]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${sw(l.w) + outlineExtra(l.w)}" ${OUT}/>`);
+    out[g]!.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke-width="${sw(l.w)}"${marks(l)}/>`);
+  }
+  for (const c of model.circles) {
+    const g = GROUPS[c.part];
+    under[g]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="${sw(1.5) + outlineExtra(1.5)}" ${OUT}/>`);
+    out[g]!.push(`<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke-width="${sw(1.5)}" fill="${FILLS[c.fill]}"${marks(c)}/>`);
+  }
   for (const t of model.texts) {
-    const fill = t.tone === "void" ? "var(--void)" : t.tone === "hot" ? "var(--bone-hot)" : "var(--bone-mute)";
+    const fill = t.tone === "void" ? "var(--outline)" : t.tone === "hot" ? "var(--fig-hot)" : "var(--fig-mute)";
     out[GROUPS[t.part]]!.push(`<text x="${t.x}" y="${t.y}" font-size="${t.size}" text-anchor="${t.anchor}" font-weight="${t.tone === "void" ? 700 : 400}" stroke="none" fill="${fill}"${marks(t, false)}>${safeText(t.text)}</text>`);
   }
   out.torso!.push(...glows);
-  const g = (name: string, body: string[], extra = ""): string => `<g data-g="${name}"${extra}>${body.join("")}</g>`;
+  const g = (name: string, body: string[], extra = ""): string => `<g data-g="${name}"${extra}>${[...(under[name] ?? []), ...body].join("")}</g>`;
   const head = g("head", [...out.head!, g("jaw", out.jaw!)]);
-  const plaque = `<text data-engrave x="${model.plaque.x}" y="${model.plaque.y}" text-anchor="middle" font-size="5.6" font-weight="700" stroke="none" fill="var(--void)"></text>`;
+  const plaque = `<text data-engrave x="${model.plaque.x}" y="${model.plaque.y}" text-anchor="middle" font-size="5.6" font-weight="700" stroke="none" fill="var(--outline)"></text>`;
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="${safe}" fill="none" stroke="var(--bone)" stroke-linecap="round" stroke-linejoin="round">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="${safe}" fill="none" stroke="var(--fig-bone)" stroke-linecap="round" stroke-linejoin="round">`,
     `<g data-g="fig">`,
     g("legs", out.legs!),
     g("torso", out.torso!),

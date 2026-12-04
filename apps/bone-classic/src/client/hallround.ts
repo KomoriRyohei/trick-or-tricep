@@ -6,6 +6,7 @@
  * motion nothing flies: the cards, the heads and the spot are still forms.
  */
 import { hall } from "../copy/hall.ts";
+import { confettiPieces, isGoodCheer, sweetSvg } from "../shared/party.ts";
 import { roundAt } from "../shared/round.ts";
 import { placeLine, placingHtml, placingRows } from "../shared/scene.ts";
 
@@ -26,7 +27,12 @@ const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElemen
 const esc = (s: string): string => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const reduced = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// Nothing moves while the tab is hidden (requirements 24.14): the page's CSS pauses every animation while `data-away` is set.
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => document.documentElement.toggleAttribute("data-away", document.hidden));
+
 let seen = 0;
+/** The round whose placing has had its confetti. */
+let confettiFor = -1;
 let current: RoundView | null = null;
 let skew = 0;
 let ticker: ReturnType<typeof setInterval> | null = null;
@@ -117,7 +123,11 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
   const fresh = current.cheers.filter((c) => c.seq > seen);
   if (fresh.length > 0) {
     seen = Math.max(seen, ...fresh.map((c) => c.seq));
-    for (const c of fresh) onCheer(c);
+    for (const c of fresh) {
+      onCheer(c);
+      // a cheer from the last few seconds makes its target bounce, and a good one throws confetti (a cheer from before the page opened does not)
+      if (serverNow - c.at < 6000) celebrate(c, youPlace);
+    }
   }
   $("cheerLog").innerHTML = current.cheers
     .slice(-3)
@@ -131,8 +141,21 @@ export function renderRound(round: RoundView | null | undefined, serverNow: numb
     const fav = youPlace === null ? focus : null;
     const big = placeLine(rows, fav);
     panel.hidden = false;
-    panel.innerHTML = `<h2>${hall.placingHead}</h2><p class="over">${hall.roundOver}</p>${big === "" ? "" : `<p class="big">${esc(big)}</p>`}${placingHtml(rows)}<p class="note">${hall.swayed}</p><p class="note">${hall.stagedNote}</p>`;
-  } else panel.hidden = true;
+    const html = `<h2>${hall.placingHead}</h2><p class="over">${hall.roundOver}</p>${big === "" ? "" : `<p class="big">${esc(big)}</p>`}${placingHtml(rows)}<p class="note">${hall.swayed}</p><p class="note">${hall.stagedNote}</p>`;
+    // written only when it changes, so that the numbers' pop-in does not start again at every look
+    if (panel.dataset.sig !== html) {
+      panel.dataset.sig = html;
+      panel.innerHTML = html;
+    }
+    // the placing is announced with confetti and sweets, once for each round
+    if (confettiFor !== current.n) {
+      confettiFor = current.n;
+      throwConfetti($("flyLayer"), current.n, 36);
+    }
+  } else {
+    panel.hidden = true;
+    delete panel.dataset.sig;
+  }
   paintBanner();
 
   if (ticker === null) ticker = setInterval(() => (document.hidden ? undefined : paintBanner()), 250);
@@ -158,6 +181,41 @@ export function flyWords(layer: HTMLElement, box: HTMLElement, from: { x: number
   el.style.top = `${y.toFixed(0)}px`;
   el.style.setProperty("--dx", `${(dx * 0.6).toFixed(0)}px`);
   el.style.setProperty("--dy", `${(dy * 0.6).toFixed(0)}px`);
+  // the speech bubble is tilted a few degrees, each its own way (from the cheer's number: the same cheer always leans the same way)
+  el.style.setProperty("--r", `${(((c.seq * 37) % 7) - 3) || 2}deg`);
   layer.append(el);
   setTimeout(() => el.remove(), 2800);
+}
+
+/** Confetti and sweets fall through the layer. The pieces are a pure function of the seed (`confettiPieces`). Still with reduced motion and while hidden. */
+function throwConfetti(layer: HTMLElement, seed: number, n: number): void {
+  if (reduced() || document.hidden) return;
+  const l = layer.getBoundingClientRect();
+  for (const p of confettiPieces(seed, n)) {
+    const el = document.createElement("div");
+    el.className = "bit";
+    el.innerHTML = sweetSvg(p.kind, p.colour);
+    el.style.left = `${p.x}%`;
+    el.style.width = `${p.size}px`;
+    el.style.animationDelay = `${p.delay}ms`;
+    el.style.setProperty("--dx", `${((p.dx / 100) * l.width).toFixed(0)}px`);
+    el.style.setProperty("--fall", `${(l.height + 60).toFixed(0)}px`);
+    el.style.setProperty("--rot", `${p.rot}deg`);
+    layer.append(el);
+    setTimeout(() => el.remove(), 3400);
+  }
+}
+
+/** A cheer lands: its target bounces (the cheered entrant on the seats' view, the monitor on the athlete's own), and a good one throws confetti. */
+function celebrate(c: RoundView["cheers"][number], youPlace: number | null): void {
+  const target = youPlace === null ? document.querySelector<HTMLElement>(`#seatStage .entrant[data-place="${c.place}"]`) : c.place === youPlace ? $("monitor") : null;
+  if (target) {
+    target.classList.remove("bounce");
+    // the class is put on again on the next frame, so that a second cheer starts the bounce again
+    requestAnimationFrame(() => {
+      target.classList.add("bounce");
+      setTimeout(() => target.classList.remove("bounce"), reduced() ? 2500 : 700);
+    });
+  }
+  if (isGoodCheer(c.total)) throwConfetti($("flyLayer"), c.seq, 18);
 }

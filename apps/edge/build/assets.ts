@@ -37,6 +37,9 @@ const walk = (dir: string): string[] =>
 /** Headers for every asset. (`_headers` is read by Static Assets, not served.) */
 export const HEADERS_FILE = `/*
   X-Content-Type-Options: nosniff
+
+/fonts/*
+  Cache-Control: public, max-age=86400
 `;
 
 /** Every file of dist/edge. */
@@ -76,6 +79,12 @@ export function collectEntries(repoRoot: string): Entry[] {
   const pose = join(site, "models", "pose_landmarker_lite.task");
   if (existsSync(pose)) entries.push({ path: "vendor/models/pose_landmarker_lite.task", from: pose });
 
+  // The page's one web font (requirements 24.9), served from this origin as /fonts/<name>.woff2 (Static Assets answers it without starting the Worker).
+  const fonts = join(bone, "fonts");
+  if (existsSync(fonts)) {
+    for (const file of walk(fonts).filter((f) => f.endsWith(".woff2"))) entries.push({ path: `fonts/${relative(fonts, file).split(/[\\/]/).join("/")}`, from: file });
+  }
+
   entries.push({ path: "_headers", text: HEADERS_FILE });
   return entries;
 }
@@ -94,7 +103,7 @@ export function checkEntries(entries: readonly Entry[]): string[] {
       }
     }
   }
-  for (const needed of ["index.html", "hall.html", "src/client/hall.js", "src/shared/poses.js", "src/shared/contest.js", "src/copy/hall.js", "board/board-client.js", "board/board.js"]) {
+  for (const needed of ["index.html", "hall.html", "src/client/hall.js", "src/shared/poses.js", "src/shared/contest.js", "src/copy/hall.js", "src/shared/party.js", "fonts/fredoka-600-latin.woff2", "board/board-client.js", "board/board.js"]) {
     if (!paths.has(needed)) problems.push(`${needed} is missing`);
   }
   return problems;

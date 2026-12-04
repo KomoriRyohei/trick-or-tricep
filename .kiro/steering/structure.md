@@ -13,7 +13,7 @@ packages/kit/                 # @one-baton/kit
   src/index.ts                # public API
   test/props/                 # *.pbt.test.ts (the contract tests pointed at memoryStore)
 apps/bone-classic/            # @one-baton/bone-classic (the Costume Contest hall; the folder keeps the old name)
-  hall.html                   # the page (served at / and /hall): a paper programme with the X-ray plate; the name field is the only text input
+  hall.html                   # the page (served at / and /hall): the party look (palette in `:root`, one web font from `fonts/`); the name field is the only text input
   server.ts                   # local server: static files and /api/hall/* (house judge only). State is memory, one object per contest
   src/shared/                 # pure, no DOM, run in tests and in the browser:
                               #   contest.ts (ids, lease, fence, house entrants, cool-down, poll rhythm, cameraAllowed), round.ts (the round's clock, three poses,
