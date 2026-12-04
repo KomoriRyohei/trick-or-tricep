@@ -8,7 +8,8 @@ Decisions are pure functions, and writes are one conditional transaction. Becaus
  caller ──> createBatonKit ──> decide()             … pure function. Only decides the next state and the one write
                      │
                      └──> BatonStore.commit(plan)       … if every condition holds, write everything. If any one fails, write nothing
-                             ├─ memoryStore             (tests, the local demo)
+                             ├─ memoryStore             (tests, the local server)
+                             ├─ doStore                 (Durable Object storage: the public site. See .kiro/specs/kit-callers)
                              └─ dynamoStore             (TransactWriteItems. Not verified on a real table)
  commit is ok ──> pass the not-yet-notified hops to onArrive, and clear the mark once delivered (at-least-once)
 ```

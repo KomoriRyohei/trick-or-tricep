@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "One Node process that serves Costume Contest at / and a health check at /healthz.",
+  "description": "One Node process that serves Trick or Tricep at / and a health check at /healthz.",
   "scripts": {
     "dev": "node server.ts",
     "start": "node server.ts",

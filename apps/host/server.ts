@@ -1,9 +1,9 @@
 /**
- * One Node process that serves Costume Contest, for a container behind a TLS-terminating proxy.
+ * One Node process that serves Trick or Tricep, for a container behind a TLS-terminating proxy.
  *   node server.ts        (from apps/host; HOST default 127.0.0.1, PORT default 8080)
  *
  *   /healthz      200 "ok", answered here, touches nothing else
- *   everything else  Costume Contest (/, /api/hall/*, /src/*, /fonts/*, /vendor/*), with the house judge only (there is no AI off Cloudflare)
+ *   everything else  Trick or Tricep (/, /api/hall/*, /src/*, /fonts/*, /vendor/*), with the house judge only (there is no AI off Cloudflare)
  *
  * The state is memory inside this process, so it must run as exactly one instance.
  * It speaks plain HTTP; the HTTPS that the microphone needs in the browser is the proxy's job.
@@ -68,5 +68,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(2);
   }
-  console.log(`costume contest host listening on http://${host}:${port}  (the hall at /, health at /healthz; run exactly one instance)`);
+  console.log(`Trick or Tricep host listening on http://${host}:${port}  (the hall at /, health at /healthz; run exactly one instance)`);
 }

@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 24
       - run: corepack pnpm install --frozen-lockfile
-      - name: Tests (the kit's invariants, Costume Contest, the hosts)
+      - name: Tests (the kit's invariants, Trick or Tricep, the hosts)
         run: corepack pnpm -r test
       - name: Type checks
         run: corepack pnpm -r typecheck

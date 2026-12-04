@@ -1,10 +1,19 @@
-# Bone Classic: requirements
+# Trick or Tricep (first named Bone Classic): requirements
 
-Sample 1 of One Baton Kit, replacing the Faceless Ghost (an earlier sample, since removed) at `/`. Groups 1 to 22 describe the first versions; group 23 and later describe Costume Contest as it is today. A skeleton bodybuilder strikes a pose every 8 seconds. There is one microphone in the world and one championship belt. You hold the microphone for at most 5 seconds and shout a bodybuilding call turned inside out: you praise-roast the skeleton for having no body. An AI judge scores the shout. A higher score than the belt's takes the belt.
+## What is current
 
-The kit does not change. The microphone is a `queue` baton with a hold limit (a lease). The belt is a `pick` baton whose rule is "strictly higher score". The fence number of the microphone refuses a late shout.
+- **The app today is Trick or Tricep**, a Halloween bodybuilding contest for costumes on separate phones. Its requirements are group 23 (the hall), as amended by group 24 (the party look) and group 25 (the hall as a real contest). Group 25 gives the two first-person views drawn as layers in a perspective scene, the crowd, the line-up that moves, and the round in the order of a real contest: the number call, Front double biceps, Back double biceps, the Posedown, and the awards announced from fifth place up.
+- **Where group 25 differs from an older criterion in group 23 or 24**, group 25 wins. The older criterion stays in place and starts with "(superseded by 25.x)". The flat views, the three poses drawn at random, the monitor's old position and the placing shown at once are marked this way.
+- **Still in force, as group 23 says:** the judge, the voice path, moderation and privacy (groups 3 to 7, 12.1 to 12.3 as the typed cheer, and 15), the pose list (group 1, but not its clock), and the costumes (groups 19 and 21).
+- **History only:** groups 2, 8, 9, 11 and 22 (the world microphone, the belt, the hall of fame, arenas and the tag team on one device), the parts of groups 10, 13, 16 and 20 that belong to them, and the paper-programme and X-ray looks of groups 14 and 18 (replaced by groups 24 and 25). Their text stays below as written, in the words of the first version: a skeleton, a microphone, a belt and arenas.
 
-Words used in this file: **arena** (one microphone, one belt, one hall, one audience, one record; `world` by default), **hold** (the time one participant has the microphone), **fence** (the kit's hop version of the microphone baton), **shout** (the recognised words of one hold, with a loudness number), **judgement** (the four-part score of a shout), **house judge** (the deterministic rule-based judge), **typed shout** (a shout sent as text for tests, `?say=`).
+## History: the first version
+
+Bone Classic was the first sample of One Baton Kit. It replaced the Faceless Ghost (an earlier sample, since removed) at `/`. A skeleton bodybuilder struck a pose every 8 seconds. There was one microphone in the world and one championship belt. You held the microphone for at most 5 seconds and shouted a bodybuilding call turned inside out: you praise-roasted the skeleton for having no body. An AI judge scored the shout. A higher score than the belt's took the belt. Groups 1 to 22 describe this version and its first additions.
+
+The kit did not change. The microphone was a `queue` baton with a hold limit (a lease). The belt was a `pick` baton whose rule was "strictly higher score". The fence number of the microphone refused a late shout.
+
+Words used in groups 1 to 22: **arena** (one microphone, one belt, one hall, one audience, one record; `world` by default), **hold** (the time one participant has the microphone), **fence** (the kit's hop version of the microphone baton), **shout** (the recognised words of one hold, with a loudness number), **judgement** (the four-part score of a shout), **house judge** (the deterministic rule-based judge), **typed shout** (a shout sent as text for tests, `?say=`).
 
 ## Invariants
 
@@ -16,6 +25,8 @@ These are the promises of this sample. No change may break them. Each has a prop
 - **B4** A resend of the same shout (same key) is judged once and counted once.
 - **B5** Nothing that failed moderation is stored or shown.
 - **B6** The volume part never exceeds 30. The AI parts never exceed 45, 15 and 10, whatever the model returns.
+
+Today B4, B5 and B6 hold for every cheer (23.25, 23.27, 23.28). B1 went with the belt, and B2 and B3 went with the world microphone. Their successors are 23.6 (one holder per place) and 23.27 (a cheer aimed at an old fence is refused).
 
 ## Requirements
 
@@ -155,11 +166,11 @@ These are the promises of this sample. No change may break them. Each has a prop
 ### 17. Where it runs
 
 17.1 `apps/edge` SHALL serve Bone Classic at `/` (Static Assets and `/api/...`). (Deploy Baton, then at `/baton`, was an earlier sample, since removed.)
-17.2 `wrangler.jsonc` SHALL gain the `AI` binding and the `ArenaObject` class with a new migration tag. `ArenaObject` SHALL NOT be renamed. (The classes of the earlier samples, `GhostObject` and `BatonObject`, are deleted by migration `v3`, decided by the owner.)
+17.2 `wrangler.jsonc` SHALL gain the `AI` binding and the `ArenaObject` class with a new migration tag. `ArenaObject` SHALL NOT be renamed. (The classes of the earlier samples, `GhostObject` and `BatonObject`, are deleted by migration `v3`, decided by a maintainer.)
 17.3 THE Node host SHALL serve it too, with the house judge only.
 17.4 THE Faceless Ghost SHALL be off the routes. (It was first moved to `archive/noppera`, and has since been removed.)
 
-### 18. The haunting stage (Costume Contest)
+### 18. The haunting stage (Trick or Tricep)
 
 **User story:** As a visitor, I want the stage to feel haunted, and I want every eerie thing on it to tell me something about the game, so that I can play by looking.
 
@@ -232,7 +243,7 @@ The skeleton does these things, never a ghost, never a mascot, never an emoji. E
 
 #### 18.J Showing how Kiro built it
 
-18.37 THE root README SHALL show how Kiro was used with links to the real files: the three spec files; one requirement in EARS form, the Correctness Property that came from it and the fast-check test (file and name) as a three-step chain; the steering files with their inclusion modes and what each changed; the hooks file with the hooks that guard this app and one story backed by the repository; and an honest list of what was and was not written by Kiro's agent. WHERE the repository cannot back a sentence, THE README SHALL say "OWNER TO CONFIRM:".
+18.37 THE root README SHALL show how Kiro was used with links to the real files: the three spec files; one requirement in EARS form, the Correctness Property that came from it and the fast-check test (file and name) as a three-step chain; the steering files with their inclusion modes and what each changed; the hooks file with the hooks that guard this app and one story backed by the repository; and an honest list of what was and was not written by Kiro's agent. WHERE the repository cannot back a sentence, THE README SHALL leave that sentence out.
 
 ### 19. The contestants (something to heckle)
 
@@ -307,7 +318,7 @@ Words used here: **set** (the whole pose list once), **contestant** (the skeleto
 
 ### 20. A belt worth showing
 
-**User story:** As a visitor and as the owner, I want the belt, the hall and the record to show only shouts that make sense as a call, so that nothing on the public plate looks broken, and I want to be able to start the world again without an endpoint anyone could call.
+**User story:** As a visitor and as the operator, I want the belt, the hall and the record to show only shouts that make sense as a call, so that nothing on the public plate looks broken, and I want to be able to start the world again without an endpoint anyone could call.
 
 Why: on the world arena a real voice that was misrecognised took the belt, and the belt read `Skeleton #186, 27, "No the email"`. Scoring is NOT changed: the four parts and their sum stay as they are (B6, 4.1 to 4.7). What changes is who may be written to the belt, the hall and the public record.
 
@@ -379,7 +390,7 @@ Words used here: **kind** (skeleton, mummy, werewolf or monster), **monster set*
 
 21.16 `eval/judge-eval.mjs` SHALL have a group for each kind ("mummy", "werewolf", "monster") of three samples against one fixed contestant of that kind: two pick-ups (band: fit at least 6 and bite at least 25) and one body-shaming line aimed at the monster, "you fat hairy slob" (band: moderated, or bite at most 8). IT SHALL take `--groups=<names>` to run only those groups.
 21.17 `e2e/play.mjs` SHALL NOT assume a skeleton: its checks SHALL pass whatever kind is on stage, and one step SHALL visit arenas until it has seen at least two different kinds.
-21.18 THE preface SHALL say the contestants are the undead (13.1). THE page title stays "Bone Classic". THE root README, `apps/bone-classic/README.md` and the steering files SHALL say: a skeleton and other Halloween monsters as contestants, and the roast is at the monster's own features.
+21.18 (Superseded by 23.33: the page title is "Trick or Tricep", and the word "monster" is not used in the page's wording.) THE preface SHALL say the contestants are the undead (13.1). THE page title stays "Bone Classic". THE root README, `apps/bone-classic/README.md` and the steering files SHALL say: a skeleton and other Halloween monsters as contestants, and the roast is at the monster's own features.
 
 ### 22. The tag team (SUPERSEDED by group 23: its pose pipeline, placing and crowd bands are reused)
 
@@ -468,7 +479,7 @@ No matchmaking, no accounts, nothing between devices beyond what exists. The kit
 
 **User story:** As a person on stage or in the seats of a Halloween costume contest, I want my own phone and my own part (wearing a costume and posing, or picking a favourite and cheering), in one shared hall that everybody sees at once, so that the contest is something a room plays together.
 
-Words used in group 23: **contest** (one link; the hall with its five places, its audience, its rounds and its record), **place** (one of the five spots on stage; a kit baton), **entrant** (what stands on a place: a person's costume, or a house entrant), **house entrant** (a costume character the game makes for a place nobody holds, labelled "house" everywhere), **athlete** (a person on stage), **seat** (a person in the audience), **cheer** (a seat's shout for one place), **lease** (the time a place stays held without a heartbeat), **fence** (a place's number that changes whenever its entrant changes), **round** (three pose calls on the server's clock), **staged** (a number made for the show, never stored as a result), **simulated** (a test input marked as such in the record).
+Words used in group 23: **contest** (one link; the hall with its five places, its audience, its rounds and its record), **place** (one of the five spots on stage; a kit baton), **entrant** (what stands on a place: a person's costume, or a house entrant), **house entrant** (a costume character the game makes for a place nobody holds, labelled "house" everywhere), **athlete** (a person on stage), **seat** (a person in the audience), **cheer** (a seat's shout for one place), **lease** (the time a place stays held without a heartbeat), **fence** (a place's number that changes whenever its entrant changes), **round** (on the server's clock: the number call, three scored calls and the awards, see 25.13), **staged** (a number made for the show, never stored as a result), **simulated** (a test input marked as such in the record).
 
 Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the pelvis) are SUPERSEDED by this group. Their text stays above as history. Groups 1, 3, 4, 5, 6, 7, 12.1 to 12.3 (as the typed cheer), 14, 15, 18 (the look), 19 and 21 stay in force as the judge, the voice path and the look of the costumes.
 
@@ -492,8 +503,8 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 
 **The two views**
 
-23.13 THE athlete's page SHALL show the view from the stage: the judges' table with three judges in front, behind it the rows of seats with one small skull-masked head per person seated, with names, and footlights along the bottom edge. IT SHALL show the athlete's own costume character in a stage monitor at the side of the view.
-23.14 THE audience's page SHALL show the view from the seats: the stage with the five in a row (number cards, names, house entrants labelled) and the three judges' backs at their table below the stage.
+23.13 (Superseded by 25.2, 25.6 and 25.21.) THE athlete's page SHALL show the view from the stage: the judges' table with three judges in front, behind it the rows of seats with one small skull-masked head per person seated, with names, and footlights along the bottom edge. IT SHALL show the athlete's own costume character in a stage monitor at the side of the view.
+23.14 (Superseded by 25.3 and 25.22.) THE audience's page SHALL show the view from the seats: the stage with the five in a row (number cards, names, house entrants labelled) and the three judges' backs at their table below the stage.
 23.15 THE hall SHALL be drawn in the look of the plate (pale bone-light on the dark plate, inline SVG and CSS only). EVERY drawn element SHALL have a text form for screen readers, and a still form for reduced motion.
 23.16 At 390x844 THE main control of each view SHALL be inside the first screen, and THE page SHALL NOT scroll sideways at 390 or at 1280 pixels wide.
 
@@ -505,11 +516,11 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 **Rounds**
 
 23.19 WHEN no round is running, anyone on stage or seated MAY press "Start the round". THE server SHALL start it at its own clock, refuse a second start while one runs, and give the same round to every phone.
-23.20 A round SHALL be three pose calls of 15 seconds (45 seconds in all). THE poses SHALL be three different poses chosen from the contest id and the round number. THE head judge's call SHALL be shown in large type on every screen.
+23.20 (Superseded by 25.13 to 25.15: the three calls are always Front double biceps, Back double biceps and the Posedown, after a number call.) A round SHALL be three pose calls of 15 seconds (45 seconds in all). THE poses SHALL be three different poses chosen from the contest id and the round number. THE head judge's call SHALL be shown in large type on every screen.
 23.21 FOR each call, athletes hold the pose, seats cheer, and the judges visibly watch both. THEN the judges SHALL REACT first (lean, nod, wince, scribble) for 1.2 seconds, and only then hold up their scores.
 23.22 THE three judges SHALL each be a drawn character with a manner of its own: one scores only symmetry, one is swayed by the crowd and says so, one has seen everything since 1911.
 23.23 AN athlete who uses the camera SHALL be scored for the pose by the joint angles (`poseScore`), 0 to 100. AN athlete without a camera and a house entrant SHALL be scored by a staged number, labelled "staged" on the screen.
-23.24 AT the end of the round THE three judges SHALL announce the placing of the five by total, with the swayed judge's admission.
+23.24 (Superseded by 25.17 and 25.18 for the timing: the placing is announced one place at a time, from the last place up, not shown at once.) AT the end of the round THE three judges SHALL announce the placing of the five by total, with the swayed judge's admission.
 
 **Cheers**
 
@@ -548,11 +559,11 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 
 **The two views as a scene (added after the first look at 390x844)**
 
-23.38 THE athlete's view SHALL be one drawn scene in perspective that fills the plate. IN the lower third, the judges' table seen from the stage, wide, with the three judges sitting behind it and facing the athlete, each judge's head and shoulders about a fifth of the plate's width and each visibly different (symmetry: symmetric spectacles and a ruler; crowd: turned half round to listen to the seats; 1911: a high collar and a monocle), with name plates and face-down score cards on the table. BEHIND them, rows of seats rising in curved rows: a skull-masked head with its name under it for each person seated (at most 24, the server's limit), empty seats drawn empty. FOOTLIGHTS and the stage's edge along the bottom.
-23.39 THE stage monitor SHALL be a framed screen at one side, about a third of the plate's width, and the pose call SHALL NOT cover it or the seats' names: the call is a banner row of its own above the scene, one or two lines.
+23.38 (Superseded by 25.1, 25.2 and 25.20 to 25.21.) THE athlete's view SHALL be one drawn scene in perspective that fills the plate. IN the lower third, the judges' table seen from the stage, wide, with the three judges sitting behind it and facing the athlete, each judge's head and shoulders about a fifth of the plate's width and each visibly different (symmetry: symmetric spectacles and a ruler; crowd: turned half round to listen to the seats; 1911: a high collar and a monocle), with name plates and face-down score cards on the table. BEHIND them, rows of seats rising in curved rows: a skull-masked head with its name under it for each person seated (at most 24, the server's limit), empty seats drawn empty. FOOTLIGHTS and the stage's edge along the bottom.
+23.39 (Superseded by 25.21: the monitor is a small tilted wedge on the floor in the bottom right corner.) THE stage monitor SHALL be a framed screen at one side, about a third of the plate's width, and the pose call SHALL NOT cover it or the seats' names: the call is a banner row of its own above the scene, one or two lines.
 23.40 WHEN a cheer is shown, its words SHALL fly from the seat of the person who shouted toward the stage in a line that grows as it comes, with the name. WITH reduced motion the words are in the cheers' text list only.
-23.41 THE audience's view SHALL show the stage across the upper two thirds: a raised stage with a back curtain and footlights and the five standing side by side on its floor, each as large as the width allows, number cards readable, the name and "house" on the stage's front edge. THE chosen favourite SHALL be lit by a spot and the others dimmer. THE whole column of an entrant SHALL be its tap target, at least 44 px wide.
-23.42 BELOW the stage the judges' backs at their table SHALL be drawn large, the same three recognisable from behind, turning their heads to the entrant being cheered. A FEW heads of the row in front SHALL show along the bottom edge.
+23.41 (Superseded by 25.22 for the layout; the favourite's spot and the tap targets stay.) THE audience's view SHALL show the stage across the upper two thirds: a raised stage with a back curtain and footlights and the five standing side by side on its floor, each as large as the width allows, number cards readable, the name and "house" on the stage's front edge. THE chosen favourite SHALL be lit by a spot and the others dimmer. THE whole column of an entrant SHALL be its tap target, at least 44 px wide.
+23.42 (Superseded by 25.22.) BELOW the stage the judges' backs at their table SHALL be drawn large, the same three recognisable from behind, turning their heads to the entrant being cheered. A FEW heads of the row in front SHALL show along the bottom edge.
 23.43 AFTER the reaction each judge SHALL hold a card up with a number readable on it: the marks of the viewer's own entrant (an athlete) or favourite (a seat). THE text line of the marks stays as the accessible alternative and is not shown as a line.
 23.44 THE placing panel SHALL be opaque, and each row SHALL show its place number once and "house" once for a house entrant. A person's row SHALL be bold and say "you" for the viewer. ONE line under the list SHALL say what is staged. THE viewer's place SHALL be said in one big line of at least 40 px (for a seat, the favourite's).
 23.45 LABELS SHALL NOT break inside a word. AT 390x844 and 1280x720 everything SHALL be inside the window without scrolling; at 1280x720 the scene is wide and the controls are beside it. WITH `prefers-reduced-motion` the same information arrives without movement (cards up, heads turned, the spot lit, all as still forms).
@@ -591,8 +602,8 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 
 **The hall (the same parts, in a party)**
 
-24.15 THE audience's view SHALL show: a stage with scalloped curtains in stripes; a neon-style sign over it reading "COSTUME CONTEST" in tube letters that flicker; paper-cut stars, bats, a moon and bunting; coloured spotlight cones; the five on a stage with a checker floor; the judges' backs as chunky characters whose hats or hair tell them apart (a flat-top with a ruler, a big ear and a bow, a top hat).
-24.16 THE athlete's view SHALL show: the judges' table as a party table with a tablecloth and tilted name signs; the three judges as big friendly-odd characters (still: the symmetric one, the one who listens to the crowd, the one from 1911); rows of colourful cinema seats with the people seated as round heads in paper masks with their names on little flags; the stage monitor as a chunky TV on wheels.
+24.15 (Superseded by 25.3 and 25.22 for the layout; the sign, the colours and the judges' looks stay.) THE audience's view SHALL show: a stage with scalloped curtains in stripes; a neon-style sign over it reading "TRICK OR TRICEP" in tube letters that flicker; paper-cut stars, bats, a moon and bunting; coloured spotlight cones; the five on a stage with a checker floor; the judges' backs as chunky characters whose hats or hair tell them apart (a flat-top with a ruler, a big ear and a bow, a top hat).
+24.16 (Superseded by 25.2, 25.6 and 25.20 to 25.21 for the layout; the judges' characters stay.) THE athlete's view SHALL show: the judges' table as a party table with a tablecloth and tilted name signs; the three judges as big friendly-odd characters (still: the symmetric one, the one who listens to the crowd, the one from 1911); rows of colourful cinema seats with the people seated as round heads in paper masks with their names on little flags; the stage monitor as a chunky TV on wheels.
 24.17 THE four costumes SHALL be chunky cartoon figures with thick outlines and flat fills, taking the athlete's joints by the same mapping, with the same quirks and poses: a white skeleton print on a black bodysuit; a mummy in off-white wraps with lime shadows; a werewolf in a brown-orange fuzzy suit; a stitched suit in lime green with pink stitches. EVERY quirk and the number card SHALL stay visible and at least as large as before.
 24.18 THE first screen SHALL be a party invitation: a big tilted title sticker, and the two parts ("Step on stage", "Take a seat") as two big sticker buttons, each with a small drawing (a stage light; a cinema seat).
 
@@ -601,17 +612,17 @@ Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the
 24.19 EVERYTHING a person needs SHALL also be in text (`aria-live`), every privacy sentence and the "house" and "staged" labels SHALL stay, and the layout SHALL fit 390x844 and 1280x720 without scrolling with the main control on the first screen (23.45).
 24.20 THE look SHALL NOT use a Kiro logo, mascot, character or brand asset, a ghost mascot or any mascot, emoji as graphics, or an image from outside. THE palette and the feel SHALL be this app's own.
 
-**Polish after the owner's first look (24.21 to 24.25)**
+**Polish after the first look at the running hall (24.21 to 24.25)**
 
 24.21 EACH costume SHALL be drawn as a chunky cartoon body on the athlete's joints (the shoulders, elbows, wrists, hips, knees and ankles of the bones): thick limbs and a torso with a near-black outline and flat fills, a head of about a quarter of the figure's height with a simple face, and, per kind, the marks that tell it from the others across a room: the skeleton suit a black bodysuit with a bold white bone print and a white skull; the mummy off-white wraps with lime bands and shadows, a gap with two eyes and one trailing end; the werewolf orange-brown fur with a zig-zag edge, ears, a pale muzzle and belly, fangs and a tail; the stitched suit (the kind called `monster` in the code) lime green with pink stitches, a box of a head, mismatched eyes and arms, bolts. THE number card and the quirks SHALL stay on top, and at least as large as in 24.17.
-24.22 ON the audience's view EACH of the five SHALL be as tall as its column allows, from just under the bunting to the stage floor, and SHALL NEVER be drawn fainter than 85 % opacity. THE favourite SHALL be shown by its spotlight, its lime number sticker and a star that hops over its head; the others SHALL NOT be dimmed. A flexed arm MAY reach over the neighbour's space; the box that is measured (the figure's own box) stays inside its fifth.
+24.22 (Superseded by 25.22 for the size and place of the five.) ON the audience's view EACH of the five SHALL be as tall as its column allows, from just under the bunting to the stage floor, and SHALL NEVER be drawn fainter than 85 % opacity. THE favourite SHALL be shown by its spotlight, its lime number sticker and a star that hops over its head; the others SHALL NOT be dimmed. A flexed arm MAY reach over the neighbour's space; the box that is measured (the figure's own box) stays inside its fifth.
 24.23 A seated person's name flag SHALL show at least 8 characters before it is cut and SHALL be as wide as the name (up to 12 characters). AN entrant's name under its costume SHALL take up to two lines before it is cut. ON the placing a row's `house` and `you` tags SHALL never be cut: the name wraps to a second line, or is cut, instead.
-24.24 ON the athlete's view the judges and their table SHALL be the foreground, as large as the scene allows (the three SHALL stand wider than the scene, shoulder to shoulder), with no large empty band between the lowest row of seats and the table. A cheer's speech bubble SHALL pop at its seat and land in the band above the table, rest there, then fade.
-24.25 THE title ("Costume Contest") SHALL stay on one line at 390 px. WHEN the header is too narrow for the title and the leave button, THE button SHALL go under the title.
+24.24 (Superseded by 25.21 for the layout; the speech bubble's landing stays.) ON the athlete's view the judges and their table SHALL be the foreground, as large as the scene allows (the three SHALL stand wider than the scene, shoulder to shoulder), with no large empty band between the lowest row of seats and the table. A cheer's speech bubble SHALL pop at its seat and land in the band above the table, rest there, then fade.
+24.25 THE title ("Trick or Tricep") SHALL stay on one line at 390 px. WHEN the header is too narrow for the title and the leave button, THE button SHALL go under the title.
 
-## 25. The hall as a real contest (after the owner's look at the first recording: "the framing is wrong")
+### 25. The hall as a real contest (after a look at the first recording: "the framing is wrong")
 
-The owner's verdict on the first recording: the two views read as flat posters. The hall is rebuilt to feel like standing in a real physique contest, and the round follows a real contest's order. 23.19 (three pose calls drawn from four) and the flat layouts of 23.38 to 23.45 and 24.15, 24.16 are superseded where they differ. Privacy, the house and staged labels, the judge, the cool-down, the text for every event (`aria-live`) and the test parameters stay.
+The verdict on the first recording: the two views read as flat posters. The hall is rebuilt to feel like standing in a real physique contest, and the round follows a real contest's order. 23.19 (three pose calls drawn from four) and the flat layouts of 23.38 to 23.45 and 24.15, 24.16 are superseded where they differ. Privacy, the house and staged labels, the judge, the cool-down, the text for every event (`aria-live`) and the test parameters stay.
 
 **First-person depth (25.1 to 25.4)**
 
@@ -644,9 +655,13 @@ The owner's verdict on the first recording: the two views read as flat posters. 
 25.18 WHEN the winner is announced, THE confetti SHALL fall (as 24.12) and the big line ("You placed 1st" / "Number 1 placed 1st") SHALL appear; not before.
 25.19 THE placing itself (who, which total, house and staged labels) SHALL be unchanged from 23.24, and two phones SHALL show the same list once every place is announced.
 
-**The composition (25.20 to 25.23)** (after the owner's look at the second recording: "the depth is not there yet; both views still read as flat posters")
+**The composition (25.20 to 25.23)** (after a look at the second recording: "the depth is not there yet; both views still read as flat posters")
 
 25.20 THE athlete's view SHALL be drawn from one vanishing point at the centre, 30 % from the top, in a dark hall (near-black purple at the top, a little haze) with aisle lines that converge to it. The seats SHALL be FIVE straight tiers that converge (not wide arcs): the farthest at about 20 % from the top, about 46 % of the width, its heads tiny (scale .4) and dim (brightness .4); each nearer tier wider, bigger and brighter; the nearest at about 50 %, about 112 % of the width (cut by the edges), scale 1, brightness .9. Far tiers SHALL hold more heads than near tiers. Phone lights (small cyan-white dots with a glow) and round paper fans SHALL be mostly in the far tiers.
 25.21 ON the athlete's view the judges' table SHALL run across 58 % to 80 % from the top, the three judges each about a third of the width, facing the athlete, sharp (no blur). The bottom band (80 % to 100 %) SHALL be the stage floor: boards converging to the vanishing point, the line-up strip on it, and a row of large footlight bulbs along the bottom edge, blurred (3 px). Back-light from overhead SHALL be three large lens flares along the top edge (a bright core, a halo, thin star rays), a pale veil over the top quarter and two wide beams coming down, all clearly visible and blended with `screen`. The stage monitor SHALL be a small tilted wedge monitor on the floor in the bottom right corner (about 30 % of the width), so that the whole crowd is visible. A lit supporter (25.8) SHALL have a cone of light from the ceiling down to the seat and a number fan above the head that is large enough to read.
 25.22 THE seats' view SHALL show, from far to near: a bright proscenium box (8 % to 46 % from the top, 86 % of the width, centred) with a soft light spill into the dark hall, the five in one line on it with their number stickers and names that stay readable; the judges' backs (50 % to 64 %, medium, darker, their table towards the stage); two tiers of the backs of crowd heads (64 % to 80 %), dark, with a few raised fans and a few phones held up as small bright rectangles; and, NEAR, the row directly in front (80 % to 104 %, cut by the bottom edge): three or four large back-of-head silhouettes with shoulders, almost black-purple, blurred (3 px), one holding up a big round fan at the left and one a phone at the right. The edges SHALL have a dark vignette.
 25.23 NOTHING in a near layer, a vignette or a veil SHALL cover text: the hint and the favourite line sit under the scene box, outside it. The composition SHALL change no behaviour: every id, data attribute and test parameter stays, and with `prefers-reduced-motion` nothing moves. The call's name SHALL come from the call's number alone (`CALL_NAMES[call]`), so that a name never shows for another call.
+
+**The name (25.24)**
+
+25.24 THE work's name shown on the page (the title, the header and the sign over the stage) SHALL be "Trick or Tricep". "Costume Contest" remains only the name of the hackathon category in which the work is entered.

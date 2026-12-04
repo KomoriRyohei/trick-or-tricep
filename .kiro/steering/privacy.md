@@ -7,14 +7,14 @@ Participants stay anonymous. Nothing about a body, a face or a voice is kept: a 
 
 - A participant ID is a random string made in the browser (it can also be set with `?me=` so one machine can try several people). Real names, emails, phone numbers, IP addresses and User-Agent strings are not stored. They are not logged either
 - A name is the optional name field of the hall (letters, digits and a few marks, at most 20 characters, checked against the fixed word list; empty or refused means "Guest #<number>"). It is the only free text a visitor types
-- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). Costume Contest stores no place
+- The browser geolocation API (`navigator.geolocation`) is not used. When a place is shown, it goes no finer than the city estimated by the serving origin, and latitude and longitude are rounded to one decimal place (the kit's `sanitizePlace`, INV-7). Trick or Tricep stores no place
 
 ## What leaves a phone in the hall (`apps/bone-classic`)
 
 
 | From | What | Limits |
 |---|---|---|
-| A seat | a random id, a name, the recognised words, one loudness number, the place and fence the cheer was aimed at | words at most 400 characters, cut to 140 for the judge; loudness 0 to 100 |
+| A seat | a random id, a name, the favourite place (its number, or none), the recognised words, one loudness number, the place and fence the cheer was aimed at | words at most 400 characters, cut to 140 for the judge; loudness 0 to 100 |
 | A stage phone | a random id, a name, a costume, a heartbeat, 12 joint points and one head tilt, one pose score | joint numbers: 24 whole numbers 0 to 100 and a tilt -40 to 40; at most twice a second per place; pose score 0 to 100 |
 
 The server rejects any other key in a request body, and drops (never stores) a pose that is the wrong shape or comes too soon.
@@ -25,10 +25,10 @@ The server rejects any other key in a request body, and drops (never stores) a p
 - Our code never records: no `MediaRecorder`, no audio blob, no raw samples kept, no upload of audio, nothing stored. The microphone stream feeds only a Web Audio analyser (`getUserMedia({ audio })` in `src/client/voice.ts`, the one allowed use) and is stopped as soon as the shout ends
 - Loudness is measured on the device: about one second of the room's level first, then the peak and average of the shout above that level. Only a number from 0 to 100 is sent
 - Sounds that did not become words score 0: no text, no score, no judge call
-- A cheer that fails moderation (the fixed word list, or the AI judge's own moderation) or is not a call scores 0, is shown to nobody but its shouter ("(not shown)"), and is not stored, cached, relayed or written to the record. Only a SHOWN cheer is stored (for the round's placing and the flying words), with its shouter's name and the words cut to 140 characters
+- A cheer that fails moderation (the fixed word list, or the AI judge's own moderation) or is not a call scores 0, is shown to nobody but its shouter ("(not shown)"), and is not stored, cached, relayed or written to the record. Only a SHOWN cheer is stored (for the round's placing and for the words that pop out of the shouter's seat), with its shouter's name and the words cut to 140 characters
 - The AI judge (Workers AI) receives the cut words as delimited data and the pose's name and the entrant's costume facts. It receives no id, no name and no number from the device
 - The record shows names, scores and fences, never ids. It keeps the last 30 lines
-- The audience (who is here), the heartbeats and the latest pose of each place are memory in the contest's object. They are not written to storage, and a pose is forgotten when its place is freed
+- The audience (who is here, in which seat, and each seated person's favourite place), the heartbeats and the latest pose of each place are memory in the contest's object. They are not written to storage, and a pose is forgotten when its place is freed
 - A typed cheer (`?say=`) and a simulated pose (`?pose=auto`) are allowed in any contest (there is no world arena any more) and are marked `typed (test)` and `simulated pose (test)` in the record. The server cannot prove a voice or a camera: an honest limit, written in the spec (23.35)
 
 ### The camera (the athlete's joints)

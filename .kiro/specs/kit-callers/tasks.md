@@ -2,7 +2,7 @@
 
 ## Overview
 
-New files in `packages/kit`; edits only to `src/index.ts`, `package.json` and `README.md`. No existing kit test changes. The hook `kit-invariants-on-save` runs the kit's tests on every save, so write each test with its module. The agent that wrote this could not run tests; the owner runs them.
+New files in `packages/kit`; edits only to `src/index.ts`, `package.json` and `README.md`. No existing kit test changes. The hook `kit-invariants-on-save` runs the kit's tests on every save, so write each test with its module. The agent that wrote this could not run tests; a maintainer runs them.
 
 ## Tasks
 
@@ -13,7 +13,7 @@ New files in `packages/kit`; edits only to `src/index.ts`, `package.json` and `R
     - _Requirements: 1.1 to 1.6, 2.1 to 2.9, 3.1, 4.1 to 4.3, 7.1, 7.3_
   - [x] 1.3 `test/props/caller-auth.pbt.test.ts` (C1 to C8) and `test/caller-auth.test.ts` (examples)
     - **Validates: Requirements 1 to 6**
-  - [ ] 1.4 Break it and check, one way at a time (owner): MAC against the first secret only (C5), `>` for expiry (C4), scoped id without the team (C6), `mayTouch` ignoring scope (C8)
+  - [ ] 1.4 Break it and check, one way at a time (maintainer): MAC against the first secret only (C5), `>` for expiry (C4), scoped id without the team (C6), `mayTouch` ignoring scope (C8)
     - _Requirements: 3.1, 4.1, 6.3, 5.2_
 
 - [x] 2. The Durable Object store in the kit
@@ -28,5 +28,5 @@ New files in `packages/kit`; edits only to `src/index.ts`, `package.json` and `R
   - [x] 3.2 `packages/kit/README.md`: the API, an eight-line example, the limits
     - _Requirements: 3.3, 9.3_
 
-- [ ] 4. Checkpoint (owner): `corepack pnpm -r test`, `corepack pnpm -r typecheck` (the Worker typecheck is part of `@one-baton/edge`), and `git diff --stat f5b1502^ HEAD -- packages/kit/src packages/kit/test` lists only added files
+- [ ] 4. Checkpoint (maintainer): `corepack pnpm -r test`, `corepack pnpm -r typecheck` (the Worker typecheck is part of `@one-baton/edge`), and `git diff --stat f5b1502^ HEAD -- packages/kit/src packages/kit/test` lists only added files
     - _Requirements: 9.1, 9.2_

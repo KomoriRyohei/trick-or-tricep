@@ -18,4 +18,4 @@ For details, see INV-1 to INV-8 in `.kiro/specs/one-baton-kit/requirements.md`.
 Procedure for changes:
 - After changing `decide.ts`, `kit.ts`, or `store/*`, run the PBT (`corepack pnpm --filter @one-baton/kit test:pbt`) before moving on (the hook `kit-invariants-on-save` runs it on every save)
 - When the PBT finds a counterexample, first keep its steps as-is in an example-based test, then fix the code
-- To change an invariant itself, change requirements.md before the code, and confirm with the owner
+- To change an invariant itself, change requirements.md before the code, and confirm with a maintainer

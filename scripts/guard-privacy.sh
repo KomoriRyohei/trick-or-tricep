@@ -3,7 +3,7 @@
 # A body leaves the device as joint numbers only, and the voice leaves it as words and one loudness number (.kiro/steering/privacy.md).
 # Run by a Kiro hook after every save under apps/, and by CI.
 #
-# What is NOT a failure on purpose: `getUserMedia({ audio })` and an AnalyserNode (`getByteTimeDomainData`). Costume Contest needs
+# What is NOT a failure on purpose: `getUserMedia({ audio })` and an AnalyserNode (`getByteTimeDomainData`). Trick or Tricep needs
 # them to measure how loud the room and the shout are, on the device; only a number leaves. Nothing here may keep the samples:
 # the patterns below catch every way to record them (MediaRecorder, a stream destination, a script processor or worklet, raw
 # channel data, decoded audio, a Blob, a file, a form) and every way to send them (a WebSocket, a beacon, a peer connection, a

@@ -10,7 +10,7 @@ export const COSTUME: Record<string, { suit: string; short: string; flaw: string
 };
 
 export const hall = {
-  title: "Costume Contest",
+  title: "Trick or Tricep",
   tagline: "A Halloween bodybuilding contest for costumes. One link is one contest. Step on stage in a costume, or take a seat and cheer.",
   shareHead: "Share this contest",
   shareHint: "Send this link to the people who will play. Everyone who opens it joins the same hall.",

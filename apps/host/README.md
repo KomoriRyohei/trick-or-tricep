@@ -1,11 +1,11 @@
 # @one-baton/host
 
-One Node process that serves Costume Contest:
+One Node process that serves Trick or Tricep:
 
 | Path | Served by |
 |---|---|
 | `GET /healthz` | the host itself: `200 ok` |
-| everything else | Costume Contest (`/`, `/api/hall/*`, `/src/*`, `/fonts/*`, `/vendor/*`), with the house judge only: there is no AI off Cloudflare |
+| everything else | Trick or Tricep (`/`, `/api/hall/*`, `/src/*`, `/fonts/*`, `/vendor/*`), with the house judge only: there is no AI off Cloudflare |
 
 ```
 corepack pnpm --filter @one-baton/host dev      # http://127.0.0.1:8080

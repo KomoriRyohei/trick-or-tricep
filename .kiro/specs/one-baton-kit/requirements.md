@@ -136,12 +136,12 @@ This document matches the implementation (`packages/kit`). Whatever is not built
 
 ### Requirement 10: Swappable store
 
-**User Story:** As a developer, I want to run the same kit in memory for tests and on DynamoDB in production.
+**User Story:** As a developer, I want to run the same kit in memory for tests and on a durable store (Durable Object storage or DynamoDB) in production.
 
 #### Acceptance Criteria
 
 1. THE Kit SHALL keep the decision (working out the next state) separate from the store, and SHALL touch the store only through the `BatonStore` interface.
-2. THE Kit SHALL make the memory `BatonStore` and the DynamoDB `BatonStore` pass the same contract tests (the INV-1 to INV-8 properties).
+2. THE Kit SHALL make the memory `BatonStore`, the Durable Object `BatonStore` and the DynamoDB `BatonStore` pass the same contract tests (the INV-1 to INV-8 properties). The DynamoDB store is written but has never run against a real table.
 3. WHERE a user builds their own store, THE Kit SHALL publish the contract tests so the same properties can be checked with `runStoreContract(name, makeStore)`.
 
 ### Requirement 11: Place and privacy
@@ -204,4 +204,4 @@ Note: an app whose rule needs per-participant input (for example, the numbers of
 | INV-7 | A stored `place` has only the four fields, and latitude and longitude are at one decimal place | 11.1, 11.2 |
 | INV-8 | When `handover` is false in `pick`, neither the holder nor the hops change; only when it is true does exactly one hop get added. A `pick` with a stale `expectVersion`, and a `pick` the rule turned down, change nothing. `appWrites` are committed together with the token update in either outcome | 13.2, 13.3, 13.5, 13.6 |
 
-*Why INV-7 is in a general kit.* `place` is optional. A kit that passes a one-of-a-kind thing between people can be asked to show where it is, and a kit that stores a holder's position must not become a tracker. So the kit never stores where a holder is more precisely than about 11 km (one decimal place of latitude and longitude, `sanitizePlace`), whatever the app passes in. An app that does not use `place` is not affected, and Costume Contest, the one app of this repository, stores none.
+*Why INV-7 is in a general kit.* `place` is optional. A kit that passes a one-of-a-kind thing between people can be asked to show where it is, and a kit that stores a holder's position must not become a tracker. So the kit never stores where a holder is more precisely than about 11 km (one decimal place of latitude and longitude, `sanitizePlace`), whatever the app passes in. An app that does not use `place` is not affected, and Trick or Tricep, the one app of this repository, stores none.

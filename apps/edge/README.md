@@ -1,6 +1,6 @@
 # @one-baton/edge
 
-Costume Contest on Cloudflare Workers and Durable Objects (free plan): the page at `/`, the hall's API at `/api/hall/*`, and `GET /healthz`.
+Trick or Tricep on Cloudflare Workers and Durable Objects (free plan): the page at `/`, the hall's API at `/api/hall/*`, and `GET /healthz`.
 The container in `apps/host` stays as the fallback (it has no AI: the house judge scores there). Spec: `.kiro/specs/bone-classic`.
 
 - **One Durable Object per contest**: `idFromName("contest:<id>")` (binding `ARENA`, class `ArenaObject`: the old names stay, because renaming a Durable Object class needs a migration that erases its data). Each holds the five places (kit batons), the round, the shown cheers, the record, the judge cache and the AI budget. The lease, the heartbeats, the latest poses and the audience are memory. There is no alarm and no timer: a lease ends at the next request that looks.
@@ -37,7 +37,7 @@ corepack pnpm deploy        # builds dist/edge, then wrangler deploy (log in wit
 
 The deploy applies migration `v3` if it has not been applied yet (it deletes `GhostObject` and `BatonObject`, which have no code any more). Settings are the `vars` in `wrangler.jsonc`: `JUDGE_MODEL` and `TAG_CAMERA` (`"on"`; only `"off"` switches the athlete's camera option off). The place lease is the constant `LEASE_MS` (10 seconds) in `apps/bone-classic/src/shared/contest.ts`, not a setting.
 
-## Costume Contest's scripts
+## Trick or Tricep's scripts
 
 - `node ../bone-classic/e2e/hall.mjs --base=http://127.0.0.1:8787` plays a contest in headless Chrome with several pages (a simulated athlete, two seats with typed cheers). It makes a contest of its own (a random id), so it may be pointed at the deployed site too.
 

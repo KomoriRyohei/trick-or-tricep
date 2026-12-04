@@ -52,12 +52,12 @@ await check("/healthz is 200 ok", async () => {
   expect(res.status === 200 && (await res.text()) === "ok", `got ${res.status}`);
 });
 
-await check("the page is the costume contest hall, in HTML, and loads the .js entry", async () => {
+await check("the page is the Trick or Tricep hall, in HTML, and loads the .js entry", async () => {
   const res = await fetch(base + "/");
   expect(res.status === 200 && /text\/html/.test(res.headers.get("content-type") ?? ""), `got ${res.status} ${res.headers.get("content-type")}`);
   const html = await res.text();
   expect(html.includes("/src/client/hall.js"), "the page does not load /src/client/hall.js");
-  expect(html.includes("Costume Contest"), "the page is not the costume contest");
+  expect(html.includes("Trick or Tricep"), "the page is not Trick or Tricep");
 });
 
 await check("a module is served with a JavaScript content type", async () => {

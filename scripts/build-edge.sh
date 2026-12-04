@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build dist/edge, the Static Assets directory of the Cloudflare Worker (apps/edge): Costume Contest's page and its browser
+# Build dist/edge, the Static Assets directory of the Cloudflare Worker (apps/edge): Trick or Tricep's page and its browser
 # modules, the font, and the athlete's pose estimator (MediaPipe's wasm runtime and pose_landmarker_lite, fetched once by
 # scripts/build-site.sh and served from our own origin as /vendor/...; no third party at run time).
 # The browser's TypeScript is stripped of its types and written as .js (Static Assets picks the Content-Type from the

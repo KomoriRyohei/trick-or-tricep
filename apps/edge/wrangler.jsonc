@@ -1,5 +1,5 @@
 {
-  // Costume Contest on one Worker: the page at "/" and the hall's API at "/api/hall/*". Keys follow the Cloudflare docs for
+  // Trick or Tricep on one Worker: the page at "/" and the hall's API at "/api/hall/*". Keys follow the Cloudflare docs for
   // Workers Static Assets, SQLite-backed Durable Objects and the Workers AI binding.
   "name": "one-baton-kit",
   "main": "src/worker.ts",

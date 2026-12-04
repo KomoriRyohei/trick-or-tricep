@@ -1,4 +1,4 @@
-# Costume Contest
+# Trick or Tricep
 
 **A Halloween bodybuilding contest for costumes, played on separate phones. One link is one contest. On stage, your pose drives a costume character. In the seats, your friends shout for you, and their shout becomes part of your score.**
 

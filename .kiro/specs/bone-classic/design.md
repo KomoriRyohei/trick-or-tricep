@@ -1,6 +1,12 @@
-# Bone Classic: design
+# Trick or Tricep (first named Bone Classic): design
 
-## Shape
+## What is current
+
+- **The app today is Trick or Tricep.** The design that describes it is "The hall (requirements 23)", "The party look (requirements 24)" and "The hall as a real contest (requirements 25)", with their Correctness Properties H1 to H29 and R1 to R6.
+- **Where "The hall as a real contest" differs from an older section of "The hall", it wins.** The older text stays and is marked "(superseded by ...)". The marked parts are the round's clock and poses (three poses drawn from the contest id, and the placing shown at once) and the flat scene (the four curved rows, the monitor at the top, the five as a grid).
+- **History only:** every section before "The hall (requirements 23)". They describe the first version (one microphone, a belt, arenas, the X-ray plate) and its additions (contestants, other costumes, the tag team). They are written in the present tense of that time. The judge, the moderation and the pose pipeline in them are still used by the hall. The microphone, the belt, the arenas and the tag team are gone.
+
+## Shape (the first version)
 
 ```
 browser (apps/bone-classic/src/{client,shared,copy}, types stripped)
@@ -96,13 +102,13 @@ The prompt test checks that the rubric names the bands and that only one example
 
 ### Free-plan arithmetic (Workers AI, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`)
 
-Rates given by the owner from the Workers AI pricing page (fetched 2026-12-04): 26,668 neurons per million input tokens, 204,805 per million output tokens. Free allocation: 10,000 neurons a day (reset 00:00 UTC). Above it the free plan is refused ("N/A - Upgrade to Workers Paid"), not billed.
+Rates from the Workers AI pricing page (fetched 2026-12-04): 26,668 neurons per million input tokens, 204,805 per million output tokens. Free allocation: 10,000 neurons a day (reset 00:00 UTC). Above it the free plan is refused ("N/A - Upgrade to Workers Paid"), not billed.
 
 - One judgement: about 900 input tokens (system + examples + shout) and about 80 output tokens.
 - Input: 900 × 26,668 / 1,000,000 = 24.0 neurons. Output: 80 × 204,805 / 1,000,000 = 16.4 neurons. Total about **40 neurons**.
 - 10,000 / 40 = **about 250 judgements a day** inside the allocation. The cap is set under that: 200 in `world`, 20 in each other arena per UTC day (counted in the arena's storage as `ai:day:<date>`). The cap is not shared between arenas, so many arenas could pass 250 together; then the binding refuses and the house judge answers. That costs nothing.
 - Stretching it: (a) identical (normalised shout, pose) pairs are cached in the arena object (`jc:<hash>`, at most 300 rows), so a repeat costs 0; (b) only non-empty shouts that passed the word list are sent; (c) the prompt stays under 1,000 tokens (a test checks a conservative estimate) and `max_tokens` is 120.
-- After the allocation: the binding throws. The object catches any error, answers with the house judge, says so on the result, and pauses AI calls for 60 seconds after two errors in a row (until the next 00:00 UTC if the message mentions neurons, quota, limit or allocation). OWNER TO CONFIRM: the exact error text the binding gives when the allocation is used up is not documented in what was given to me; the pause rule only needs it to be an error.
+- After the allocation: the binding throws. The object catches any error, answers with the house judge, says so on the result, and pauses AI calls for 60 seconds after two errors in a row (until the next 00:00 UTC if the message mentions neurons, quota, limit or allocation). Not verified: the exact error text the binding gives when the allocation is used up is not documented; the pause rule only needs it to be an error.
 - Nothing is billed on the Free plan. Text generation rate limits (hundreds of requests a minute) are not a concern at 250 a day.
 
 ## Moderation
@@ -152,7 +158,7 @@ Rates given by the owner from the Workers AI pricing page (fetched 2026-12-04): 
 
 ## Hosting
 
-- `wrangler.jsonc`: `"ai": { "binding": "AI" }`, DO binding `ARENA` → `ArenaObject`, migration `v2` with `new_sqlite_classes: ["ArenaObject"]`. `GhostObject` and `BatonObject`, the classes of two earlier samples since removed, are listed in `v1` and deleted by `v3` (a `deleted_classes` migration erases their stored data and cannot be undone; the owner decides when it is deployed). `vars.JUDGE_MODEL` has the default model.
+- `wrangler.jsonc`: `"ai": { "binding": "AI" }`, DO binding `ARENA` → `ArenaObject`, migration `v2` with `new_sqlite_classes: ["ArenaObject"]`. `GhostObject` and `BatonObject`, the classes of two earlier samples since removed, are listed in `v1` and deleted by `v3` (a `deleted_classes` migration erases their stored data and cannot be undone; a maintainer decides when it is deployed). `vars.JUDGE_MODEL` has the default model.
 - `run_worker_first` lists `/api/*` and `/healthz`.
 - `build/assets.ts` writes `dist/edge` from `apps/bone-classic` (page, `src/client`, `src/shared`, `src/copy`, the font) and the pose model and its runtime from `dist/site`. The ghost's face model is no longer shipped.
 
@@ -283,7 +289,7 @@ judge/prompt.ts, judge/house.ts, judge/judge.ts   take the contestant's facts
 
 ### The rule (19.1 to 19.3)
 
-`seed = fnv1a32(arena + "|" + set)`; a mulberry32 stream from the seed makes every choice in a fixed order: number, name form and parts, death line, card style, quirk zones (shuffled), one quirk per used zone, 2 or 3 quirks (half and half), prop (about 0.4 chance, then one of three), voice index. The set index is `floor(t / 64000)`; 64,000 ms is the whole list of 8 poses at 8,000 ms. (The owner's brief said "about 48 s"; that is six poses. The real figure is 64 s.) The set starts at the pose list's first pose, so the entrance (19.11) and the first snap coincide. Both the page and the arena call `contestantAt(arenaId, t)`; the arena uses the time the hold began, so a shout that crosses a set boundary during its 5 s is judged against the contestant it was taken against.
+`seed = fnv1a32(arena + "|" + set)`; a mulberry32 stream from the seed makes every choice in a fixed order: number, name form and parts, death line, card style, quirk zones (shuffled), one quirk per used zone, 2 or 3 quirks (half and half), prop (about 0.4 chance, then one of three), voice index. The set index is `floor(t / 64000)`; 64,000 ms is the whole list of 8 poses at 8,000 ms. (An early brief said "about 48 s"; that is six poses. The real figure is 64 s.) The set starts at the pose list's first pose, so the entrance (19.11) and the first snap coincide. Both the page and the arena call `contestantAt(arenaId, t)`; the arena uses the time the hold began, so a shout that crosses a set boundary during its 5 s is judged against the contestant it was taken against.
 
 ### The 16 quirks
 
@@ -618,6 +624,8 @@ A state request touches presence in memory and expires leases; it writes storage
 
 ### Rounds (step 2)
 
+(Superseded by "The hall as a real contest" for the clock and the poses: a round starts with a number call, its three poses are fixed, and the placing is announced one place at a time. The storage of scores, the staged numbers and the totals below are unchanged.)
+
 `round:cur` in storage `{ n, start }`. `roundAt(r, now)` is pure: `callIndex = floor((now - start) / 15000)` in 0..2, then `phaseOf(msInCall)`: `call` 0..1500, `hold` ..10000, `react` ..11200, `score` ..15000, `over` after 45000. Poses: `roundPoses(contestId, n)` = three different poses by a seeded shuffle of `POSES`. A start while a round runs (now < start + 45000) answers the running round. Scores of a round are kept in storage while it runs and for the placing: pose scores per place and call (a real one, clamped, is the best received for that call index and place+fence), cheers per place `{ fence, call, total, key }`. Staged numbers are never written: `stagedPose(contest, n, place, fence, call)` and `stagedTotal(...)` are pure and computed on request. A person's total = sum of real pose scores + sum of cheer totals that landed on their place with their fence; a no-camera athlete's pose numbers are staged and shown labelled, and are not part of `total` as a stored value; the placing function takes them as a separate labelled input. (Decision: for the placing, a no-camera or house number is included as a staged addend so that five numbers compare, and the placing says which are staged. The stored result of a person never holds it.)
 
 ### Cheers (step 2)
@@ -653,16 +661,18 @@ Worst case, rounds back to back: 230 a minute, so 100,000 / 230 = 434 contest-mi
 - **H5 (house entrants, 23.11)** `houseEntrant` is a function of contest, place and fence only, has `number = place + 1`, `house: true`, a valid kind, and differs for two different fences with probability, never throws. Every state answer labels each entrant `house` true or false. `contest-pure.pbt.test.ts`
 - **H6 (contests apart, 23.4)** Operations in one contest change nothing in another (places, audience, round, cool-downs, record). `contest.pbt.test.ts`
 - **H7 (request shape, 23.3, 23.36)** A bad contest id, a bad value or an extra key is refused before any object; the audio and picture keys of the privacy guard never appear in a body. `hall-api.test.ts`
-- **H8 (round clock, 23.19, 23.20)** `roundAt` gives the call 0..2 and the phase in order `call, hold, react, score`, `over` from 45,000 ms on; `roundPoses` gives three different poses and is a function of contest and round; a second start while one runs returns the running round. `round.pbt.test.ts`
+- **H8 (round clock, 23.19, 23.20; the part about `roundPoses` is superseded by R2)** `roundAt` gives the call 0..2 and the phase in order `call, hold, react, score`, `over` from 45,000 ms on; `roundPoses` gives three different poses and is a function of contest and round; a second start while one runs returns the running round. `round.pbt.test.ts`
 - **H9 (cheer counted once, to its place only, 23.27)** The same key any number of times counts once and calls the judge once; the cheer lands only on the place and fence it names; a changed fence refuses it with `stale`; outside the window it is refused. `cheer.pbt.test.ts`
 - **H10 (cool-down, 23.26)** For any times the client claims, two cheers by one seat less than 6,000 ms apart never both pass; seats are independent. `cheer.pbt.test.ts`, `contest-pure.pbt.test.ts` (`cooldownOk`)
 - **H11 (hidden stays hidden, 23.28)** A moderated or not-a-call cheer is never in the state, the record or storage, and is answered to its shouter only. `cheer.pbt.test.ts`
 - **H12 (scores, 23.30)** For any round, a person's total is exactly the sum of their real pose scores and the cheers that landed with their fence; nothing from `staged*` is in storage after any sequence of operations (a scan of the store). `cheer.pbt.test.ts` (the sum and the scan of storage)
 - **H13 (pose data, 23.31)** For any value, `parsePose` is `null` or exactly 24 integers in 0..100 and a tilt in -40..40; rate-limited posts are dropped, not errors; the latest pose per place only, forgotten when the place is freed. `posedata.pbt.test.ts`
 - **H14 (first screen, 23.16)** At 390x844 the main control of each view is inside the window and nothing scrolls sideways. `e2e/play.mjs` (needs a browser; not run by vitest)
-- **H15 (placing, 23.24)** `placing` orders by total descending, is stable for ties by place, always has five entries and every place once. `round.pbt.test.ts`
+- **H15 (placing, 23.24; the timing is superseded by R3)** `placing` orders by total descending, is stable for ties by place, always has five entries and every place once. `round.pbt.test.ts`
 
 ### The two views as a scene (requirements 23.38 to 23.45)
+
+(Superseded by "The hall as a real contest", "The depth" and "Composition", for the layout: four curved rows, the monitor at the top right, the five as a grid of columns and the strip of heads. The scene's pure parts, the cards, the placing's rows and the rules about words stay.)
 
 The plate is a banner row (the call) above the scene, so that nothing covers anything. The scene is drawn from pure numbers in `shared/scene.ts` and strokes in `client/halldraw.ts`.
 
@@ -676,11 +686,13 @@ The plate is a banner row (the call) above the scene, so that nothing covers any
 
 ### Correctness Properties (the scene)
 
-- **H16 (the scene's parts)** For any number of people from 0 to 40 (and any value at all), `seatLayout` gives finite positions inside 0..100, no seat in the monitor's box, nobody seated twice, as many people as asked for up to the room and 24, and rows ordered back to front; a few people are spread along their row. Every judge from the stage and from the seats has a head, shoulders, a card with a number to fill and a text form, the table and the pen only from the stage, and the three are different; names are never put in unescaped. `scene.pbt.test.ts`
+- **H16 (the scene's parts; the rows and the monitor's box are superseded by R6 and "The depth")** For any number of people from 0 to 40 (and any value at all), `seatLayout` gives finite positions inside 0..100, no seat in the monitor's box, nobody seated twice, as many people as asked for up to the room and 24, and rows ordered back to front; a few people are spread along their row. Every judge from the stage and from the seats has a head, shoulders, a card with a number to fill and a text form, the table and the pen only from the stage, and the three are different; names are never put in unescaped. `scene.pbt.test.ts`
 - **H17 (the placing's rows)** For any five entries and any viewer, each row shows its rank once, a house entrant is marked house exactly once and has no staged text, a person never is, the viewer's row is the only one marked "you" and never a house entrant's, names are escaped, and the big line speaks for the athlete or for a seat's favourite and for nobody else. `scene.pbt.test.ts`
-- **H18 (the look in a browser)** At 390x844 and 1280x720: no scrolling in either direction, a monitor of at least a fifth of the plate, three judges of at least a fifth each, empty seats drawn, five columns of at least 44 px, labels that do not overflow, the controls beside the scene when the window is wide, and the call (at most two lines) above the monitor. `e2e/hall.mjs` (needs a browser; not run by vitest)
+- **H18 (the look in a browser; the layout is superseded by "Composition")** At 390x844 and 1280x720: no scrolling in either direction, a monitor of at least a fifth of the plate, three judges of at least a fifth each, empty seats drawn, five columns of at least 44 px, labels that do not overflow, the controls beside the scene when the window is wide, and the call (at most two lines) above the monitor. `e2e/hall.mjs` (needs a browser; not run by vitest)
 
 ### The scene without a round, and the five fitted (after the second look)
+
+(Superseded by "Composition" for the stage view's foreground and the seats' view. The cause of the empty plate and the fitted view boxes still apply.)
 
 - **Cause of an empty plate before a round.** The banner row is hidden when there is no round; with the rows of the plate not named, the grid then placed the view in the `auto` row, which collapsed. The banner is now `grid-row: 1` and the views `grid-row: 2`, always. `sceneOf(view, input)` (`shared/scene.ts`) says what a view is made of and does not look at the round for it: the stage view has rows, seats, judges, table, monitor and footlights, the seat view curtain, stage, five, judges, front row and footlights, from the first state. Between rounds the entrants stand at ease (`entrantPose` is `null`) and the cards are down.
 - **Each of the five fits its fifth.** The drawing's view box is cropped to the figure's own bounds (`figureBounds`: lines, circles, ellipses, paths, texts, so props, number card and quirks are in it), with a margin and a minimum size (`fitViewBox`), aligned to the bottom edge (`xMidYMax meet`): the figure fills 94 % of its column without reaching a neighbour, whatever the pose. The labels stand above the footlights.
@@ -749,7 +761,7 @@ The audience's fitted view box is 108 units wide (the body's width, centred) and
 
 - **H27 (the body)** For any kind, variant, front pose and pride the body is finite, is the first group of the drawing, uses only palette tokens and the head is between 18 % and 32 % of the figure's height; the bounds hold every joint with a limb's width; the four kinds have four different fills; every fitted costume has its class and a box 108 wide inside the drawing. `costume-body.pbt.test.ts`
 - **H28 (never faint)** No rule dims an entrant below 85 %; the favourite has a star. `costume-body.pbt.test.ts`
-- **H29 (names and the header)** The flag is at least 8 characters, the entrant's name may take two lines, the placing's tags do not shrink, the title does not wrap. `costume-body.pbt.test.ts`. How it looks at 390x844 and 1280x720 is `e2e/hall.mjs` and the owner's eyes.
+- **H29 (names and the header)** The flag is at least 8 characters, the entrant's name may take two lines, the placing's tags do not shrink, the title does not wrap. `costume-body.pbt.test.ts`. How it looks at 390x844 and 1280x720 is `e2e/hall.mjs` and a look by a person.
 
 ## The hall as a real contest (requirements 25)
 

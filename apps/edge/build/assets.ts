@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 /** Static Assets: the largest file a Worker version may hold (25 MiB, Workers Free and Paid). */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 
-/** The source folders of Costume Contest that the browser loads. The server-side folders (game, http, judge) are not sent. */
+/** The source folders of Trick or Tricep that the browser loads. The server-side folders (game, http, judge) are not sent. */
 export const BROWSER_DIRS = ["client", "shared", "copy"] as const;
 
 export type Entry = { path: string; text: string } | { path: string; from: string };

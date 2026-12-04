@@ -10,7 +10,7 @@ import { API_JSON, jsonResponse, toApiRequest } from "./http.ts";
 import { route, type RouterEnv } from "./router.ts";
 
 export interface Env extends RouterEnv {
-  /** Workers AI (`"ai": { "binding": "AI" }`). The judge of Costume Contest. */
+  /** Workers AI (`"ai": { "binding": "AI" }`). The judge of Trick or Tricep. */
   AI?: AiBinding;
   /** The judge's model. Default `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. */
   JUDGE_MODEL?: string;

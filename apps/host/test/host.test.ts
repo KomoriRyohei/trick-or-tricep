@@ -19,7 +19,7 @@ describe("one server, one work", () => {
     const page = await fetch(base + "/");
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await page.text()).toContain("Costume Contest");
+    expect(await page.text()).toContain("Trick or Tricep");
 
     const state = await fetch(base + "/api/hall/state?c=hosttest1&me=host-test");
     expect(state.status).toBe(200);

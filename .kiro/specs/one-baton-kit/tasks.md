@@ -3,7 +3,7 @@
 ## Overview
 
 Order of work: the kit and its property tests first, then the app built on it.
-A task is marked done only when its code and tests are in the repository and `corepack pnpm -r test` passes. The app built on this kit is Costume Contest (`.kiro/specs/bone-classic`).
+A task is marked done only when its code and tests are in the repository and `corepack pnpm -r test` passes. The app built on this kit is Trick or Tricep (`.kiro/specs/bone-classic`).
 
 ## Tasks
 
@@ -59,7 +59,7 @@ A task is marked done only when its code and tests are in the repository and `co
   - [x] 7.1 `dynamoStore`: a single table, one `TransactWriteItems`
     - _Requirements: 6.3, 10.2_
   - [ ] 7.2 Pass the contract tests (`runStoreContract`) on a throwaway table
-    - Not done, and no longer planned for the public demo: the DynamoDB store is written and has never run against a real table. The public demo keeps its state in Durable Object storage (`doStore` in `apps/edge`), which passes the same contract on a fake storage (`packages/kit/test/props/durable-object-store.pbt.test.ts`)
+    - Not done, and no longer planned for the public demo: the DynamoDB store is written and has never run against a real table. The public demo keeps its state in Durable Object storage (`doStore`, in the kit and used by `apps/edge`), which passes the same contract on a fake storage (`packages/kit/test/props/durable-object-store.pbt.test.ts`)
     - _Requirements: 5.3, 10.2, 10.3_
 
 - [x] 8. Hosting: the public site runs on Cloudflare Workers with one Durable Object per contest (`apps/edge`, `packages/kit/src/store/durable-object.ts`; see `.kiro/specs/kit-callers` and `docs/why-durable-objects.md`). A Lambda and DynamoDB route was planned first and dropped.

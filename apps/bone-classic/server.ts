@@ -1,5 +1,5 @@
 /**
- * Local server for the costume contest hall. No build step, and no AI: the house judge answers (the AI exists only on Cloudflare).
+ * Local server for the Trick or Tricep hall. No build step, and no AI: the house judge answers (the AI exists only on Cloudflare).
  *   node server.ts        (from apps/bone-classic; or `corepack pnpm --filter @one-baton/bone-classic dev`)
  * State lives in memory (one object per contest) and is gone when the server stops. The request logic is src/http/hall-api.ts, shared
  * with the edge Worker (apps/edge); this file is Node: files. A contest has no timer: a lease ends at the next look (requirements 23).
@@ -127,6 +127,6 @@ export function createBoneHandler(options: BoneOptions = {}): (req: IncomingMess
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 5174);
   createServer(createBoneHandler()).listen(port, "127.0.0.1", () => {
-    console.log(`costume contest: http://localhost:${port}/   (house judge only; open it twice to be two people: the second tab is a new person)`);
+    console.log(`Trick or Tricep: http://localhost:${port}/   (house judge only; open it twice to be two people: the second tab is a new person)`);
   });
 }

@@ -1,4 +1,4 @@
-# One container, one process: Costume Contest at / (apps/host).
+# One container, one process: Trick or Tricep at / (apps/host).
 # The app speaks plain HTTP. Put a TLS-terminating proxy in front (the microphone needs HTTPS in the browser).
 # State is memory inside the process, so run exactly ONE instance of this container.
 # There is no AI judge off Cloudflare: the house judge scores the cheers here.

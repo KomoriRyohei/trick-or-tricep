@@ -14,7 +14,7 @@
     },
     {
       "name": "bone-classic-tests-on-save",
-      "description": "Run Costume Contest's tests (the hall and its five places, the round clock, the judge gate, the party look) when the agent saves a file under apps/bone-classic.",
+      "description": "Run Trick or Tricep's tests (the hall and its five places, the round clock, the judge gate, the party look) when the agent saves a file under apps/bone-classic.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/bone-classic/.*\\.(ts|mjs)$",
       "action": {
@@ -25,7 +25,7 @@
     },
     {
       "name": "host-tests-on-save",
-      "description": "Run the host's tests (Costume Contest through the one Node server) when the agent saves a file under apps/host.",
+      "description": "Run the host's tests (Trick or Tricep through the one Node server) when the agent saves a file under apps/host.",
       "trigger": "PostFileSave",
       "matcher": "(^|/)apps/host/.*\\.ts$",
       "action": {
@@ -73,7 +73,7 @@
       "matcher": "(^|/)\\.kiro/specs/[^/]+/(requirements|design)\\.md$",
       "action": {
         "type": "agent",
-        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts and packages/kit/test for the kit; apps/bone-classic/test, apps/edge/test and apps/host/test for Costume Contest). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
+        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts and packages/kit/test for the kit; apps/bone-classic/test, apps/edge/test and apps/host/test for Trick or Tricep). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
       }
     },
     {

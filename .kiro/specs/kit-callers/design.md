@@ -141,8 +141,8 @@ Tests: `packages/kit/test/props/caller-auth.pbt.test.ts` (fast-check; runs per p
 
 ## Testing and breaking it
 
-Per steering, after writing the properties, break the code once on purpose and check that the matching test fails: compare the MAC against only the first secret (C5), drop the expiry check or use `>` (C4), build the scoped id without the team (C6), parse the claims before the MAC (C7's example and the order in the code), and let `mayTouch` ignore the scope (C8). The results are written in a comment at the top of the test file by the owner after running them: the agent in this session could not run any test.
+Per steering, after writing the properties, break the code once on purpose and check that the matching test fails: compare the MAC against only the first secret (C5), drop the expiry check or use `>` (C4), build the scoped id without the team (C6), parse the claims before the MAC (C7's example and the order in the code), and let `mayTouch` ignore the scope (C8). The results are written in a comment at the top of the test file by a maintainer after running them: the agent in this session could not run any test.
 
 ## Not verified
 
-- `createHmac`, `timingSafeEqual` and `btoa` on a real Worker. They are documented for `nodejs_compat`, and the owner's smoke check with auth on is the first real run.
+- `createHmac`, `timingSafeEqual` and `btoa` on a real Worker. They are documented for `nodejs_compat`, and a maintainer's smoke check with auth on is the first real run.

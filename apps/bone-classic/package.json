@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "A Halloween costume contest for separate phones: five places on stage as leased batons, a hall of seats, three judges, cheers by voice.",
+  "description": "Trick or Tricep, a Halloween bodybuilding contest for costumes on separate phones: five places on stage as leased batons, a hall of seats, three judges, cheers by voice.",
   "scripts": {
     "dev": "node server.ts",
     "test": "vitest run",

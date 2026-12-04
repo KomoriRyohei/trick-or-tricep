@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch what Costume Contest needs in the browser into dist/site.
+# Fetch what Trick or Tricep needs in the browser into dist/site.
 # The MediaPipe runtime (wasm) and the pose model are fetched once here and then
 # served from our own origin, so the page never asks a third party for them.
 set -euo pipefail

@@ -38,7 +38,7 @@ describe("P81: the privacy guard (requirements 22.21)", () => {
     expect(ok.ok).toBe(true);
   });
 
-  it("refuses a camera anywhere else in Costume Contest, and in any other app", () => {
+  it("refuses a camera anywhere else in Trick or Tricep, and in any other app", () => {
     const other = guard({ "apps/bone-classic/src/client/main.ts": "navigator.mediaDevices.getUserMedia({ video: true });\n" });
     expect(other.ok).toBe(false);
     expect(other.out).toContain("a camera may be opened only in apps/bone-classic/src/client/camera.ts");

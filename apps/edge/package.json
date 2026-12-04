@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Costume Contest on Cloudflare Workers and Durable Objects: one object per contest.",
+  "description": "Trick or Tricep on Cloudflare Workers and Durable Objects: one object per contest.",
   "scripts": {
     "build": "bash ../../scripts/build-edge.sh",
     "dev": "wrangler dev --port 8787",
