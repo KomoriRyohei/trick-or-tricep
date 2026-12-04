@@ -1,12 +1,32 @@
 # Bone Classic
 
-A bodybuilding contest for a skeleton (working title). Sample 1 of One Baton Kit.
+A bodybuilding contest for a skeleton, shown as an X-ray plate clipped to an old paper programme. Built on One Baton Kit. Entry in the Costume Contest category.
 
 The skeleton strikes a new pose every 8 seconds, the same pose for everyone (it is a function of the server's clock). There is **one microphone** in the world: you hold it for at most 5 seconds, others queue, and while you hold it you **shout a bodybuilding call turned inside out**. In Japan the crowd shouts praise at bodybuilders ("Nice bulk!"). Here you praise-roast the skeleton for having no body: "Zero percent body fat... zero percent body!", "I can see through your back!", "Abs? That's a xylophone!". The skeleton gets prouder the harder it is roasted.
 
 A judge scores the shout out of 100: **bite 45** (did it roast the boniness in an unexpected way; food and diet jokes score low) + **form 15** (does it sound like a bodybuilding call) + **fit 10** (does it match the pose shown when you took the microphone) + **volume 30** (how loud, measured on your device). If your score is **higher** than the belt's, the belt is yours. The belt keeps your name, your score and your shout; the hall of fame lists the past champions.
 
 Spec: [`.kiro/specs/bone-classic`](../../.kiro/specs/bone-classic) (requirements in EARS form, a design with the free-plan arithmetic and correctness properties, tasks).
+
+## The haunting stage: element, what it tells the player
+
+The look has to do work. Each eerie element carries a fact of the game (requirements 18; the same table is in the root README).
+
+| Element | What it tells the player |
+|---|---|
+| Bones rattle and the plate's exposure brightens while you shout | How loud you are |
+| A strip of light along the plate's top edge burns down like a fuse; at the end the plate goes dark for a beat | The 5 seconds. Late means dark |
+| A hard snap into the pose (about 120 ms, a small overshoot), the pose name stamped like a radiographer's label, a dry bone click; a tremble in the last second | The pose changed, and a new one is coming |
+| The skull turns to face you and the jaw drops; while another holds the mic it faces away and the plate says "<name> is shouting" | It listens to you / someone else has the mic |
+| The ribs light from the bottom up like a xylophone, one note per step, four groups, higher pitch for a higher score | Bite, form, fit and volume |
+| A white flash, the old champion's name burning for a second, a belt of vertebrae clamping on with the new name and score; or a shrug and a point | The belt moved / it did not, and the number to beat |
+| The skeleton turns its back and a red line is written across the plate | A late or moderated shout |
+| Chest puffed and chin lifted, 0 to 100 | The belt's score |
+| Small skulls along the bottom edge, jaws clacking | Who is here, and cheers |
+
+Also: after about 6 seconds of idleness on the first screen the skeleton looks down at the button and points at it with one finger bone, then snaps back (at most three times, never after you pressed, only words with reduced motion). When the mic is yours and you stay silent for 2 seconds it cups a hand to its ear. It counts the queue on its finger bones. Tapping the skull three times makes the jaw clack out the first notes of the xylophone (a secret: not scored, not announced). Every error is a bone joke followed by the plain instruction (`copy/en.ts`, `trouble`; tested by `test/trouble.test.ts`).
+
+Where the code is: the decisions are pure and tested (`src/shared/haunt.ts`, `src/shared/xylophone.ts`, properties P24 to P30); the drawing is `src/client/skeleton.ts`; the one animation loop is `src/client/plate.ts`; the generated sound is `src/client/sound.ts`. Animations write transforms and opacity only. With `prefers-reduced-motion` nothing shakes, flickers or flashes, and the same facts come as steady steps and text. Sound is off until the first tap, has a visible switch (remembered in `localStorage`), is silent while the microphone is open, and the game is fully playable without it.
 
 ## How the kit's operations map to it
 
@@ -59,15 +79,15 @@ node eval/judge-eval.mjs --base=http://127.0.0.1:8787     # wrangler dev, real m
 ## Files
 
 ```
-index.html            the page (paper and ink as /baton; the name field is the only text input)
+index.html            the page (a paper programme with the X-ray plate; the name field is the only text input)
 server.ts             local server (Node, house judge only)
-src/shared/           pure modules shared by the browser and the tests: poses, score, moderation, names, loudness, poll, params, challenge
-src/client/           the page: main, api, skeleton (SVG), voice (recognition and loudness)
+src/shared/           pure modules shared by the browser and the tests: poses, score, moderation, names, loudness, poll, params, challenge, haunt, xylophone
+src/client/           the page: main, plate (the animation loop), skeleton (SVG), sound (generated), api, voice (recognition and loudness)
 src/copy/en.ts        all the wording
 src/judge/            prompt, parse (untrusted output), house judge, judge (AI, cache, budget, fallback)
 src/game/             mic (queue baton), belt (pick baton), arena (state, take, shout, record, audience), storage
 src/http/api.ts       the request logic: (method, path, query, body) -> (status, json), shared with apps/edge
-test/                 vitest + fast-check: the invariants B1 to B6 and properties P1 to P20
+test/                 vitest + fast-check: the invariants B1 to B6 and properties P1 to P30
 e2e/play.mjs          headless Chrome with typed shouts, only in an arena it names itself (e2e-<random>, never world)
 eval/judge-eval.mjs   the judge's steadiness
 ```
@@ -79,4 +99,4 @@ node server.ts &                                            # or: wrangler dev i
 node e2e/play.mjs --base=http://127.0.0.1:5174              # needs Google Chrome
 ```
 
-It opens `/?arena=e2e-<random>`, skips the preface, presses "Take the mic" with `?say=`, checks the score, the four parts and the judge's line, the belt moving to the name, the challenge link and its target, a second visitor with a lower score (the belt stays) and a third with a higher one (it moves), a late shout refused, no console errors, and no sideways scroll at 390 and 1280 wide. It may be pointed at the public site: it never plays in `world`.
+It opens `/?arena=e2e-<random>`, skips the preface, checks that the plate shows the three how-to steps and an example and that the skull and the 22 rib keys are drawn, the red line of refusal on the plate for a late shout, presses "Take the mic" with `?say=`, checks the score, the four parts and the judge's line, the belt moving to the name, the challenge link and its target, a second visitor with a lower score (the belt stays) and a third with a higher one (it moves), a late shout refused, no console errors, and no sideways scroll at 390 and 1280 wide. It may be pointed at the public site: it never plays in `world`.

@@ -3,19 +3,42 @@ inclusion: always
 ---
 # Product
 
-Theme: one unique thing that humans and AI agents contend for. Bone Classic is the way in (people against people, by voice). Deploy Baton is the real case (a person at a CLI, a CI job and a Kiro agent through MCP want the same right to deploy).
+One app: **Bone Classic** (`apps/bone-classic`), entered in the hackathon's **Costume Contest** category ("show us a haunting user interface that's polished and unforgettable; spooky design elements that enhance your app's function"). So the eerie look must do work for the game: every haunting element tells the player something.
 
-One Baton Kit is a starter kit for passing around something that exists only once in the world, without duplicating it or losing it, from holder to holder (people, CI jobs or AI agents).
-The kit is the product, and the game is a sample. The first priority is that the judges (people who build developer tools) think "I could use this myself".
+Bone Classic is a bodybuilding contest for a skeleton. It strikes a new pose every 8 seconds (a function of the server's clock). There is one microphone in the world: you hold it for at most 5 seconds (a lease), others queue, and you shout a bodybuilding call turned inside out, praise-roasting the skeleton for having no body. An AI judge scores it out of 100 (bite 45, form 15, fit 10, volume 30 from the device's loudness number). One championship belt moves to you only on a strictly higher score. Per arena (`world` by default, `?arena=<id>` for tests and friends). Spec: `.kiro/specs/bone-classic` (requirement group 18, "The haunting stage").
 
-- Users: developers who want to handle a one-of-a-kind thing on the web (deploy rights, an on-call duty, a relay token, a limited something)
-- Promise: there is always one holder. A handover happens exactly once, even with concurrent access, resends, and crashes. The spec and the PBT verify this (INV-1 to INV-8)
-- Sample 1: Bone Classic (`apps/bone-classic`, working title). A bodybuilding contest for a skeleton. The skeleton strikes a new pose every 8 seconds (a function of the server's clock). There is one microphone in the world: you hold it for at most 5 seconds (a lease), others queue, and you shout a bodybuilding call turned inside out, praise-roasting the skeleton for having no body. An AI judge scores it out of 100 (bite 45, form 15, fit 10, volume 30 from the device's loudness number). One championship belt moves to you only on a strictly higher score. Per arena (`world` by default, `?arena=<id>` for tests and friends). In the kit's terms: the microphone is a leased `queue` baton, the belt is a `pick` baton whose rule is "strictly higher score", and the fence number refuses a late shout. Spec: `.kiro/specs/bone-classic`
-- Sample 2: Deploy Baton (`apps/deploy-baton`). A team has one right to deploy to production per target. The holder passes it to a named teammate (`policy: "directed"`, hold time 10 minutes by default, delivery lease 10 minutes). A CLI, a server (local, and on the Worker), a read-only board at `/baton`, an MCP server and a GitHub Actions step. Specified and written in Kiro; the kit's code did not change
+It is built on One Baton Kit (`packages/kit`), a small starter kit for passing around something that exists only once, without duplicating or losing it. The microphone is a leased `queue` baton, the belt is a `pick` baton whose rule is "strictly higher score", and the fence number refuses a late shout. The kit does not change for the game.
+
+## The look: an X-ray plate on an old paper programme
+
+The page stays the paper programme (washi ground, sumi ink, system serif, thin rules; no cards, no emoji, no web fonts, no outside images). The stage is an X-ray film clipped to it: a blue-black plate, the skeleton in pale bone-light with a soft glow, a light-box flicker, film grain, scratches and bevelled corners, all CSS and inline SVG. Red is for refusals and "stale" only. Text contrast is at least 4.5:1, and everything the look says is also said in text (`aria-live`).
+
+## What each eerie element tells the player
+
+| Element | What it tells the player |
+|---|---|
+| Bones rattle, exposure brightens | How loud you are (no number needed) |
+| A fuse of light along the plate's edge, then a dark beat | The 5 seconds. Late means dark |
+| A hard snap into the pose, the pose name stamped like a radiographer's label, a bone click; a tremble in the last second | The pose changed; a new one is coming |
+| The skull turns to face you and the jaw drops; it faces away and the plate says "<name> is shouting" | It is listening to you / someone else has the mic |
+| The ribs sound like a xylophone, four groups bottom up, the pitch climbing with the score | Your four parts (bite, form, fit, volume) |
+| A white flash, the old champion's name burning, a belt of vertebrae clamping on, the proudest pose; or a shrug and a point | The belt moved to you or someone / it did not move, and what to beat |
+| The skeleton turns its back, a red line written across the plate | The shout was refused (late) or not shown (moderated) |
+| Chest puffed and chin lifted | How high the belt's score is |
+| Small skulls along the bottom edge, jaws clacking | Who is here, and cheers |
+
+Sound is generated with Web Audio, silent until the first tap, switchable, silent while the microphone is open, and the game is fully playable without it. With reduced motion the same facts arrive as steady changes and text.
+
+## The first five seconds
+
+Before the first shout the plate says "1 Take the mic  2 Shout a roast (5 s)  3 Beat the belt" and one rotating example in quotes. The preface (5 s, skippable) is set on the dark plate. "Take the mic" is the one bright thing on the page. The privacy sentence stays visible, small. One small line, "Built with Kiro on One Baton Kit.", is not a link.
+
+## The rest
+
 - The voice: used for the shout only. The browser's speech recognition turns it into words on the device (on-device processing required where the browser offers it; where it does not, the page says plainly that the browser itself may send audio to its maker, and that this site never receives audio). Loudness is measured on the device and sent as one number. Our code never records, uploads or keeps audio. It can be tried without a microphone outside the world arena (`?say=`)
 - The judge: Workers AI through a binding (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`, temperature 0, JSON output that the server validates and clamps); a deterministic house judge answers when the AI is unavailable or the free daily allocation is used up. Nothing may start costing money
-- Archived: The Faceless Ghost (`archive/noppera`, the first sample: copy a stranger's face, take the ghost). It is off the routes. Its Durable Object class stays bound so that no stored data is deleted. Its tests still run
-- What runs now: both samples locally (memory store) and publicly on Cloudflare Workers + Durable Objects (`apps/edge`, https://one-baton-kit.one-baton-edge.workers.dev: Bone Classic at `/`, Deploy Baton and its read-only board at `/baton`). The container (`apps/host`, `Dockerfile`) and the AWS deploy script (`infra/aws`) are a fallback that has never been run. The DynamoDB store is written and has not run against DynamoDB
-- Out of scope: recording, storing or uploading audio (the voice is words plus one number), showing, storing, or sending video or images, Kiro's character or any mascot (the skeleton is the content of the game and must not resemble an existing character), precise location, storing personal information, fake records on the real tokens, typed shouts in the `world` arena
+- Where it runs: locally (memory store) and publicly on Cloudflare Workers + Durable Objects (`apps/edge`, https://one-baton-kit.one-baton-edge.workers.dev, Bone Classic at `/`). The container (`apps/host`, `Dockerfile`) and the AWS script (`infra/aws`) are a fallback that has never been run
+- Archived, kept and still tested, not part of this entry and not presented: `archive/noppera` (the Faceless Ghost), `archive/deploy-baton`, `archive/on-call-example`. `/baton` still answers on the Worker; it is not linked from the page
+- Out of scope: recording, storing or uploading audio (the voice is words plus one number), showing, storing, or sending video or images, Kiro's character or any mascot (the skeleton is the content of the game, drawn from strokes and shapes, and must not resemble an existing character or the mascot of any product), precise location, storing personal information, typed shouts in the `world` arena
 
-When in doubt: keep the kit general. Do not put sample-specific needs into the kit (solve them in `payload` or on the app side). Voice, text and face data do not go into the kit; they go in `payload` or on the app side.
+When in doubt: keep the kit general. Do not put game needs into the kit (solve them in `payload` or on the app side). Voice and text do not go into the kit.

@@ -30,6 +30,34 @@ The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/judg
 - Deadpan. A verdict, then a small flourish. "Pure x-ray. I could read the wall behind you."
 - For a plain praise call: say the roast is the sport. For a food joke: the skeleton has no stomach for it. For off topic: it did not blink. For a refusal: say what happened, not whose fault it was ("the microphone had moved on")
 
+## The plate (the haunting stage)
+
+The plate speaks in short labels, like a radiographer's film: "Pose: Side chest", "Ann is shouting", "Refused: the microphone had moved on (fence 12 is stale).". The skeleton is the content of the game: proud, deadpan, a bodybuilder. It is never a mascot, never a character from another work, and never the mascot of a product (Kiro's included). Spooky means eerie and quiet, not gore, not jump scares, not real harm. Every eerie element says something about the game (see product.md); if it says nothing, cut it.
+
+- The three words of the how-to are numbered and flat: "1 Take the mic", "2 Shout a roast (5 s)", "3 Beat the belt". The example under them is in quotes and is a roast of the skeleton
+- Say it once. A seconds count may appear in a label; no rushing words
+
+## Errors: a bone joke, then the instruction
+
+Every error state gets ONE deadpan line from the skeleton, then plain small text saying what happened and what to do. The skeleton is proud and deadpan; the joke is on itself (it has no ears, no stomach, no heart, it has waited 200 years), never on the player. The joke never replaces or hides the instruction: both are in the same element, the joke first. No insults, no "you failed", no rushing. The nine lines live in `src/copy/en.ts` under `trouble` and `test/trouble.test.ts` checks that each has a joke and an instruction.
+
+| State | Joke | Then, in plain words |
+|---|---|---|
+| Someone else has the mic | Patience. I have been waiting 200 years. | Someone else has the microphone. Wait for your turn, then press the button again. |
+| Too quiet | Was that a shout? My ribs did not even hum. | Your voice was too quiet to earn volume points. Stand closer and shout louder. |
+| No words | That was wind. I know wind: it goes straight through me. | Nothing came out as words, so the score is 0. Speak clearly and try again. |
+| Too late | The plate went dark. So did your moment. | Refused: the microphone had moved on (fence 12 is stale). Press the button again. The microphone is yours for 5 seconds. |
+| Not shown | I have no stomach for that. Literally. | Not shown. The shout broke the word list and scored 0. Try another roast. |
+| Permission refused | No microphone, no roast. I will stand here looking magnificent. | The microphone is blocked. Allow it in the browser, then press the button again. |
+| No speech recognition | This browser cannot hear you. I cannot either: no ears. | This browser cannot turn voice into words. Try Chrome or Edge. |
+| The AI judge rests | The judge stepped out. The house rules will do; they have no heart either. | The AI judge did not answer, so the house judge scored it. The score counts. |
+| Network | The line went dead. Fitting. | The page could not reach the server. Check your connection and try again. |
+
+## The skeleton's mischief
+
+When the visitor is idle it points at the button; when the visitor is silent on the mic it cups a hand to its ear ("Louder. The skeleton is listening."); it counts the queue on its finger bones. It never speaks for long, never blocks the game, and with reduced motion it only says the words. No ghost, no mascot, no emoji.
+- Red text is for refusals and "stale" only
+
 ## Examples
 
 | Scene | Text |
@@ -42,3 +70,6 @@ The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/judg
 | Food joke | Food? The skeleton has no stomach for it. |
 | Refused | Refused: the microphone had moved on (fence 12 is stale). |
 | Moderated | Not shown. |
+| Someone else shouts | Ann is shouting |
+| How to play | 1 Take the mic  2 Shout a roast (5 s)  3 Beat the belt |
+| Belt kept | The belt did not move. The skeleton points at 87, the number to beat. |

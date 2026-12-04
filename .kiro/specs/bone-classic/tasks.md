@@ -32,3 +32,19 @@ Order: pure core with its property tests, then the arena on the kit, then the re
   - [x] 13.2 `?name=` prefills the name field with the field's own rule: `validName` in `shared/names.ts`, `PageParams.name`, a property test (P21)
   - [x] 13.3 Bite scale: rubric bands and re-scored examples in `judge/prompt.ts`, a prompt test (P22), two obvious samples (band 15 to 30) in `eval/judge-eval.mjs`, which now has 22 samples
 - [ ] 14. Owner: run the three checks again (tests, e2e, eval) after task 13. Not run by the author.
+- [x] 15. The haunting stage (Costume Contest), spec first: requirements 18, design "The haunting stage", properties P24 to P31. Written without a shell: nothing below has been run.
+  - [x] 15.1 `shared/haunt.ts`: pose phases, snap, tremble, rattle, exposure, fuse, dark beat, belt fx, moods, gaze, pride, engraving, reduced forms, with `haunt.pbt.test.ts` (P24, P25, P26, P28, P29, P30)
+  - [x] 15.2 `shared/xylophone.ts`: bars, groups, steps, notes, with `xylophone.pbt.test.ts` (P27, P28)
+  - [x] 15.3 `client/skeleton.ts`: the X-ray skeleton (skull with jaw, ten rib pairs, spine, pelvis, long bones with knobs, hands, belt), moods and gaze; `skeleton.pbt.test.ts` updated (P18, P30)
+  - [x] 15.4 `client/sound.ts`: generated sound, silent until the first tap, a remembered switch, silent while the microphone is open
+  - [x] 15.5 `client/plate.ts`: the one animation loop; `client/main.ts` calls it; `index.html` is the paper page with the plate
+  - [x] 15.6 The first five seconds: how-to and rotating example on the plate, dark preface, the one bright button, the footer line (requirements 18.19 to 18.22); `e2e/play.mjs` checks it
+  - [x] 15.7 Write-up: root README, `apps/bone-classic/README.md`, steering (`product`, `structure`, `tech`, `voice`)
+- [ ] 16. Owner: run the tests (`corepack pnpm -r test`), the type check, `scripts/guard-privacy.sh`, `e2e/play.mjs` against the Node host, `wrangler dev` and production, and look at the page at 390x844 and 1280x720 and with reduced motion. Then do the "break it on purpose" step for P24, P27 and P28. Not run by the author.
+- [x] 17. Scare me then make it easy, bone mischief, bone jokes, how Kiro built it (requirements 18.25 to 18.37; P32 to P36). Spec first, then code, no shell: nothing below has been run.
+  - [x] 17.1 `shared/mischief.ts` (nudge, ear, fingers, secret) with `mischief.pbt.test.ts` (P32 to P34)
+  - [x] 17.2 `client/skeleton.ts` gestures (`point`, `listen`, `count`, `look`, `fingers`); `client/plate.ts` drives them in the one loop and the secret tap on the skull
+  - [x] 17.3 `copy/en.ts` `trouble` (nine jokes with plain instructions), `howtoLine`, `mischief`; `main.ts` writes joke then instruction into the status line; `test/trouble.test.ts` (P35)
+  - [x] 17.4 The calm first screen: `index.html` styles, the how-to fades to one line after the first shout; `e2e/play.mjs` checks one bright control, readable steps and no animation outside the plate (P36)
+  - [x] 17.5 Root README "How Kiro was used" with the spec chain, steering table, hooks table, honest list; `voice.md` updated
+- [ ] 18. Owner: run everything again (tests, type check, privacy guard, `e2e/play.mjs` on the Node host, `wrangler dev` and production); look at the first screen at 390x844 for five seconds as a stranger would; wait 6 seconds idle and watch the skeleton point; hold the mic silent for 2 seconds; trigger each error; tap the skull three times. OWNER TO CONFIRM the README's marked sentences.

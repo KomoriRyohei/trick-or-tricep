@@ -193,3 +193,72 @@ Each property is checked by a fast-check test in `apps/bone-classic/test` (200 r
 - **P18 (skeleton drawing)** For every pose and every pride in 0..1, every coordinate of `buildSkeleton` is finite and inside the view box. Validates 14.2. `skeleton.pbt.test.ts`
 - **P19 (house judge)** The house judge is deterministic, its parts stay in range for any text, food jokes score lower bite than the same line without food words, and the sample strong roasts outscore the plain praise. Validates 4.2, 7.1. `house-judge.test.ts`
 - **P20 (routing)** The Worker sends each `/api/*` request to the object of its arena only, refuses a bad arena id or body without waking an object, and serves everything else from assets. The Node host does the same. Validates 11.4, 17.1, 17.3. `apps/edge/test/router.test.ts`, `apps/host/test/host.test.ts`
+
+## The haunting stage (requirements 18)
+
+### Shape
+
+```
+shared/haunt.ts       pure: pose clock phases (snap, hold, tremble), snap overshoot, tremble, rattle, loudness look,
+                      fuse, dark beat, belt-move timeline, mood timeline, pride, engraving, gaze. Every effect takes `reduced`.
+shared/xylophone.ts   pure: the eleven bars (ten rib pairs, the collarbone), the four groups, the steps and notes of a score
+client/skeleton.ts    buildSkeleton(poseId, pride, { mood, gaze }) -> shapes (lines, circles, ellipses, paths); renderSkeleton -> SVG text
+client/sound.ts       Web Audio, generated: click, note, clack, hum. Created on the first tap. Silent while the microphone is open
+client/plate.ts       the one requestAnimationFrame loop: pose label, snap, tremble, rattle, exposure, fuse, dark beat, belt fx,
+                      xylophone, audience skulls. Writes only transforms and opacity
+client/main.ts       the game (unchanged flow); calls plate.* and sound.* at the moments below
+```
+
+Decisions are pure functions that take time as an argument (the tech rule). `plate.ts` only reads them and writes the DOM.
+
+### Which game moment calls what
+
+| Moment | Call | Effect |
+|---|---|---|
+| state answer | `plate.setBelt` | a higher belt version than the last one seen starts the belt fx (flash, after-image, clamp, proud) |
+| I press (measuring to sending) | `plate.setListening(true)` | gaze `viewer`, jaw opens |
+| someone else holds | `gazeFor("held", false)` | gaze `away`, caption "<name> is shouting" |
+| hold starts | `plate.holdStart(endsAt)`, `plate.setLevel` every 50 ms | fuse, rattle, exposure |
+| hold ends by the clock | the fuse reaches 0 | dark beat (own hold only) |
+| result | `plate.score(parts, total)` | rib xylophone, then `kept()` or the belt fx |
+| refused or moderated | `plate.refuse()` | mood `back` for 3.5 s, red line |
+| cheer | `plate.clack` | a jaw clacks |
+
+### Timeline constants
+
+Snap 120 ms (ease-out-back, so a small overshoot), tremble in the last 1000 ms, dark beat 450 ms (steady dim 1200 ms when reduced), belt fx 1300 ms (flash 450, after-image 1000, clamp 300), proud 2000 ms, shrug 1200 ms then point until 3200 ms, back 3500 ms, a xylophone step every 110 ms.
+
+### Notes
+
+- Exposure and glow: bone strokes change opacity, a bloom layer changes opacity. No filter is animated.
+- Rib glow: every rib has a second, wider stroke with opacity 0; "lit" sets its opacity to 1.
+- The sound never starts before a tap (`AudioContext` is made in a gesture handler) and is switched off while the microphone is open, so it cannot raise the measured loudness.
+- `AudioBuffer`, script processors and worklets are not used (the privacy guard bans them); every sound is an oscillator with an envelope.
+- Reduced motion maps each effect to its still form inside the pure functions, so one property covers it.
+
+### Correctness Properties (haunting stage)
+
+- **P24 (pose clock phases)** For any `t >= 0`: `sinceMs + leftMs = 8000`; the phase is `snap` iff `sinceMs < 120`, `tremble` iff `leftMs < 1000`, else `hold`; snap and tremble never overlap; tremble is 0 outside its phase, in (0,1) inside it and does not decrease within a pose; the phase is `snap` exactly at multiples of 8000. Validates 18.7. `haunt.pbt.test.ts`
+- **P25 (loudness look)** `loudLook` is monotone in the level, bounded (rattle in 0..3.2, exposure in 0..1), 0 for anything that is not a finite number. `rattleOffset` never exceeds its amplitude. Validates 18.5. `haunt.pbt.test.ts`
+- **P26 (belt score to pride)** `prideOf` is monotone and in 0..1; the chest puff and chin lift are monotone in pride; the drawn ribcage widens and the skull tilts as pride rises. Validates 18.12. `haunt.pbt.test.ts`, `skeleton.pbt.test.ts`
+- **P27 (rib xylophone)** Along the steps the notes strictly rise; no more steps than bars; a group never lights more than its size; the lit count of a part is monotone in the part; bite lights only bars 0..4 and volume only 9..10; a higher total never lowers a note. Validates 18.9. `xylophone.pbt.test.ts`
+- **P28 (reduced motion)** With `reduced`, for any input: rattle, tremble, snap offset and flash are 0 (the identity), exposure takes only the four steps, the fuse only five, the dark beat is a constant dim, all bars are lit at once, the belt appears without a slide. Validates 18.17. `haunt.pbt.test.ts`, `xylophone.pbt.test.ts`
+- **P29 (timelines)** The fuse is monotone in the time left and in 0..1; the dark beat is 0 outside its window and does not increase inside it; `beltFx` is the rest state at and after 1300 ms; `moodAt` is `pose` before an event and after its window, and the mood of each window is the one named in 18.10 and 18.11; gaze: listening is `viewer`, held by another is `away`, otherwise `pose`. Validates 18.6, 18.8, 18.10, 18.11. `haunt.pbt.test.ts`
+- **P30 (the drawing)** For every pose, mood, gaze and pride, every coordinate is finite and inside the view box; every rib bar 0..9 and the collar bar 10 exist in every view; the engraving is at most 13 characters. Validates 18.4, 18.9, 18.10. `skeleton.pbt.test.ts`, `haunt.pbt.test.ts`
+- **P31 (the first screen)** At 390x844 and 1280x720 the first screen holds what 18.23 lists, and the plate says how to play before the first shout. `e2e/play.mjs` (needs a browser; not run by vitest)
+
+### Guidance, jokes and the secret (requirements 18.25 to 18.36)
+
+- `shared/mischief.ts` (pure): `nudgeKind(state)` ("gesture", "text" with reduced motion, or nothing) decides when the skeleton breaks pose to point at the button (idle at least 6 s, microphone free, nothing pressed yet, at least 20 s since the last nudge, at most 3 nudges, never with reduced motion); `gestureAt(sinceMs)` is the timeline of one nudge (look down, point, snap back, about 2.2 s); `cupDue(silentMs, holding)` (hand to the ear after 2 s of silence on my own hold); `fingersFor(waiting, reduced)` (0 to 4); `secretTap(taps, now)` (three taps in 1.5 s).
+- Moods `point-button`, `listen` and `count` are new stances of `skeleton.ts`; the head gets a `look: "down"` option (the sockets shift). They are overlays of the pose, driven by `plate.ts`, and they are never started during snap, tremble, turn, or the moods of 18.10 and 18.11.
+- `copy/en.ts` has `trouble`: one entry per error state, `{ joke, plain }`. `main.ts` writes them into `#status` as `<span class="joke">` then `<span class="plain">`, so the instruction is the last and the clearest text. The old plain strings stay (the e2e script and 10.2 read them).
+- The steps fade through `#howto.fade` (opacity); the single line replaces them after the first shout.
+- The first-screen rule 18.25 is checked in `e2e/play.mjs` by reading computed styles: one control with a glow, the steps' font size and colour, no running animation outside the plate.
+
+### Correctness Properties (guidance, jokes, secret)
+
+- **P32 (nudges are rare and polite)** For any history of idle times, presses and nudges, `nudgeKind` is nothing when the microphone is not free, when a press has happened, when the skeleton is busy, within 20 s of the last nudge, and after the third; with reduced motion it is only ever "text"; it is "gesture" when idle at least 6 s and none of those hold. `gestureAt` is the rest state at and after its end. Validates 18.28, 18.31. `mischief.pbt.test.ts`
+- **P33 (ear and fingers)** `cupDue` is true only while holding and only after 2 s of silence, monotone in silence; `fingersFor` is monotone and in 0..4; both are off with reduced motion in their gesture form, with the text unchanged. Validates 18.29, 18.30. `mischief.pbt.test.ts`
+- **P34 (the secret)** `secretTap` fires on exactly the third tap inside 1.5 s, never on fewer, and resets after firing. Validates 18.32. `mischief.pbt.test.ts`
+- **P35 (every error has a joke and an instruction)** For every key of `trouble`, the joke and the plain text are non-empty, differ, pass the word list, contain no second-person insult, the plain text names what to do, and the nine jokes of 18.34 appear word for word. Validates 18.33 to 18.36. `trouble.test.ts`
+- **P36 (the first screen is calm)** At 390x844 after the preface and before any interaction: one bright control, the three steps and one example readable. `e2e/play.mjs` (needs a browser; not run by vitest)

@@ -117,6 +117,24 @@ try {
     expectThat((await first.js(`document.querySelectorAll("input,textarea").length`)) === 1, "the page has a text box besides the name");
   });
 
+  await step("the plate says how to play before the first shout, the skeleton is drawn, the footer points nowhere else", async () => {
+    const steps = await first.text("howtoSteps");
+    expectThat(/1 Take the mic\s*2 Shout a roast \(5 s\)\s*3 Beat the belt/.test(steps), `how-to steps: ${steps}`);
+    // The example is written with the first pose from the server: wait for it for a moment.
+    let example = "";
+    for (let i = 0; i < 20 && !/^“.+”$/.test(example); i++) {
+      example = await first.text("howtoExample");
+      if (!/^“.+”$/.test(example)) await sleep(200);
+    }
+    expectThat(/^“.+”$/.test(example), `how-to example: ${example}`);
+    expectThat(await first.js(`document.getElementById("howto").hidden === false`), "the how-to is hidden before the first shout");
+    expectThat(await first.js(`document.querySelectorAll("#skeleton svg [data-g='head'] ellipse").length > 0 && document.querySelectorAll("#skeleton svg .glow").length === 22`), "the skull or the rib keys are missing");
+    expectThat((await first.text("footer")) === "Built with Kiro on One Baton Kit.", `footer: ${await first.text("footer")}`);
+    expectThat(await first.js(`document.querySelectorAll("footer a").length === 0`), "the footer links somewhere");
+  });
+
+  await step("scare me, then make it easy: at 390x844 one bright control, three steps and an example readable, nothing else asks for attention", calmStep);
+
   await step("press 'Take the mic' with ?say=: the score, the four parts and the judge's line", async () => {
     expectThat((await first.js(`document.getElementById("name").value`)) === "Ann", "?name=Ann did not prefill the name field");
     await first.press();
@@ -186,6 +204,7 @@ try {
     await late.until(`/Refused: the microphone had moved on \\(fence \\d+ is stale\\)\\./.test(document.getElementById("status").textContent)`, "the refusal", 25000);
     expectThat(await late.js(`document.getElementById("status").className === "red"`), "the refusal is not red");
     expectThat(await late.js(`document.getElementById("result").hidden`), "a result is shown for a refused shout");
+    await late.until(`!document.getElementById("plateNote").hidden && /^Refused: the microphone had moved on/.test(document.getElementById("plateNote").textContent)`, "the red line of refusal on the plate");
     await late.until(`document.querySelector("#record li")?.textContent.startsWith("refused: the microphone had moved on (fence ")`, "the refusal at the top of the record");
     const top = await late.js(`document.querySelector("#record li").textContent`);
     expectThat(/^refused: the microphone had moved on \(fence \d+ is stale\)$/.test(top), `record: ${top}`);
@@ -193,6 +212,32 @@ try {
     const s = await stateOf();
     expectThat(s.belt.score === champion.score && s.belt.name === "Carl" && s.belt.version === 2, `the belt moved: ${JSON.stringify(s.belt)}`);
   });
+
+  /** 18.25. It runs right after the how-to step, before anyone has shouted: a first shout hides the steps for good (localStorage). */
+  async function calmStep() {
+    const calm = await open(url(`gus-${run}`));
+    await calm.ready();
+    await calm.sideways(390, 844);
+    const m = await calm.js(`(()=>{
+      const lum=(c)=>{const [r,g,b]=c.match(/[\\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*r+.7152*g+.0722*b};
+      const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+      const plate=getComputedStyle(document.getElementById("stage")).backgroundColor;
+      const li=[...document.querySelectorAll("#howtoSteps li")];
+      const visible=(e)=>{const b=e.getBoundingClientRect();return b.width>0&&b.height>0&&b.top>=0&&b.bottom<=window.innerHeight};
+      const bright=[...document.querySelectorAll("button")].filter(b=>b.offsetParent!==null&&getComputedStyle(b).boxShadow!=="none").map(b=>b.id);
+      const stage=document.getElementById("stage");
+      const outside=document.getAnimations().filter(a=>a.playState==="running"&&!(a.effect&&a.effect.target&&stage.contains(a.effect.target))).length;
+      return {bright, steps:li.length, stepsVisible:li.every(visible), example:document.getElementById("howtoExample").textContent, exampleVisible:visible(document.getElementById("howtoExample")),
+        small:li.some(e=>parseFloat(getComputedStyle(e).fontSize)<13), contrast:Math.min(...li.map(e=>ratio(getComputedStyle(e).color,plate)), ratio(getComputedStyle(document.getElementById("howtoExample")).color,plate)),
+        captionHidden:document.getElementById("caption").hidden, noteHidden:document.getElementById("plateNote").hidden, outside}})()`);
+    expectThat(m.bright.length === 1 && m.bright[0] === "micButton", `bright controls: ${JSON.stringify(m.bright)}`);
+    expectThat(m.steps === 3 && m.stepsVisible, `the three steps are not all on the first screen: ${JSON.stringify(m)}`);
+    expectThat(/^“.+”$/.test(m.example) && m.exampleVisible, `the example is not readable: ${m.example}`);
+    expectThat(!m.small, "a step is smaller than 13 px");
+    expectThat(m.contrast >= 4.5, `the steps' contrast is ${m.contrast}`);
+    expectThat(m.captionHidden && m.noteHidden, "something else already speaks on the plate");
+    expectThat(m.outside === 0, `${m.outside} animations run outside the plate`);
+  }
 
   await step("no sideways scroll, and the button is on the first screen, at 390x844 and at 1280x720", async () => {
     const fresh = await open(url(`eve-${run}`));

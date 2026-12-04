@@ -4,9 +4,9 @@ import { loudFrom } from "../shared/loudness.ts";
 import { cleanName } from "../shared/names.ts";
 import { readParams } from "../shared/params.ts";
 import { isLive, nextPollIn } from "../shared/poll.ts";
-import { poseAt } from "../shared/poses.ts";
 import { createApi, type ShoutResult, type StateView } from "./api.ts";
-import { buildSkeleton, renderSkeleton } from "./skeleton.ts";
+import { createPlate } from "./plate.ts";
+import { createSound } from "./sound.ts";
 import { hasRecognition, listen, openRoom, prepareSupport, type Listening, type Room, type Support } from "./voice.ts";
 
 const HOLD_MS = 5000;
@@ -14,10 +14,16 @@ const AMBIENT_MS = 1000;
 /** The page stops listening this long before the hold ends, so the last words and the request arrive in time. */
 const STOP_BEFORE_MS = 900;
 const PREFACE_MS = 5000;
+/** Under this many volume points (of 30) the skeleton remarks that the shout was quiet. A remark only: nothing is scored by it. */
+const QUIET_VOLUME = 3;
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const sound = createSound();
+const announce = (text: string): void => {
+  $("announce").textContent = text;
+};
 
 // ---- who I am ----------------------------------------------------------------------------------------------------------
 const params = readParams(location.search);
@@ -48,9 +54,15 @@ let lastActionAt = 0;
 let visible = !document.hidden;
 let refreshing = false;
 let support: Support | null = null;
-let shownPose = "";
-let shownPride = -1;
 let finishNow: (() => void) | null = null;
+/** The plate's red line of refusal, kept until the visitor presses again. */
+let plateRefusal = "";
+let played = false;
+try {
+  played = localStorage.getItem("bone.played") === "1";
+} catch {
+  /* no storage: the how-to shows again next visit */
+}
 /** After a shout, its outcome (a refusal, a result) stays in the status line until the visitor presses again. */
 let keepStatus = false;
 
@@ -78,30 +90,36 @@ nameBox.addEventListener("change", () => {
 const myName = (): string => cleanName(nameBox.value, me);
 
 // ---- drawing -----------------------------------------------------------------------------------------------------------
-const MINI = (up: boolean): string =>
-  `<svg viewBox="0 0 20 24" aria-hidden="true" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-linecap="round"><circle cx="10" cy="6" r="4" fill="var(--paper)"/><circle cx="8.4" cy="5.6" r="1" fill="var(--ink)"/><circle cx="11.6" cy="5.6" r="1" fill="var(--ink)"/><line x1="10" y1="10" x2="10" y2="20"/><line x1="10" y1="13" x2="${up ? 4 : 5}" y2="${up ? 7 : 17}"/><line x1="10" y1="13" x2="${up ? 16 : 15}" y2="${up ? 7 : 17}"/></svg>`;
-
-function drawSkeleton(): void {
-  const now = Date.now() + offset;
-  const pose = poseAt(now).pose;
-  const pride = Math.min(1, Math.max(0, (view?.belt.score ?? 0) / 100));
-  const rounded = Math.round(pride * 20) / 20;
-  if (pose.id === shownPose && rounded === shownPride) return;
-  shownPose = pose.id;
-  shownPride = rounded;
-  $("skeleton").innerHTML = renderSkeleton(buildSkeleton(pose.id, rounded), `The skeleton strikes the pose: ${pose.name}`);
-  $("poseName").textContent = en.pose(pose.name);
+/** The X-ray plate: the skeleton, the fuse, the light and the sounds. One animation loop (client/plate.ts). */
+/** A line the skeleton's gesture says on the plate (point at the button, "Louder"). While I hold, "Louder" is also the status line. */
+let plateSay = "";
+function say(text: string | null): void {
+  plateSay = text ?? "";
+  if (phase === "holding" && !keepStatus) setStatus(text ?? en.status.shoutNow, false);
+  drawPlateText();
 }
+const plate = createPlate({ now: () => Date.now() + offset, sound, reduced: () => motionQuery.matches, announce, say });
 
 function drawStand(): void {
   const a = view?.audience;
-  const n = a?.shown ?? 0;
-  const up = (a?.recent ?? 0) > 0;
-  const box = $("stand");
-  const note = $("standNote");
-  box.querySelectorAll("svg").forEach((el) => el.remove());
-  box.insertAdjacentHTML("afterbegin", Array.from({ length: n }, () => MINI(up)).join(""));
-  note.textContent = a ? `${en.audience.here(a.here)}. ${en.audience.cheers(a.cheers)}.` : "";
+  plate.setAudience(a?.shown ?? 0, a?.cheers ?? 0);
+  $("standNote").textContent = a ? `${en.audience.here(a.here)}. ${en.audience.cheers(a.cheers)}.` : "";
+}
+
+/** What the plate says in words under the skeleton: a refusal, who is shouting, or how to play. One at a time. */
+function drawPlateText(): void {
+  const m = view?.mic;
+  const other = !!m && m.state === "held" && !m.holderIsMe && phase === "idle";
+  const showNote = plateRefusal !== "";
+  const showCaption = !showNote && (other || plateSay !== "");
+  $("plateNote").hidden = !showNote;
+  $("plateNote").textContent = plateRefusal;
+  $("caption").hidden = !showCaption;
+  $("caption").textContent = showCaption ? (plateSay !== "" ? plateSay : en.plate.shouting(m!.holder ?? "Someone")) : "";
+  // before the first shout: three numbered steps and an example. After it: one small line. Either way it steps aside for a refusal or a caption
+  const busyLine = showNote || showCaption;
+  $("howto").hidden = played || busyLine;
+  $("howtoLine").hidden = !played || busyLine;
 }
 
 function drawRecord(): void {
@@ -145,6 +163,16 @@ function drawHall(): void {
 function drawBelt(): void {
   const b = view?.belt;
   $("beltLine").textContent = b ? `${en.beltLine(b.name, b.score, b.shout)}${b.mine ? " " + en.beltYou : ""}` : "Reading the belt…";
+  if (b) plate.setBelt({ name: b.name, score: b.score, version: b.version });
+}
+
+/** Tell the plate who holds the microphone, so the skull turns and the fuse burns for a watcher too. */
+function drawMic(): void {
+  const m = view?.mic;
+  if (!m) return;
+  plate.setMic(m.state, m.holderIsMe);
+  plate.setQueue(m.waiting);
+  if (phase === "idle") plate.watchFuse(m.state === "held" && !m.holderIsMe ? Math.max(0, m.leftMs - (performance.now() - viewAt)) : null);
 }
 
 /** The microphone's time left, from the last answer and the time that has passed since. */
@@ -165,6 +193,22 @@ function drawStatus(): void {
 function setStatus(text: string, red: boolean): void {
   const el = $("status");
   el.textContent = text;
+  el.className = red ? "red" : "";
+}
+
+/**
+ * An error state: the skeleton's one-line joke, then in plain small text what happened and what to do. Both are in the
+ * status line, so `aria-live` reads both and the joke never hides the instruction. The skeleton jokes about itself.
+ */
+function setTrouble(joke: string, plain: string, red: boolean): void {
+  const el = $("status");
+  const j = document.createElement("span");
+  j.className = "joke";
+  j.textContent = joke;
+  const p = document.createElement("span");
+  p.className = "plain";
+  p.textContent = plain;
+  el.replaceChildren(j, document.createTextNode(" "), p);
   el.className = red ? "red" : "";
 }
 
@@ -202,8 +246,9 @@ function drawChallenge(score?: number): void {
 }
 
 function drawAll(): void {
-  drawSkeleton();
   drawBelt();
+  drawMic();
+  drawPlateText();
   drawStand();
   drawRecord();
   drawHall();
@@ -223,14 +268,13 @@ async function refresh(): Promise<void> {
     lastRefreshAt = Date.now();
     drawAll();
   } catch {
-    if (phase === "idle") setStatus(en.status.error, false);
+    if (phase === "idle") setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
   } finally {
     refreshing = false;
   }
 }
 
 function tick(): void {
-  drawSkeleton();
   drawStatus();
   const now = Date.now();
   const live = view ? isLive({ micState: view.mic.state, position: view.mic.position }, lastActionAt, now) : true;
@@ -239,7 +283,10 @@ function tick(): void {
 }
 setInterval(tick, 500);
 
+for (const type of ["pointermove", "click"]) document.addEventListener(type, () => plate.touch(), { passive: true });
+
 function touched(): void {
+  plate.touch();
   const wasStopped = nextPollIn({ lastRefreshAt, lastInteractionAt, visible, live: false }, Date.now()) === null;
   lastInteractionAt = Date.now();
   if (wasStopped && visible) void refresh();
@@ -254,18 +301,15 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ---- the result --------------------------------------------------------------------------------------------------------
+/** The score counts up in the plate's one animation loop. */
 function countUp(el: HTMLElement, to: number): void {
-  if (reduced || to === 0) {
-    el.textContent = String(to);
+  if (to === 0) {
+    el.textContent = "0";
     return;
   }
-  const start = performance.now();
-  const step = (t: number): void => {
-    const k = Math.min(1, (t - start) / 900);
+  plate.tween(900, (k) => {
     el.textContent = String(Math.round(to * k));
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  });
 }
 
 function showResult(r: ShoutResult): void {
@@ -286,8 +330,23 @@ function showResult(r: ShoutResult): void {
   } else {
     link.hidden = true;
   }
-  setStatus(r.empty ? en.status.nothingHeard : en.status.idle, false);
+  // the skeleton's joke, then in plain words what happened and what to do (voice.md: the joke is on the skeleton)
+  if (r.moderated) setTrouble(en.trouble.moderated.joke, en.trouble.moderated.plain, false);
+  else if (r.empty) setTrouble(en.trouble.nothingHeard.joke, en.trouble.nothingHeard.plain, false);
+  else if (r.parts.volume < QUIET_VOLUME) setTrouble(en.trouble.quiet.joke, en.trouble.quiet.plain, false);
+  else setStatus(en.status.idle, false);
+  const rest = $("judgeNote");
+  rest.hidden = !(r.judge === "house" && !r.moderated && !r.empty);
+  rest.textContent = rest.hidden ? "" : `${en.trouble.judgeResting.joke} ${en.trouble.judgeResting.plain}`;
   if (challenge) drawChallenge(r.total);
+  // the plate: a moderated shout turns the skeleton's back; otherwise the ribs sound the score, then the belt moves or the skeleton shrugs
+  if (r.moderated) {
+    plateRefusal = en.result.notShown;
+    plate.refuse();
+  } else {
+    plate.score(r.parts, r.total);
+    if (!r.took) plate.kept(r.beltScore);
+  }
 }
 
 // ---- pressing the button -----------------------------------------------------------------------------------------------
@@ -300,14 +359,16 @@ async function sendShout(fence: number, text: string, loud: number, typed: boole
     const ans = await api.shout({ me, seat, key: newId(), fence, text, loud, name: myName(), ...(typed ? { typed: true } : {}) });
     if ("refused" in ans) {
       setResult(false);
-      setStatus(en.status.refused(ans.fence), true);
+      setTrouble(en.trouble.late.joke, en.trouble.late.plain(ans.fence), true);
+      plateRefusal = en.status.refused(ans.fence);
+      plate.refuse();
     } else if ("ok" in ans) {
       showResult(ans);
     } else {
-      setStatus(en.status.error, false);
+      setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
     }
   } catch {
-    setStatus(en.status.error, false);
+    setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
   }
   seat = newId();
   phase = "idle";
@@ -315,16 +376,34 @@ async function sendShout(fence: number, text: string, loud: number, typed: boole
   lastActionAt = Date.now();
   $("holdInk").style.width = "0";
   $("loudInk").style.width = "0";
+  plate.setListening(false);
+  if (!played) {
+    played = true;
+    try {
+      localStorage.setItem("bone.played", "1");
+    } catch {
+      /* ignore */
+    }
+  }
   await refresh();
+}
+
+/** Close the microphone and let the page make sound again (it stays silent while the microphone is open). */
+function closeRoom(room: Room): void {
+  room.close();
+  sound.setMicOpen(false);
 }
 
 async function hold(fence: number, leftMs: number, room: Room, how: Support): Promise<void> {
   phase = "holding";
+  plate.holdStart(leftMs);
+  drawPlateText();
   room.startShout();
   const listening: Listening = listen(how, (text) => ($("heard").textContent = en.status.heard(text)));
   setStatus(en.status.shoutNow, false);
   setResult(false);
   drawButton();
+  let early = false;
   const startedAt = performance.now();
   const stopAt = startedAt + Math.max(0, leftMs - STOP_BEFORE_MS);
   await new Promise<void>((resolve) => {
@@ -333,20 +412,23 @@ async function hold(fence: number, leftMs: number, room: Room, how: Support): Pr
       const t = performance.now();
       $("holdInk").style.width = `${Math.max(0, Math.min(100, ((leftMs - (t - startedAt)) / HOLD_MS) * 100))}%`;
       $("loudInk").style.width = `${Math.min(100, (room.level() / 0.3) * 100)}%`;
+      plate.setLevel(room.level());
       if (t >= stopAt) {
         clearInterval(timer);
         resolve();
       }
     }, 50);
     finishNow = () => {
+      early = true;
       clearInterval(timer);
       resolve();
     };
   });
   finishNow = null;
+  plate.holdEnd(early);
   const text = (await listening.stop()).trim();
   const loud = loudFrom(room.ambient, room.shout);
-  room.close();
+  closeRoom(room);
   await sendShout(fence, text, loud, false);
 }
 
@@ -358,6 +440,9 @@ async function press(): Promise<void> {
   if (phase !== "idle") return;
   lastActionAt = Date.now();
   keepStatus = false;
+  plate.setPressed();
+  plateRefusal = "";
+  drawPlateText();
   setResult(false);
   $("heard").textContent = "";
   // `?say=` (outside the world arena only): the button sends the typed text as if it had been recognised. No microphone is opened.
@@ -372,7 +457,7 @@ async function press(): Promise<void> {
   drawNotice();
   if (support.kind === "none") {
     phase = "idle";
-    setStatus(en.status.noRecognition, false);
+    setTrouble(en.trouble.noRecognition.joke, en.trouble.noRecognition.plain, false);
     drawButton();
     return;
   }
@@ -388,10 +473,12 @@ async function press(): Promise<void> {
     room = await openRoom(AMBIENT_MS);
   } catch {
     phase = "idle";
-    setStatus(en.status.blocked, false);
+    setTrouble(en.trouble.micDenied.joke, en.trouble.micDenied.plain, false);
     drawButton();
     return;
   }
+  sound.setMicOpen(true);
+  plate.setListening(true);
   phase = "taking";
   drawButton();
   setStatus(en.status.taking, false);
@@ -402,16 +489,17 @@ async function press(): Promise<void> {
       await hold(ans.fence, ans.leftMs, room, support);
       return;
     }
-    room.close();
-    if (ans.result === "queued") setStatus(en.status.inLine(ans.position), false);
+    closeRoom(room);
+    if (ans.result === "queued") setTrouble(en.trouble.busy.joke, en.status.inLine(ans.position), false);
     else {
       seat = newId();
-      setStatus(en.status.lost, false);
+      setTrouble(en.trouble.busy.joke, en.trouble.busy.plain, false);
     }
   } catch {
-    room.close();
-    setStatus(en.status.error, false);
+    closeRoom(room);
+    setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
   }
+  plate.setListening(false);
   phase = "idle";
   await refresh();
 }
@@ -426,6 +514,8 @@ async function typed(): Promise<void> {
   while (Date.now() < until) {
     const ans = await api.take({ me, seat, key: newId(), name: myName() }).catch(() => null);
     if (ans && "result" in ans && (ans.result === "received" || ans.result === "already-holding")) {
+      plate.setListening(true);
+      plate.holdStart(ans.leftMs);
       await sleep(params.wait);
       await sendShout(ans.fence, params.say, params.loud, true);
       return;
@@ -435,7 +525,7 @@ async function typed(): Promise<void> {
     await refresh();
   }
   phase = "idle";
-  setStatus(en.status.error, false);
+  setTrouble(en.trouble.network.joke, en.trouble.network.plain, false);
 }
 
 // ---- start -------------------------------------------------------------------------------------------------------------
@@ -443,8 +533,21 @@ $("micButton").addEventListener("click", () => void press());
 $("cheerButton").addEventListener("click", () => {
   const b = $("cheerButton") as HTMLButtonElement;
   b.disabled = true;
+  plate.myCheer();
   void api.cheer(me).then(refresh).finally(() => setTimeout(() => (b.disabled = false), 1000));
 });
+
+// Sound: nothing sounds before the first tap. The switch is always visible and remembered.
+const soundSwitch = $("soundSwitch") as HTMLButtonElement;
+function drawSound(): void {
+  soundSwitch.textContent = sound.on() ? en.sound.on : en.sound.off;
+  soundSwitch.setAttribute("aria-pressed", String(sound.on()));
+}
+soundSwitch.addEventListener("click", () => {
+  sound.setOn(!sound.on());
+  drawSound();
+});
+for (const type of ["pointerup", "click", "keydown", "touchend"]) document.addEventListener(type, () => sound.unlock(), { passive: true });
 
 function start(): void {
   // The record stays in its corner: a column beside the stage on a wide screen, collapsed under it on a phone.
@@ -454,13 +557,26 @@ function start(): void {
   $("hallTitle").textContent = en.hall.title;
   $("footer").textContent = en.footer;
   document.title = en.title;
+  drawSound();
+  // how to play, on the plate, before the first shout
+  $("howtoSteps").replaceChildren(
+    ...en.howto.steps.map((text, i) => {
+      const li = document.createElement("li");
+      const n = document.createElement("b");
+      n.textContent = String(i + 1);
+      li.append(n, ` ${text}`);
+      return li;
+    }),
+  );
+  $("howtoLine").textContent = en.howtoLine;
+  drawPlateText();
+  plate.start();
   if (!params.world) {
     $("arenaNote").hidden = false;
     $("arenaNote").textContent = en.arenaNote(params.arena);
   }
   drawChallenge();
   drawNotice();
-  drawSkeleton();
   drawButton();
   void refresh().then(() => {
     if (params.say !== null) setStatus(en.status.typedReady(params.say), false);

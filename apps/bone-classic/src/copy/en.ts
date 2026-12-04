@@ -69,7 +69,43 @@ export const en = {
     cloud: "Your browser itself may send your audio to its maker to recognise the words. This site never receives audio: only the words and one loudness number.",
     unknown: "Your browser turns your voice into words. Some browsers send the audio to their maker to do that; this site never receives audio, only the words and one loudness number.",
   },
-  footer: "Built on One Baton Kit. The microphone is a leased baton with a queue. The belt is a baton that moves only on a higher score.",
+  footer: "Built with Kiro on One Baton Kit.",
+  howto: {
+    steps: ["Take the mic", "Shout a roast (5 s)", "Beat the belt"],
+    step: (n: number, text: string) => `${n} ${text}`,
+    examples: ["Abs? That's a xylophone!", "I can see through your back!", "Zero percent body fat... zero percent body!"],
+    quote: (text: string) => `“${text}”`,
+  },
+  plate: {
+    shouting: (name: string) => `${name} is shouting`,
+    timeUp: "Time is up. The plate goes dark.",
+    beltMoved: (from: string, to: string, score: number) => `The belt moved from ${from} to ${to}, with ${score}.`,
+    kept: (score: number) => `The belt did not move. The skeleton points at ${score}, the number to beat.`,
+    turned: "The skeleton turns its back.",
+  },
+  sound: { on: "Sound on", off: "Sound off", label: "Sound" },
+  /** After the first shout the three steps fade to this one line. */
+  howtoLine: "Take the mic, shout a roast, beat the belt.",
+  mischief: {
+    nudge: "Press the button below.",
+    listen: "Louder. The skeleton is listening.",
+    counting: (n: number) => (n === 1 ? "1 is waiting. The skeleton counts on its finger bones." : `${n} are waiting. The skeleton counts on its finger bones.`),
+  },
+  /**
+   * Every error state: ONE deadpan joke, on the skeleton and never on the player, then in plain words what happened and what to do.
+   * The joke never replaces the instruction (voice.md).
+   */
+  trouble: {
+    busy: { joke: "Patience. I have been waiting 200 years.", plain: "Someone else has the microphone. Wait for your turn, then press the button again." },
+    quiet: { joke: "Was that a shout? My ribs did not even hum.", plain: "Your voice was too quiet to earn volume points. Stand closer and shout louder." },
+    nothingHeard: { joke: "That was wind. I know wind: it goes straight through me.", plain: "Nothing came out as words, so the score is 0. Speak clearly and try again." },
+    late: { joke: "The plate went dark. So did your moment.", plain: (fence: number) => `Refused: the microphone had moved on (fence ${fence} is stale). Press the button again. The microphone is yours for 5 seconds.` },
+    moderated: { joke: "I have no stomach for that. Literally.", plain: "Not shown. The shout broke the word list and scored 0. Try another roast." },
+    micDenied: { joke: "No microphone, no roast. I will stand here looking magnificent.", plain: "The microphone is blocked. Allow it in the browser, then press the button again." },
+    noRecognition: { joke: "This browser cannot hear you. I cannot either: no ears.", plain: "This browser cannot turn voice into words. Try Chrome or Edge." },
+    judgeResting: { joke: "The judge stepped out. The house rules will do; they have no heart either.", plain: "The AI judge did not answer, so the house judge scored it. The score counts." },
+    network: { joke: "The line went dead. Fitting.", plain: "The page could not reach the server. Check your connection and try again." },
+  },
   day: (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC",
 } as const;
 
