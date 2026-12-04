@@ -787,3 +787,12 @@ The smallest change that gives the order of a real contest and the first-person 
 - R4 `lineupOrder` is a permutation of 0..4 for any totals; the highest total is in slot 2; equal totals keep the lower place nearer the centre.
 - R5 `litSeats` is exactly the people whose favourite is the athlete's place; with no place, nobody.
 - R6 `seatOfPerson` gives different seats for different people and does not depend on how many people are seated; `crowdOf` never puts a crowd member in a person's seat.
+
+### Composition (requirements 25.20 to 25.23)
+
+CSS in `hall.html` and drawings in `client/halldraw.ts` only; `hall.ts` and the state are not touched.
+
+- Athlete's view, back to front: `#stageBg` (halldraw `seatRowsSvg`: the dark hall, haze, aisle lines and floor boards, all converging to (50 %, 30 %)); `#tiers` (five CSS bands at 20, 27, 34, 42, 50 % with widths 46 to 112 %, tiny heads and phone lights as radial dots, denser the further they are); `#stageSeats` (the people and the crowd members, tilted with `perspective(...) rotateX(...)` about the vanishing point, so that the rows converge, plus a scale and a brightness per row class `r0` to `r3`); the judges' table (`#stageJudges`, 58 to 80 %); the floor with `#lineup`, the wedge `#monitor` and the blurred `.footlights`; on top `#rays`, `#beams`, `#veil` and `#flares` (screen blend).
+- Seats' view: `#seatScene` is the scene box and holds, absolutely placed, the light spill, the proscenium `#seatBox` (8 to 46 %), `#seatJudges` (50 to 64 %, darker), `#crowdBacks` (two CSS tiers of backs of heads with fans and phones, 64 to 80 %), `#frontRow` (the near row, halldraw `frontRowSvg`, 80 to 104 %, blurred) and a vignette. `#plateText` is the grid row under the scene.
+- Blur is allowed only in the `.near` rule; a radial gradient with an ellipse only in the rules of `#flares`, `#veil`, `#spill` and `.vignette`.
+- The call's name is `CALL_NAMES[call]` in `game/rounds.ts`. An entrant's name wraps at spaces and is cut with an ellipsis, never inside a word.

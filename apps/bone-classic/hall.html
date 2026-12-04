@@ -22,6 +22,7 @@
   --fig-fill:#1a0e2e;--fig-alt:#3a2563;--fig-face:#ffffff;--fig-line:#ffffff;
   --font-pop:"Fredoka","Arial Rounded MT Bold","Hiragino Maru Gothic ProN",ui-rounded,system-ui,sans-serif;
   --font-body:ui-rounded,"SF Pro Rounded","Hiragino Maru Gothic ProN","Arial Rounded MT Bold",system-ui,sans-serif;
+  --cyan:#d4fbff;
   --bw:3px;--shadow:4px 4px 0 var(--outline);
   /* the height of the judges' table in both views: a fifth of the plate's width, never taller than a quarter of the window */
   --jh:min(25vh,31vw)}
@@ -86,7 +87,7 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 #callHead{display:block;font:600 clamp(1rem,5vw,1.6rem)/1.1 var(--font-pop);max-height:2.4em;overflow:hidden;color:var(--ink);background:var(--accent2);border:var(--bw) solid var(--outline);border-radius:14px;padding:.1rem .6rem;margin:0 4px 3px 2px;box-shadow:3px 3px 0 var(--outline);transform:rotate(-1.2deg)}
 #callPhase{display:block;font:600 12px/1.3 var(--font-body);color:var(--white)}
 .view{grid-row:2;grid-column:1;min-height:0;display:grid;gap:.25rem;grid-template-rows:minmax(0,1fr) auto}
-#seatView{grid-template-rows:minmax(0,1fr) auto auto auto}
+#seatView{grid-template-rows:minmax(0,1fr) auto}
 .stagebox{position:relative;min-height:0;overflow:hidden;border-radius:12px}
 .scenebg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .deco{position:absolute;height:auto;pointer-events:none}
@@ -173,8 +174,8 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 @keyframes starhop{from{transform:translateY(0) rotate(-8deg)}to{transform:translateY(-8px) rotate(8deg)}}
 .entrant .num{font:700 12px/1.2 var(--font-body);color:var(--ink);background:var(--accent3);border:2px solid var(--outline);border-radius:8px;padding:0 5px;white-space:nowrap;transform:rotate(-3deg)}
 /* a name may take two lines before it is cut (a word is not broken unless one word is wider than the column) */
-.entrant .who{max-width:100%;font:600 11px/1.15 var(--font-body);color:var(--ink);background:var(--panel);border:2px solid var(--outline);border-radius:6px;padding:0 3px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
-.entrant .tag{max-width:100%;font:600 9px/1.15 var(--font-body);letter-spacing:.02em;text-transform:uppercase;color:var(--ink);background:var(--accent1);border:2px solid var(--outline);border-radius:6px;padding:0 2px;white-space:normal;overflow-wrap:normal;word-break:normal}
+.entrant .who{max-width:100%;font:600 11px/1.15 var(--font-body);color:var(--ink);background:var(--panel);border:2px solid var(--outline);border-radius:6px;padding:0 3px;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis}
+.entrant .tag{max-width:100%;font:600 clamp(6.5px,1.8vw,9px)/1.15 var(--font-body);letter-spacing:0;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;color:var(--ink);background:var(--accent1);border:2px solid var(--outline);border-radius:6px;padding:0 2px;white-space:normal;overflow-wrap:normal;word-break:normal}
 .entrant.mine .num{background:var(--accent2)}
 .entrant.bounce .pic{animation:bounce .6s cubic-bezier(.3,1.5,.5,1)}
 @keyframes bounce{0%{transform:none}25%{transform:translateY(-10%) scaleY(1.06)}50%{transform:scaleY(.94)}75%{transform:translateY(-4%)}100%{transform:none}}
@@ -183,8 +184,23 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 .entrant[aria-pressed=true]::before{opacity:.4}
 .entrant[aria-pressed=true] .num{background:var(--accent2);transform:rotate(-3deg) scale(1.15)}
 /* the favourite is shown by its spotlight, its lime number sticker and a star that hops over its head; the others are not dimmed */
-#seatJudges{margin-top:-1%}
-.frontrow{display:block;width:100%;height:clamp(14px,3.2vh,26px);margin-top:-.15rem}
+/* ===== the view from the seats (25.22): sitting in the dark, looking at a bright stage far away. Far to near: the proscenium (8 to 46 %),
+   the judges' backs (50 to 64 %), two tiers of backs of heads (64 to 80 %), the row in front (80 to 104 %, blurred). The hint is outside. ===== */
+#seatScene{position:relative;min-height:0;overflow:hidden;border-radius:12px;background:var(--outline)}
+#spill{position:absolute;left:-4%;right:-4%;top:-2%;height:56%;z-index:0;pointer-events:none;background:radial-gradient(ellipse 50% 50% at 50% 50%,var(--mute-ground),transparent)}
+#seatBox{position:absolute;left:7%;width:86%;top:6%;height:44%;z-index:1;border:3px solid var(--outline);border-radius:6px;box-shadow:0 0 0 3px var(--accent1)}
+#seatJudges{position:absolute;left:14%;right:14%;top:52%;height:13%;z-index:2;filter:brightness(.6)}
+#crowdBacks{position:absolute;left:0;right:0;top:64%;height:18%;z-index:3;pointer-events:none}
+#crowdBacks .rowa,#crowdBacks .rowb{position:absolute;left:-2%;right:-2%;display:block;background-repeat:repeat-x;background-position:50% 100%}
+#crowdBacks .rowa{top:8%;height:46%;background-image:radial-gradient(circle at 50% 36%,var(--ink) 0 26%,transparent 28%),radial-gradient(circle at 50% 108%,var(--ink) 0 52%,transparent 54%);background-size:26px 100%;filter:brightness(1.2)}
+#crowdBacks .rowb{top:42%;height:58%;background-image:radial-gradient(circle at 50% 36%,var(--outline) 0 28%,transparent 30%),radial-gradient(circle at 50% 108%,var(--outline) 0 54%,transparent 56%);background-size:38px 100%}
+#crowdBacks b{position:absolute;display:block}
+#crowdBacks b.fn{width:15px;height:15px;border-radius:50%;background:var(--accent1);border:2px solid var(--outline)}
+#crowdBacks b.fn.pk{background:var(--accent3)}
+#crowdBacks b.ph{width:7px;height:12px;border-radius:2px;background:var(--cyan);border:1.5px solid var(--outline)}
+#frontRow{position:absolute;left:0;right:0;top:76%;bottom:-6%;z-index:4;pointer-events:none}
+.frontrow{display:block;width:100%;height:100%}
+.vignette{position:absolute;inset:0;z-index:6;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 50%,transparent 55%,var(--outline) 100%);opacity:.7}
 
 /* ---- the controls and the cheers ---- */
 #controls .row{margin:.3rem 0}
@@ -220,24 +236,40 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 
 /* ---- depth (requirements 25.1 to 25.4): each view is layers in one perspective scene. A far layer is smaller and darker, a near
    layer is larger and blurred; nothing in a layer changes what it tells. Transforms and opacity only; with reduced motion all is still. */
-.stagebox,#seatView{perspective:700px;perspective-origin:50% 38%}
-/* the backdrops are far: drawn larger than the box, so that being small never shows an edge */
-#stageBg .scenebg,#seatBg .scenebg{inset:-9%;width:118%;height:118%;transform:translateZ(-60px)}
-#stageSeats{transform:translateZ(-25px)}
-#seatJudges{position:relative;z-index:2;transform:translateZ(30px)}
-#frontRow{position:relative;z-index:3;transform:translateZ(60px)}
-.near{filter:blur(2px)}
-.frontrow{height:clamp(22px,5vh,40px)}
-/* the back-lights shine into the athlete's eyes from the top edge */
-#flares{position:absolute;left:0;right:0;top:-8%;height:36%;z-index:4;pointer-events:none;mix-blend-mode:screen;opacity:.55;transform:translateZ(60px);background:radial-gradient(ellipse 18% 60% at 18% 0,var(--accent1),transparent),radial-gradient(ellipse 16% 55% at 50% 0,var(--white),transparent),radial-gradient(ellipse 18% 60% at 82% 0,var(--accent3),transparent)}
-/* the rows rise behind the table, each smaller and darker than the one before: a person is a costume character, the rest are the crowd */
+.near{filter:blur(3px)}
+/* ===== the composition (25.20 to 25.23): one vanishing point, 30 % from the top, in a dark hall ===== */
+/* the athlete's view. Back to front: #stageBg (the hall, the aisles, the floor), #tiers (five tiers of tiny heads), #stageSeats (the people
+   and the crowd, tilted so that the rows converge), the judges' table, the floor with the line-up, the wedge monitor and the footlights,
+   then the back-lights over everything. */
+#stageBox{background:var(--outline)}
+#stageBg{position:absolute;inset:0}
+/* five straight tiers: the farthest at 20 % from the top and 46 % of the width, the nearest at 50 % and 112 %; far tiers hold more heads (smaller tiles) */
+#tiers{position:absolute;inset:0;z-index:1;pointer-events:none}
+#tiers i{position:absolute;left:50%;transform:translateX(-50%);display:block;background-repeat:repeat-x;background-position:50% 100%}
+#tiers .t0{top:17%;height:5%;width:46%;background-image:radial-gradient(circle,var(--ground-2) 0 34%,transparent 38%),radial-gradient(circle,var(--ground-2) 0 70%,transparent 74%);background-size:7px 100%,7px 120%;opacity:.4}
+#tiers .t1{top:23%;height:6%;width:62%;background-image:radial-gradient(circle,var(--ground-2) 0 34%,transparent 38%),radial-gradient(circle,var(--ground-2) 0 70%,transparent 74%);background-size:10px 100%,10px 120%;opacity:.55}
+#tiers .t2{top:30%;height:7%;width:78%;background-image:radial-gradient(circle,var(--ground-2) 0 34%,transparent 38%),radial-gradient(circle,var(--ground-2) 0 70%,transparent 74%);background-size:14px 100%,14px 120%;opacity:.7}
+#tiers .t3{top:38%;height:8%;width:95%;background-image:radial-gradient(circle,var(--ground-2) 0 34%,transparent 38%),radial-gradient(circle,var(--ground-2) 0 70%,transparent 74%);background-size:20px 100%,20px 120%;opacity:.8}
+#tiers .t4{top:47%;height:9%;width:112%;background-image:radial-gradient(circle,var(--ground-2) 0 34%,transparent 38%),radial-gradient(circle,var(--ground-2) 0 70%,transparent 74%);background-size:28px 100%,28px 120%;opacity:.9}
+/* phone lights (small cyan-white dots with a glow) and round paper fans, mostly in the far tiers */
+#tiers b{position:absolute;display:block;border-radius:50%}
+#tiers b.pl{width:4px;height:4px;background:var(--cyan);box-shadow:0 0 0 2px var(--mute-ground)}
+#tiers b.pf{width:9px;height:9px;background:var(--accent1);border:1.5px solid var(--outline)}
+#tiers b.pf.pk{background:var(--accent3)}
+#stageSeats{transform:perspective(260px) rotateX(46deg);transform-origin:50% 30%}
+/* each row smaller and darker than the one before; the nearest is full size and bright */
 .head,.empty{pointer-events:none}
-.r0 .seated,.r0 .crowdfig,.empty.r0 .crowdfig{filter:brightness(.5)}
-.r1 .seated,.r1 .crowdfig{filter:brightness(.64)}
-.r2 .seated,.r2 .crowdfig{filter:brightness(.8)}
-.head .fan{position:absolute;top:-58%;right:-32%;width:78%;height:auto;z-index:2}
-/* the supporters of the athlete are lit by a spotlight and hold up a fan with the athlete's number (25.8) */
-.head.lit::before{content:"";position:absolute;left:-34%;right:-34%;top:-90%;bottom:0;z-index:-1;pointer-events:none;opacity:.4;background:var(--accent2);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%)}
+.r0{scale:.55}
+.r1{scale:.7}
+.r2{scale:.85}
+.r3{scale:.8}
+.r0 .seated,.r0 .crowdfig{filter:brightness(.4)}
+.r1 .seated,.r1 .crowdfig{filter:brightness(.55)}
+.r2 .seated,.r2 .crowdfig{filter:brightness(.72)}
+.r3 .seated,.r3 .crowdfig{filter:brightness(.9)}
+.head .fan{position:absolute;top:-120%;right:-45%;width:130%;height:auto;z-index:2}
+/* the supporters of the athlete: a cone of light from the ceiling down to the seat, and a number fan above the head (25.8) */
+.head.lit::before{content:"";position:absolute;left:-60%;right:-60%;top:-1600%;bottom:0;z-index:-1;pointer-events:none;opacity:.45;background:var(--accent2);clip-path:polygon(46% 0,54% 0,100% 100%,0 100%)}
 .head.lit span{background:var(--accent2)}
 .cfan{transform-box:fill-box;transform-origin:50% 100%;transform:translateY(3px) rotate(14deg)}
 .plight{transform-box:fill-box;transform-origin:50% 100%}
@@ -247,7 +279,21 @@ input[type=text]{font:600 1rem var(--font-body);width:100%;min-height:44px;paddi
 @keyframes wave{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
 @keyframes sway{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
 /* the line-up strip at the athlete's feet: five numbers that slide to their places */
-#lineup{position:absolute;left:4%;right:4%;bottom:max(6%,16px);height:max(6%,20px);z-index:3;pointer-events:none}
+#lineup{position:absolute;left:3%;right:36%;bottom:10%;height:max(6%,22px);z-index:3;pointer-events:none}
+/* the judges' table across 58 % to 80 %: three judges, each a third of the width, facing the athlete, sharp */
+#stageJudges{left:0;right:0;top:58%;bottom:auto;height:22%;z-index:2}
+/* the stage floor, 80 % to 100 %: the boards are drawn in #stageBg; the footlights are large bulbs along the bottom edge, blurred */
+#stageBox .footlights{height:7%;min-height:14px;border-top:0;background:transparent;z-index:4;transform:scale(1.5);transform-origin:50% 100%}
+#stageBox .footlights i{width:14px;height:14px}
+/* the wedge monitor on the floor, bottom right, tilted; the whole crowd stays visible */
+#monitor{right:3%;top:auto;bottom:8%;width:30%;aspect-ratio:1/1.05;max-height:none;z-index:4;transform:perspective(320px) rotateX(-12deg) rotate(-3deg);transform-origin:50% 100%;border-width:3px;box-shadow:0 0 0 3px var(--accent1),0 0 0 5px var(--outline)}
+#monitor::before,#monitor::after{display:none}
+/* back-light from overhead: three lens flares along the top edge (core, halo; the star rays are #rays), a pale veil and two beams */
+#flares{position:absolute;left:0;right:0;top:-6%;height:30%;z-index:5;pointer-events:none;mix-blend-mode:screen;opacity:.85;background:radial-gradient(ellipse 5% 14% at 16% 14%,var(--white) 0 35%,transparent 100%),radial-gradient(ellipse 13% 38% at 16% 14%,var(--accent1),transparent),radial-gradient(ellipse 6% 15% at 50% 8%,var(--white) 0 35%,transparent 100%),radial-gradient(ellipse 15% 42% at 50% 8%,var(--accent3),transparent),radial-gradient(ellipse 5% 14% at 84% 14%,var(--white) 0 35%,transparent 100%),radial-gradient(ellipse 13% 38% at 84% 14%,var(--accent2),transparent)}
+#veil{position:absolute;left:0;right:0;top:0;height:25%;z-index:5;pointer-events:none;mix-blend-mode:screen;opacity:.85;background:radial-gradient(ellipse 80% 100% at 50% 0,var(--mute-ground),transparent)}
+#rays,#beams{position:absolute;inset:0;z-index:5;pointer-events:none;mix-blend-mode:screen}
+#rays i{position:absolute;display:block;width:34%;aspect-ratio:1;background:var(--white);opacity:.85;transform:translate(-50%,-50%);clip-path:polygon(50% 0,52% 48%,100% 50%,52% 52%,50% 100%,48% 52%,0 50%,48% 48%)}
+#beams i{position:absolute;top:0;display:block;width:34%;height:62%;background:var(--white);opacity:.18;clip-path:polygon(30% 0,70% 0,100% 100%,0 100%)}
 #lineup .tk{position:absolute;left:0;top:0;bottom:0;width:20%;display:grid;place-items:center;font:600 12px/1 var(--font-pop);color:var(--ink);background:var(--accent3);border:2px solid var(--outline);border-radius:8px;transform:translateX(calc(var(--slot,0) * 100%)) scale(.84);transition:transform .8s ease-in-out}
 #lineup .tk.me{background:var(--accent2);transform:translateX(calc(var(--slot,0) * 100%)) scale(.96)}
 #placing p.award{display:inline-block;margin:.1rem 0 .3rem;padding:.1rem .5rem;font:600 1.05rem/1.25 var(--font-pop);color:var(--ink);background:var(--accent2);border:var(--bw) solid var(--outline);border-radius:10px;transform:rotate(-1deg)}
@@ -318,26 +364,43 @@ html[data-away] *,html[data-away] *::before,html[data-away] *::after{animation-p
     <div id="callBanner" hidden role="status" aria-live="polite"><b id="callHead"></b><span id="callPhase"></span></div>
 
     <div id="seatView" class="view" hidden>
-      <div class="stagebox" id="seatBox">
-        <div id="seatBg"></div>
-        <div class="neon" aria-hidden="true">Costume Contest</div>
-        <div id="seatStage" role="group" aria-label="The five on stage. Tap one to pick your favourite."></div>
-        <div class="footlights" aria-hidden="true"></div>
+      <div id="seatScene">
+        <div id="spill" aria-hidden="true"></div>
+        <div class="stagebox" id="seatBox">
+          <div id="seatBg"></div>
+          <div class="neon" aria-hidden="true">Costume Contest</div>
+          <div id="seatStage" role="group" aria-label="The five on stage. Tap one to pick your favourite."></div>
+          <div class="footlights" aria-hidden="true"></div>
+        </div>
+        <div id="seatJudges" class="judges"></div>
+        <div id="crowdBacks" aria-hidden="true">
+          <i class="rowa"></i><i class="rowb"></i>
+          <b class="fn" style="left:12%;top:0"></b><b class="fn pk" style="left:58%;top:6%"></b><b class="fn" style="left:86%;top:2%"></b>
+          <b class="ph" style="left:30%;top:4%"></b><b class="ph" style="left:44%;top:30%"></b><b class="ph" style="left:73%;top:26%"></b>
+        </div>
+        <div id="frontRow" class="near" aria-hidden="true"></div>
+        <div class="vignette" aria-hidden="true"></div>
       </div>
-      <div id="seatJudges" class="judges"></div>
-      <div id="frontRow" class="near" aria-hidden="true"></div>
       <p id="plateText" role="status" aria-live="polite"></p>
     </div>
 
     <div id="stageView" class="view" hidden>
       <div class="stagebox" id="stageBox">
         <div id="stageBg"></div>
+        <div id="tiers" aria-hidden="true">
+          <i class="t0"></i><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="t4"></i>
+          <b class="pl" style="left:41%;top:19%"></b><b class="pl" style="left:57%;top:21%"></b><b class="pl" style="left:35%;top:25%"></b><b class="pl" style="left:66%;top:24%"></b><b class="pl" style="left:49%;top:27%"></b><b class="pl" style="left:24%;top:32%"></b><b class="pl" style="left:74%;top:31%"></b><b class="pl" style="left:12%;top:41%"></b>
+          <b class="pf" style="left:44%;top:18%"></b><b class="pf pk" style="left:61%;top:22%"></b><b class="pf" style="left:30%;top:28%"></b><b class="pf pk" style="left:70%;top:33%"></b><b class="pf" style="left:86%;top:44%"></b>
+        </div>
         <div id="stageSeats" aria-label="The audience, in rows of seats"></div>
         <div id="stageJudges" class="judges"></div>
         <div id="monitor" hidden><div class="pic" id="monitorPic"></div><small>stage monitor</small></div>
         <div id="lineup" role="img" aria-label="Line-up"></div>
+        <div id="beams" aria-hidden="true"><i style="left:10%"></i><i style="left:56%"></i></div>
+        <div id="veil" aria-hidden="true"></div>
         <div id="flares" class="near" aria-hidden="true"></div>
-        <div class="footlights" aria-hidden="true"></div>
+        <div id="rays" aria-hidden="true"><i style="left:16%;top:8%"></i><i style="left:50%;top:5%"></i><i style="left:84%;top:8%"></i></div>
+        <div class="footlights near" aria-hidden="true"></div>
       </div>
       <p id="stageText" role="status" aria-live="polite"></p>
     </div>

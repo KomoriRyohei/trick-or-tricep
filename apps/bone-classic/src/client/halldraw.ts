@@ -337,13 +337,27 @@ export function emptySeatSvg(): string {
 
 /** The curved rows behind the judges, seen from the stage: bands of colourful cinema seat backs, one per row, with seat dividers. */
 export function seatRowsSvg(ys: readonly number[]): string {
-  const bands = ys
-    .map((y, i) => {
-      const d = `M2 ${y + 4} Q50 ${y - 4} 98 ${y + 4}`;
-      return `<path d="${d}" fill="none" stroke="var(--outline)" stroke-width="14" vector-effect="non-scaling-stroke" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--${ACCENTS[i % 3]})" stroke-width="8" vector-effect="non-scaling-stroke" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--outline)" stroke-width="8" stroke-dasharray="3 24" vector-effect="non-scaling-stroke"/>`;
+  // the athlete's hall (25.20): one vanishing point at (50, 30). A dark hall with a little haze, aisles that converge to the point, a
+  // faint line for each row of seats, and the stage floor in the bottom band (80 % to 100 %) with boards that converge to the same point.
+  const VPX = 50;
+  const VPY = 30;
+  const HAIR = 'fill="none" stroke-width="1.2" vector-effect="non-scaling-stroke" stroke-linecap="round"';
+  const hall = `<rect x="0" y="0" width="100" height="80" fill="var(--outline)"/><rect x="0" y="0" width="100" height="30" fill="var(--ground)" opacity=".5"/>`;
+  // haze around the far end of the hall: stacked flat bands, the densest at the vanishing point
+  const haze = [34, 24, 14].map((h, i) => `<rect x="0" y="${VPY - h / 2}" width="100" height="${h}" fill="var(--ground-2)" opacity="${0.1 + i * 0.05}"/>`).join("");
+  // aisle lines from the vanishing point down to the floor's edge
+  const aisle = [-30, 8, 92, 130].map((x) => `<path d="M${VPX} ${VPY} L${x} 80" stroke="var(--ground-2)" opacity=".7" ${HAIR}/>`).join("");
+  const rows = ys.filter((y) => Number.isFinite(y)).map((y) => `<path d="M0 ${y} H100" stroke="var(--ground)" opacity=".8" ${HAIR}/>`).join("");
+  // the floor: boards run from the edge of the floor towards the vanishing point; the seams between them are closer together far away
+  const boards = [-90, -60, -30, 0, 30, 60, 90, 120, 150, 180]
+    .map((x80) => {
+      const at = (y: number): number => VPX + ((x80 - VPX) * (y - VPY)) / (80 - VPY);
+      return `<path d="M${at(80).toFixed(2)} 80 L${at(100).toFixed(2)} 100" stroke="var(--outline)" ${HAIR}/>`;
     })
     .join("");
-  return `<svg class="scenebg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bands}</svg>`;
+  const seams = [84, 90, 100].map((y) => `<path d="M0 ${y} H100" stroke="var(--outline)" opacity=".7" ${HAIR}/>`).join("");
+  const floor = `<rect x="0" y="80" width="100" height="20" fill="var(--ground-2)"/>${boards}${seams}<path d="M0 80 H100" stroke="var(--accent1)" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
+  return `<svg class="scenebg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${hall}${haze}${aisle}${rows}${floor}</svg>`;
 }
 
 /** A drape of curtain in stripes with a scalloped hem. */
@@ -393,16 +407,20 @@ export function curtainSvg(): string {
 
 /** The heads of the row in front of the audience, from behind, cut by the bottom edge: it reads as "from the seats". */
 export function frontRowSvg(): string {
-  const heads = [8, 24, 41, 59, 76, 92]
-    .map((x, i) => {
-      const dy = (i % 2 === 0 ? 0 : 2) + 9;
-      // a paper fan on a stick, held up behind some of the heads (25.3)
-      const fan =
-        i % 3 === 1
-          ? ""
-          : `<g class="ffan"><path d="M${x + 7} ${dy + 14} L${x + 10} ${dy - 1}" fill="none" ${FAT}/><circle cx="${x + 10}" cy="${dy - 4}" r="5.5" fill="var(--${ACCENTS[(i + 2) % 3]})" ${FAT}/></g>`;
-      return `${fan}<g transform="translate(0 ${dy})"><path d="M${x - 10} 21 Q${x - 9} 13 ${x} 13 Q${x + 9} 13 ${x + 10} 21 Z" fill="var(--${ACCENTS[(i + 1) % 3]})" ${FAT}/><ellipse cx="${x}" cy="10" rx="6" ry="6" fill="var(--${ACCENTS[i % 3]})" ${FAT}/></g>`;
-    })
-    .join("");
-  return `<svg class="frontrow" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">${heads}</svg>`;
+  // the row directly in front (25.22): four large back-of-head silhouettes with ears, necks and shoulders, almost black-purple, cut by the
+  // bottom edge. The leftmost holds up a big round fan, the rightmost a phone. The page blurs the whole drawing (the `near` layer).
+  // solid, almost black-purple (`ink` on the scene's `outline`), with a thin rim of the stage's light along the top edge of the head and shoulders
+  const SOLID = 'fill="var(--ink)" stroke="var(--ink)" stroke-width="1" stroke-linejoin="round"';
+  const RIMLIGHT = 'fill="none" stroke="var(--mute-ground)" stroke-width="1.3" stroke-linecap="round" opacity=".85"';
+  const person = (x: number, lean: number): string =>
+    `<g transform="translate(${x} 7)"><path d="M-27 44 Q-28 24 -11 22 L11 22 Q28 24 27 44 Z" ${SOLID}/>` +
+    `<rect x="-6" y="16" width="12" height="10" rx="3" ${SOLID}/>` +
+    `<ellipse cx="${-11.6 + lean}" cy="10" rx="2.2" ry="3.6" ${SOLID}/><ellipse cx="${11.6 + lean}" cy="10" rx="2.2" ry="3.6" ${SOLID}/>` +
+    `<ellipse cx="${lean}" cy="9" rx="11.5" ry="13.5" ${SOLID}/>` +
+    `<path d="M${lean - 9} 3.5 Q${lean} -3.5 ${lean + 9} 3.5" ${RIMLIGHT}/><path d="M-24 28 Q-22 23.5 -11 22.5 M11 22.5 Q22 23.5 24 28" ${RIMLIGHT}/></g>`;
+  const fan =
+    `<g class="ffan"><path d="M13 27 L9 13" fill="none" stroke="var(--outline)" stroke-width="2.4" stroke-linecap="round"/>` +
+    `<circle cx="8" cy="7" r="10" fill="var(--accent1)" stroke="var(--outline)" stroke-width="1.6"/><path d="M8 7 L1.5 1 M8 7 L14.5 1 M8 7 H-1 M8 7 H17" fill="none" stroke="var(--outline)" stroke-width="1"/></g>`;
+  const phone = `<g class="fph"><path d="M85 27 L89 15" fill="none" stroke="var(--outline)" stroke-width="2.4" stroke-linecap="round"/><rect x="87" y="2" width="7" height="13" rx="1.5" fill="var(--cyan)" stroke="var(--outline)" stroke-width="1.2"/></g>`;
+  return `<svg class="frontrow" viewBox="0 0 100 40" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${person(20, -1)}${person(42, 1)}${person(64, -1.5)}${person(86, 0.5)}${fan}${phone}</svg>`;
 }

@@ -7,7 +7,7 @@
  */
 import { hall } from "../copy/hall.ts";
 import { confettiPieces, isGoodCheer, sweetSvg } from "../shared/party.ts";
-import { awardRank, awardsShown, introAt, roundAt } from "../shared/round.ts";
+import { awardRank, awardsShown, CALL_NAMES, introAt, roundAt } from "../shared/round.ts";
 import { placeLine, placingHtml, placingRows } from "../shared/scene.ts";
 
 export interface RoundView {
@@ -93,7 +93,8 @@ function paintBanner(): void {
     plate.removeAttribute("data-lively");
     return;
   }
-  $("callHead").textContent = r.pose ? hall.callHead(c.call, r.pose.name) : "";
+  // the name comes from the call's number alone, so that the page's clock and the state's older pose can never disagree (25.23)
+  $("callHead").textContent = hall.callHead(c.call, CALL_NAMES[c.call] ?? "");
   // the posedown is free posing and the crowd is at its liveliest: every fan up, the phone lights swaying (25.16)
   const posedown = c.call === 2;
   $("callPhase").textContent = (posedown ? hall.posedownPhase : hall.phase)[c.phase] ?? "";

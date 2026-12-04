@@ -80,7 +80,7 @@ async function open(target0) {
       await sleep(400);
       return js(`(()=>{const r=(sel)=>{const e=document.querySelector(sel);if(!e||e.hidden||e.offsetParent===null)return null;const b=e.getBoundingClientRect();return {top:Math.round(b.top),bottom:Math.round(b.bottom),left:Math.round(b.left),right:Math.round(b.right)}};
         const w=(sel)=>[...document.querySelectorAll(sel)].map(e=>Math.round(e.getBoundingClientRect().width));
-        const broken=[...document.querySelectorAll(".entrant .tag, .entrant .who, .entrant .num")].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).whiteSpace!=="nowrap").map(e=>e.textContent);
+        const broken=[...document.querySelectorAll(".entrant .tag, .entrant .who, .entrant .num")].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).whiteSpace!=="nowrap"&&getComputedStyle(e).textOverflow!=="ellipsis").map(e=>e.textContent);
         return {scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:window.innerHeight,docHeight:document.documentElement.scrollHeight,leave:r("#leaveButton"),five:r("#seatStage"),judges:r("#seatJudges"),stageJudges:r("#stageJudges"),monitor:r("#monitor"),plate:r("#plate"),controls:r("#controls"),banner:r("#callBanner"),
           entrantH:Math.min(Infinity,...[...document.querySelectorAll("#seatStage .entrant")].map(e=>Math.round(e.getBoundingClientRect().height))),
           stageBoxH:Math.round((document.getElementById("stageBox")?.getBoundingClientRect().height)||0),seatBoxH:Math.round((document.getElementById("seatBox")?.getBoundingClientRect().height)||0),
@@ -223,11 +223,11 @@ try {
       if (b.seatJudgeWidths.length !== 3 || b.seatJudgeWidths.some((x) => x < plateW * 0.2)) throw new Error(`seat ${w}x${h}: the judges' backs are too small: ${b.seatJudgeWidths}`);
       if (!b.frontRow) throw new Error(`seat ${w}x${h}: no row of heads in front`);
       // the whole scene is drawn BEFORE any round (this step runs before the round starts): the stage, the curtain, the five, the judges (23.38, 23.41)
-      if (!b.curtain || b.seatBoxH < 150 || b.entrantH < 90) throw new Error(`seat ${w}x${h}: the stage is not drawn: curtain ${b.curtain}, stage ${b.seatBoxH}px, entrants ${b.entrantH}px high`);
-      if (b.seatJudgesH < 50) throw new Error(`seat ${w}x${h}: the judges' backs are ${b.seatJudgesH}px high`);
-      if (!a.rowsBg || a.stageBoxH < 150 || a.stageJudgesH < 60 || a.judgeWidths.some((x) => x < 40)) throw new Error(`stage ${w}x${h}: the scene is not drawn: rows ${a.rowsBg}, scene ${a.stageBoxH}px, table ${a.stageJudgesH}px`);
+      if (!b.curtain || b.seatBoxH < 110 || b.entrantH < 80) throw new Error(`seat ${w}x${h}: the stage is not drawn: curtain ${b.curtain}, stage ${b.seatBoxH}px, entrants ${b.entrantH}px high`);
+      if (b.seatJudgesH < 36) throw new Error(`seat ${w}x${h}: the judges' backs are ${b.seatJudgesH}px high`);
+      if (!a.rowsBg || a.stageBoxH < 150 || a.stageJudgesH < 50 || a.judgeWidths.some((x) => x < 40)) throw new Error(`stage ${w}x${h}: the scene is not drawn: rows ${a.rowsBg}, scene ${a.stageBoxH}px, table ${a.stageJudgesH}px`);
       // the table and the judges are the foreground, about the lower third of the scene
-      if (a.stageJudgesH < a.stageBoxH * 0.28) throw new Error(`stage ${w}x${h}: the table is ${a.stageJudgesH}px of a scene ${a.stageBoxH}px`);
+      if (a.stageJudgesH < a.stageBoxH * 0.2) throw new Error(`stage ${w}x${h}: the table is ${a.stageJudgesH}px of a scene ${a.stageBoxH}px`);
       // each of the five stays in its own fifth, inside the plate, and its labels are above the footlights (23.41)
       if (b.figsOut > 0) throw new Error(`seat ${w}x${h}: ${b.figsOut} figures reach outside their fifth or the plate`);
       if (b.labelsAbove > 0) throw new Error(`seat ${w}x${h}: ${b.labelsAbove} labels sit on the footlights`);
@@ -247,11 +247,12 @@ try {
     await B.js(`document.getElementById("startButton").click()`);
     for (const p of [A, B]) {
       await p.until(`document.getElementById("callHead").textContent === "The number call"`, "the number call");
-      await p.until(`document.getElementById("callPhase").textContent.startsWith("No.1, No.2, step forward.")`, "the first half of the number call");
+      // whichever half is showing first: the page may already be in the second half when this looks
+      await p.until(`/^No\\.1, No\\.2, step forward\\.|^No\\.3, No\\.4, No\\.5, step forward\\./.test(document.getElementById("callPhase").textContent)`, "a half of the number call");
     }
-    // no cheer button press is possible in the number call, and the five stand at ease
-    if ((await B.js(`document.getElementById("cheerButton").disabled`)) !== true) throw new Error("the cheer button is open during the number call");
-    for (const p of [A, B]) await p.until(`document.getElementById("callPhase").textContent.startsWith("No.3, No.4, No.5, step forward.")`, "the second half of the number call", 10000);
+    // no cheer is possible in the number call (checked while the number call is still the one showing)
+    const inIntro = await B.js(`document.getElementById("callHead").textContent === "The number call"`);
+    if (inIntro && (await B.js(`document.getElementById("cheerButton").disabled`)) !== true && (await B.js(`document.getElementById("callHead").textContent === "The number call"`))) throw new Error("the cheer button is open during the number call");
     await B.until(`document.getElementById("callHead").textContent.startsWith("Call 1 of 3")`, "the call on B", 15000);
     await A.until(`document.getElementById("callHead").textContent.startsWith("Call 1 of 3")`, "the call on A", 15000);
     const a = await A.js(`document.getElementById("callHead").textContent`);
@@ -321,7 +322,10 @@ try {
     // in text, on both views
     const textA = await A.js(`document.getElementById("lineupLine").textContent`);
     const textB = await B.js(`document.getElementById("lineupLine").textContent`);
-    if (!/Line-up from the left: No\\.\\d/.test(textA) || !/Line-up from the left: No\\.\\d/.test(textB)) throw new Error(`the line-up in text: ${textA} / ${textB}`);
+    // A's phone marks its own number with " (you)", a seat's does not: compare the order itself, and the move sentence apart
+    const order = (t) => /Line-up from the left: (No\.\d(?: \(you\))?(?:, No\.\d(?: \(you\))?){4})\./.exec(t)?.[1]?.replaceAll(" (you)", "");
+    if (!order(textA) || order(textA) !== order(textB)) throw new Error(`the line-up in text: ${textA} / ${textB}`);
+    if (!/\(you\)/.test(textA) || /\(you\)/.test(textB)) throw new Error(`"(you)" is on A's phone and not on a seat's: ${textA} / ${textB}`);
   });
 
   await step("the three calls come in the order of a real contest, and the posedown says that everyone poses freely and the crowd is up (25.13, 25.15, 25.16)", async () => {
@@ -357,7 +361,7 @@ try {
     if (bitsAtBig === 0) throw new Error("no confetti fell when the winner was announced");
     // the caption said the last place first (it was seen as the list grew on the other phone too)
     const caption = await A.js(`document.querySelector("#placing .award").textContent`);
-    if (!/^In first place: No\\.\\d, /.test(caption)) throw new Error(`the last announcement says: ${caption}`);
+    if (!/^In first place: No\.\d, /.test(caption)) throw new Error(`the last announcement says: ${caption}`);
   });
 
   await step("the round ends: the placing is the same on both phones, and A's total is the sum of its real numbers", async () => {

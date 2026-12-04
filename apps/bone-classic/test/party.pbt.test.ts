@@ -105,11 +105,15 @@ describe("nothing from outside (H22)", () => {
     const css = html.replace(/\/\*[\s\S]*?\*\//g, "");
     const blurs = [...css.matchAll(/([^{}]*)\{[^{}]*filter:\s*blur[^{}]*\}/g)].map((m) => m[1]!.trim());
     expect(blurs).toEqual([".near"]);
-    // the near layers are the back-lights and the row in front: nothing that carries a mark or a name
+    // the near layers are the back-lights, the footlights and the row in front: nothing that carries a mark or a name
     for (const id of ["flares", "frontRow"]) expect(html).toMatch(new RegExp(`id="${id}" class="near"`));
-    expect(html).not.toMatch(/class="near"[^>]*id="(?:stageJudges|seatJudges|placing|callBanner)"/);
-    // every radial gradient other than the hard dots is in the flares' rule
-    for (const m of css.matchAll(/([^{}]*)\{[^{}]*radial-gradient\(ellipse[^{}]*\}/g)) expect(m[1]!.trim()).toBe("#flares");
+    expect(html).toMatch(/class="footlights near"/);
+    expect(html).not.toMatch(/class="near"[^>]*id="(?:stageJudges|seatJudges|placing|callBanner|seatStage|seatBox)"/);
+    expect(css).toMatch(/\.near\{filter:blur\(3px\)\}/);
+    // every ellipse gradient is light: the flares, the veil, the light spill of the stage and the vignette (25.20 to 25.22)
+    for (const m of css.matchAll(/([^{}]*)\{[^{}]*radial-gradient\(ellipse[^{}]*\}/g)) expect(["#flares", "#veil", "#spill", ".vignette"]).toContain(m[1]!.trim());
+    // nothing that covers text sits over the hint: the hint and the favourite line are outside the scene box
+    expect(html).toMatch(/<\/div>\s*<p id="plateText"/);
     for (const m of html.matchAll(/box-shadow:([^;}]*)/g)) expect(m[1], m[0]).not.toMatch(/\d+px \d+px [1-9]\d*px (?!0)/);
   });
 });
