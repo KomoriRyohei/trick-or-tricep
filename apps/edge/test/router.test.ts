@@ -97,9 +97,9 @@ describe("routing", () => {
     }
     const d = await post(env, "/baton/api/take", "x".repeat(5000));
     expect([d.status, await d.json()]).toEqual([400, { error: "bad-request" }]);
-    // Deploy Baton's take body is not Bone Classic's: it has keys the game does not know, so it is refused here, and no arena is made.
+    // The game's old /api/take is gone: it is not found here, and no object is woken.
     const e = await post(env, "/api/take", { token: "deploy:apart", as: "carol", key: "k1" });
-    expect([e.status, await e.json()]).toEqual([400, { error: "bad request" }]);
+    expect([e.status, await e.json()]).toEqual([404, { error: "not found" }]);
     expect(calls).toEqual({ arena: [], baton: [], assets: [] });
   });
 
@@ -117,40 +117,31 @@ describe("routing", () => {
     expect(calls.baton.map((c) => [c.name, c.path])).toEqual([["demo:loop", "/api/status?token=demo:loop&board=1"]]);
   });
 
-  it("P20: sends Bone Classic's /api to the object of its arena only: the world by default, an arena of its own by ?arena=", async () => {
+  it("P20: sends the hall's /api/hall/* to the object of its contest only, `contest:<id>`, with the path, the query and the body", async () => {
     const { env, calls } = fakeEnv();
-    await send(env, "/api/state?me=ann");
-    await send(env, "/api/state?me=ann&arena=world");
-    await send(env, "/api/state?me=ann&arena=e2e-abc123");
-    await post(env, "/api/take?arena=e2e-abc123", { me: "ann", seat: "s1", key: "k1", name: "Ann" });
-    await post(env, "/api/shout?arena=e2e-abc123", { me: "ann", seat: "s1", key: "k2", fence: 1, text: "Abs?", loud: 50, typed: true });
-    await post(env, "/api/cheer", { me: "ann" });
-    expect(calls.arena.map((c) => c.name)).toEqual(["arena:world", "arena:world", "arena:e2e-abc123", "arena:e2e-abc123", "arena:e2e-abc123", "arena:world"]);
-    expect(calls.arena[3]!.path).toBe("/api/take?arena=e2e-abc123");
-    expect(JSON.parse(calls.arena[3]!.body)).toEqual({ me: "ann", seat: "s1", key: "k1", name: "Ann" });
+    await send(env, "/api/hall/state?c=abcd1234&me=ann");
+    await send(env, "/api/hall/state?c=zzzz9999&me=ann");
+    await post(env, "/api/hall/step?c=abcd1234", { me: "ann", key: "k1", kind: "mummy", name: "Ann" });
+    await post(env, "/api/hall/cheer?c=zzzz9999", { me: "bob", key: "k2", place: 1, fence: 3, text: "Nice wraps!", loud: 50, typed: true });
+    expect(calls.arena.map((c) => c.name)).toEqual(["contest:abcd1234", "contest:zzzz9999", "contest:abcd1234", "contest:zzzz9999"]);
+    expect(calls.arena[2]!.path).toBe("/api/hall/step?c=abcd1234");
+    expect(JSON.parse(calls.arena[2]!.body)).toEqual({ me: "ann", key: "k1", kind: "mummy", name: "Ann" });
     expect(calls.baton).toEqual([]);
   });
 
-  it("refuses without waking an arena: a bad arena id, a bad body, a typed shout or a judge preview in the world, an unknown path", async () => {
+  it("refuses without waking a contest: a bad contest id, a bad body, an extra key, an unknown path, the arena's old routes", async () => {
     const { env, calls } = fakeEnv();
-    const bad = await send(env, "/api/state?me=ann&arena=has%20space");
-    expect([bad.status, await bad.json()]).toEqual([400, { error: "bad arena" }]);
-    expect((await send(env, `/api/state?me=ann&arena=${"x".repeat(33)}`)).status).toBe(400);
-    expect((await send(env, "/api/state")).status).toBe(400);
-    const extra = await post(env, "/api/shout?arena=t", { me: "ann", seat: "s", key: "k", fence: 1, text: "x", loud: 1, score: 100 });
+    const bad = await send(env, "/api/hall/state?c=has%20space&me=ann");
+    expect([bad.status, await bad.json()]).toEqual([400, { error: "bad contest" }]);
+    expect((await send(env, "/api/hall/state?me=ann")).status).toBe(400);
+    expect((await send(env, `/api/hall/state?c=${"x".repeat(13)}&me=ann`)).status).toBe(400);
+    expect((await send(env, "/api/hall/state?c=abcd1234")).status).toBe(400);
+    const extra = await post(env, "/api/hall/beat?c=abcd1234", { me: "ann", image: [1] });
     expect(extra.status).toBe(400);
-    const typed = await post(env, "/api/shout", { me: "ann", seat: "s", key: "k", fence: 1, text: "hello", loud: 50, typed: true });
-    expect([typed.status, await typed.json()]).toEqual([403, { error: "typed-not-allowed" }]);
-    expect((await post(env, "/api/judge-preview", { text: "hello" })).status).toBe(404);
-    expect((await send(env, "/api/nothing")).status).toBe(404);
+    expect((await post(env, "/api/hall/step?c=abcd1234", "x".repeat(5000))).status).toBe(400);
+    expect((await send(env, "/api/hall/nothing?c=abcd1234")).status).toBe(404);
+    for (const path of ["/api/state?me=ann", "/api/take", "/api/shout", "/api/cheer", "/api/judge-preview", "/api/nothing"]) expect((await post(env, path, { me: "ann" })).status).toBe(404);
     expect(calls.arena).toEqual([]);
-  });
-
-  it("lets a typed shout and the judge preview through outside the world arena", async () => {
-    const { env, calls } = fakeEnv();
-    await post(env, "/api/shout?arena=e2e-x", { me: "ann", seat: "s", key: "k", fence: 1, text: "hello", loud: 50, typed: true });
-    await post(env, "/api/judge-preview?arena=e2e-x", { text: "hello" });
-    expect(calls.arena.map((c) => c.name)).toEqual(["arena:e2e-x", "arena:e2e-x"]);
   });
 
   it("never routes an internal path to an object", async () => {

@@ -86,12 +86,12 @@ export const KIND_LINES: Record<Exclude<Kind, "skeleton">, Lines> = {
     none: "Nothing to roast here. The werewolf yawns, fangs and all.",
   },
   monster: {
-    food: "Food? The monster runs on lightning.",
+    food: "Food? The stitched suit runs on lightning.",
     high: "Pure x-ray. Every seam held.",
     mid: "Stitched, bolted and proud. The hall approves.",
-    low: "A fair roast. The monster's bolts rattled.",
+    low: "A fair roast. The suit's bolts rattled.",
     praise: "Praise is fine. The roast is the sport.",
-    none: "Nothing to roast here. The monster shrugs, seams and all.",
+    none: "Nothing to roast here. The stitched suit shrugs, seams and all.",
   },
 };
 const linesOf = (kind?: Kind): Lines => (kind === undefined || kind === "skeleton" ? LINES : KIND_LINES[kind] ?? LINES);

@@ -45,7 +45,7 @@ describe("dist/edge from the real sources", () => {
   it("has the page, the modules the page loads and Deploy Baton's board, and no import points at a file that is not there", () => {
     expect(checkEntries(entries)).toEqual([]);
     const paths = entries.map((e) => e.path);
-    for (const p of ["index.html", "src/client/main.js", "src/client/skeleton.js", "src/client/voice.js", "src/shared/poses.js", "src/shared/moderation.js", "src/copy/en.js", "board/board.js", "board/board-client.js", "_headers"]) expect(paths).toContain(p);
+    for (const p of ["index.html", "hall.html", "src/client/hall.js", "src/client/halldraw.js", "src/client/hallround.js", "src/client/hallcamera.js", "src/client/camera.js", "src/client/cheer.js", "src/client/skeleton.js", "src/client/voice.js", "src/shared/poses.js", "src/shared/contest.js", "src/shared/round.js", "src/shared/posedata.js", "src/shared/moderation.js", "src/copy/hall.js", "board/board.js", "board/board-client.js", "_headers"]) expect(paths).toContain(p);
   });
 
   it("emits no .ts file, loads the .js entry, and sends none of the server-side code or the archived ghost", () => {
@@ -57,8 +57,8 @@ describe("dist/edge from the real sources", () => {
     expect(paths.filter((p) => /mediapipe/.test(p) && !p.startsWith("vendor/mediapipe/"))).toEqual([]);
     expect(paths.filter((p) => /models/.test(p) && p !== "vendor/models/pose_landmarker_lite.task")).toEqual([]);
     const html = entries.find((e) => e.path === "index.html") as { text: string };
-    expect(html.text).toContain('src="/src/client/main.js"');
-    expect(html.text).not.toContain("main.ts");
+    expect(html.text).toContain('src="/src/client/hall.js"');
+    expect(html.text).not.toContain("hall.ts");
   });
 
   it("the page's modules import no server code, and the page has no text box but the name field", () => {
@@ -68,7 +68,7 @@ describe("dist/edge from the real sources", () => {
     }
     const html = (entries.find((e) => e.path === "index.html") as { text: string }).text;
     expect([...html.matchAll(/<(input|textarea)\b/g)]).toHaveLength(1);
-    expect(html).toContain('id="name"');
+    expect(html).toContain('id="nameField"');
   });
 
   it("a file over the Static Assets limit is reported", () => {

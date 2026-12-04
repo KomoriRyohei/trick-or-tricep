@@ -22,7 +22,8 @@
 
   "durable_objects": {
     "bindings": [
-      // One object per arena: idFromName("arena:<id>"). Holds the microphone, the belt, the record, the audience.
+      // One object per contest of the hall: idFromName("contest:<id>"). Holds the five places (kit batons), the round, the cheers, the
+      // record. The binding and the class keep their old names (ARENA, ArenaObject): renaming a class needs a migration that erases its data.
       { "name": "ARENA", "class_name": "ArenaObject" },
       // One object per Deploy Baton token.
       { "name": "BATON", "class_name": "BatonObject" },
@@ -39,11 +40,7 @@
   "vars": {
     // The judge's model. Workers AI, JSON Mode supported. Do not use a model that needs a paid billing method.
     "JUDGE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    // The season of the world arena. To start the world again (a clean belt, hall and record) raise this number and deploy:
-    // the object of the old season is simply not read any more. Season "1" is the object the world has always had. Named
-    // arenas (?arena=...) have no season. Nothing about it is shown on the page. See apps/bone-classic/README.md.
-    "WORLD_SEASON": "1",
-    // The tag team's camera (pose estimation in the browser, joints only). "on" offers it; "off" does not offer it at all, so
+    // The athlete's camera (pose estimation in the browser, joint numbers only). "on" offers it; "off" does not offer it at all, so
     // a deploy can switch it off if it proves unstable. The rest of the game does not use the camera.
     "TAG_CAMERA": "on",
     // The archived ghost's match score (its class is still bound). Not used by Bone Classic.

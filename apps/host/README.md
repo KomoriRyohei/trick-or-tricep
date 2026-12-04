@@ -16,7 +16,7 @@ BATON_URL=http://localhost:8080/baton node ../deploy-baton/bin/baton.ts status d
 
 `HOST` defaults to `127.0.0.1` and `PORT` to `8080`.
 
-Play Bone Classic without a microphone in an arena of your own: `http://127.0.0.1:8080/?arena=test&say=Abs%3F%20That%27s%20a%20xylophone!&loud=80`, then press "Take the mic". A typed shout is refused in the `world` arena.
+Play the hall without a microphone or a camera: open `http://127.0.0.1:8080/` and share the link it makes, or `http://127.0.0.1:8080/?c=test1234&role=stage&pose=auto&acc=80` for a simulated athlete and `http://127.0.0.1:8080/?c=test1234&role=seat&say=Nice%20wings!%20Hollow%20bones%2C%20zero%20percent%20body!&loud=80&for=1` for one typed cheer.
 
 ## Run exactly one instance
 

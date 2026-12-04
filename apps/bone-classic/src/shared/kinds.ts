@@ -13,10 +13,10 @@ export const isKind = (v: unknown): v is Kind => typeof v === "string" && (KINDS
 
 /** What the judge is told the kind is, in a few plain words (it goes into the delimited data block; at most 32 characters). */
 export const KIND_PLAIN: Record<Kind, string> = {
-  skeleton: "skeleton, bare bones",
-  mummy: "mummy, wrapped in linen",
-  werewolf: "werewolf, covered in fur",
-  monster: "monster, stitched together",
+  skeleton: "skeleton suit, bare bones",
+  mummy: "mummy wrap, linen",
+  werewolf: "werewolf suit, all fur",
+  monster: "stitched suit, borrowed seams",
 };
 
 /** The share of sets that are the skeleton. */

@@ -4,13 +4,12 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "A bodybuilding contest for a skeleton: one microphone, one belt, a roast shouted by voice.",
+  "description": "A Halloween costume contest for separate phones: five places on stage as leased batons, a hall of seats, three judges, cheers by voice.",
   "scripts": {
     "dev": "node server.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "e2e": "node e2e/play.mjs",
-    "eval": "node eval/judge-eval.mjs"
+    "e2e": "node e2e/hall.mjs"
   },
   "dependencies": {
     "@one-baton/kit": "workspace:*"

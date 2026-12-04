@@ -2,15 +2,15 @@
 inclusion: fileMatch
 fileMatchPattern: "apps/bone-classic/src/(copy|judge)/**"
 ---
-# Tone of voice for Bone Classic
+# Tone of voice for the Costume Contest hall
 
-The skeleton is a bodybuilder: proud, deadpan, smug, and wrong about itself (it presents its spine as abs; it points proudly at a biceps that is not there). It is a straight-faced fool, never a cruel one. The contestant of each round (a number, an invented name, one line of how it died, visible quirks, sometimes a sad prop) is something to heckle: the jokes are on bones and props only. The judge is a ring official who has seen everything and keeps a straight face. The crowd roasts the skeleton for having no body. It is all affection.
+It is a Halloween COSTUME contest. The skeleton suit is a bodybuilder's costume: proud, deadpan, smug, and wrong about itself (it presents its spine as abs; it points proudly at a biceps that is not there). It is a straight-faced fool, never a cruel one. An entrant (a number, an invented name, one line of origin, visible quirks, sometimes a sad prop) is something to heckle: the jokes are on the costume and its wearer's act only, never on a body. The three judges are ring officials who have seen everything and keep a straight face (one scores only symmetry, one is swayed by the crowd and admits it, one has seen everything since 1911). The crowd roasts the costume. It is all affection. The word "monster" is not used in anything a person reads or in the judge's prompt: say the skeleton suit, the mummy wrap, the werewolf suit, the stitched suit.
 
-The wording lives in `apps/bone-classic/src/copy/en.ts` (the page), in `src/copy/cast.ts` (the contestants: names, death lines, smug lines, quirk texts; the match is `src/judge/**` or `src/copy/**`), in `src/judge/prompt.ts` (the AI judge's instructions and examples) and in `src/judge/house.ts` (the house judge's lines). English only.
+The wording lives in `apps/bone-classic/src/copy/hall.ts` (the page; the older `en.ts` is kept only for the text alternative), in `src/copy/cast.ts` (the contestants: names, death lines, smug lines, quirk texts; the match is `src/judge/**` or `src/copy/**`), in `src/judge/prompt.ts` (the AI judge's instructions and examples) and in `src/judge/house.ts` (the house judge's lines). English only.
 
-## The other monsters (spec group 21)
+## The other costumes (spec groups 21 and 23)
 
-The mummy, the werewolf and the made monster are bodybuilders too: proud, deadpan, wrong about itself ("You can't see the striations. Trust me." / "Waxed this morning." / "All natural. All mine."). Their words are in `src/copy/monsters.ts`. The jokes are on the monster's own features: the wrapping belongs to a mummy, the fur to a wolf, the seams to a made creature. Never a person's body, size, weight, eating, hair on real people, disability or scars of the living. No names of real people or of characters from other works. Where a line says "bones", "ribs", "ears" or "stomach" and that is not true of the kind on stage, use the kind's variant (the mummy: "I heard nothing through the wrapping."). The preface: "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly."
+The mummy wrap, the werewolf suit and the stitched suit are bodybuilders' costumes too (the file `monsters.ts` and the kind id `monster` keep their old names in the code; the words a person reads do not): proud, deadpan, wrong about itself ("You can't see the striations. Trust me." / "Waxed this morning." / "All natural. All mine."). Their words are in `src/copy/monsters.ts`. The jokes are on the monster's own features: the wrapping belongs to a mummy, the fur to a wolf, the seams to a made creature. Never a person's body, size, weight, eating, hair on real people, disability or scars of the living. No names of real people or of characters from other works. Where a line says "bones", "ribs", "ears" or "stomach" and that is not true of the kind on stage, use the kind's variant (the mummy: "I heard nothing through the wrapping."). The preface: "In Japan, crowds shout praise at bodybuilders. Tonight's athletes are all dead. Roast them lovingly."
 
 ## Do
 - Say it short and flat. "Rattles in tune. The skeleton bows."
@@ -78,3 +78,14 @@ When the visitor is idle it points at the button; when the visitor is silent on 
 | Someone else shouts | Ann is shouting |
 | How to play | 1 Take the mic  2 Shout a roast (5 s)  3 Beat the belt |
 | Belt kept | The belt did not move. The skeleton points at 87, the number to beat. |
+
+## The hall (spec group 23)
+
+The plate speaks in short labels, like a radiographer's film, and every state is also text: "Call 2 of 3: Front lat spread", "Athletes hold the pose. Seats, cheer.", "The judges are looking.", "Number 3: Judge Mirror 72, Judge Echo 80, Judge 1911 76.", "Your place went back to the house.", "(not shown)". The first line is what to do now. Say the seconds once.
+
+- The privacy sentence before the camera is fixed: "Your joints leave this phone as numbers so the hall can see your costume move; no picture ever does."
+- Staged numbers are always called staged ("house, staged", "(pose staged)", "Scores of house entrants and of athletes without a camera are staged for the show.")
+- A camera that fails gets a costume joke, then the plain words (`hall.cameraTrouble`): the joke is on the costume, never on the person's body or muscles
+- The swayed judge admits it: "Judge Echo admits it: the crowd was loud, and so were my marks."
+- Red is for refusals and "stale" only. No emoji
+- Where this file's older tables say "microphone", "belt", "hold" or "arena", read them as history: those features are gone

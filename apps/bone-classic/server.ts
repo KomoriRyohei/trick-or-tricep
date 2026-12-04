@@ -1,35 +1,27 @@
 /**
- * Local server for Bone Classic. No build step, and no AI: the house judge answers (the AI exists only on Cloudflare).
+ * Local server for the costume contest hall. No build step, and no AI: the house judge answers (the AI exists only on Cloudflare).
  *   node server.ts        (from apps/bone-classic; or `corepack pnpm --filter @one-baton/bone-classic dev`)
- * State lives in memory and is gone when the server stops. The request logic is src/http/api.ts, shared with the edge Worker
- * (apps/edge); this file is Node: files, and timers for the microphone's alarm (a Durable Object has a real alarm).
+ * State lives in memory (one object per contest) and is gone when the server stops. The request logic is src/http/hall-api.ts, shared
+ * with the edge Worker (apps/edge); this file is Node: files. A contest has no timer: a lease ends at the next look (requirements 23).
  */
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createArena, type Arena } from "./src/game/arena.ts";
+import { createContest, type Contest } from "./src/game/contest.ts";
 import { memoryStorage } from "./src/game/storage.ts";
-import { handleBone, MAX_BODY_CHARS, type ApiReply } from "./src/http/api.ts";
-import { arenaKey, WORLD, worldSeason } from "./src/shared/params.ts";
-import { cameraAllowed } from "./src/shared/tag.ts";
+import { MAX_BODY_CHARS, type ApiReply } from "./src/http/api.ts";
+import { handleHall, HALL_PREFIX } from "./src/http/hall-api.ts";
+import { cameraAllowed } from "./src/shared/contest.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** The folders the browser loads. The server-side folders (game, http, judge) are never sent. */
 export const BROWSER_DIRS = ["client", "shared", "copy"] as const;
 
-interface Entry {
-  arena: Arena;
-  storage: ReturnType<typeof memoryStorage>;
-  timer: ReturnType<typeof setTimeout> | null;
-}
-
 export interface BoneOptions {
   now?: () => number;
-  /** The season of the world arena (requirements 20.11). Default: the environment variable `WORLD_SEASON`, else "1". */
-  worldSeason?: string;
-  /** The camera option of the tag team (requirements 22.25). Default: the environment variable `TAG_CAMERA` ("off" switches it off), else on. */
+  /** The camera option (`TAG_CAMERA`, requirements 23.32). Default: the environment variable `TAG_CAMERA` ("off" switches it off), else on. */
   tagCamera?: boolean;
 }
 
@@ -69,11 +61,12 @@ const inside = (root: string, path: string): string | null => {
 async function files(res: ServerResponse, url: URL): Promise<void> {
   const path = decodeURIComponent(url.pathname);
   let file: string | null = null;
-  if (path === "/") file = join(here, "index.html");
+  // The hall is the page at "/" (a contest id in the address is the page's own business). `/hall` is kept for the links of the first build.
+  if (path === "/" || path === "/hall") file = join(here, "hall.html");
   else {
     const m = /^\/src\/([a-z]+)\/(.+)$/.exec(path);
     if (m && (BROWSER_DIRS as readonly string[]).includes(m[1]!)) file = inside(join(here, "src", m[1]!), m[2]!);
-    // /vendor/mediapipe/... and /vendor/models/... (the tag team's camera; absent until scripts/build-site.sh has run)
+    // /vendor/mediapipe/... and /vendor/models/... (the athlete's camera; absent until scripts/build-site.sh has run)
     const v = /^\/vendor\/(mediapipe|models)\/(.+)$/.exec(path);
     if (v) file = inside(join(site, v[1]!), v[2]!);
   }
@@ -92,45 +85,30 @@ async function files(res: ServerResponse, url: URL): Promise<void> {
   }
 }
 
-/** One handler with its own arenas in memory. It does not listen: `node server.ts` below listens with it, and `apps/host` mounts it. */
+/** One handler with its own contests in memory. It does not listen: `node server.ts` below listens with it, and `apps/host` mounts it. */
 export function createBoneHandler(options: BoneOptions = {}): (req: IncomingMessage, res: ServerResponse) => void {
   const now = options.now ?? Date.now;
-  const arenas = new Map<string, Entry>();
-
-  function arm(entry: Entry): void {
-    if (entry.timer) clearTimeout(entry.timer);
-    entry.timer = null;
-    const at = entry.storage.alarm;
-    if (at === null) return;
-    entry.timer = setTimeout(() => {
-      entry.storage.alarm = null;
-      entry.timer = null;
-      entry.arena.alarm().then(() => arm(entry), (error: unknown) => console.error("alarm:", error instanceof Error ? error.message : error));
-    }, Math.max(0, at - now()));
-    entry.timer.unref();
-  }
-
-  const season = worldSeason(options.worldSeason ?? process.env.WORLD_SEASON);
-  const tagCamera = options.tagCamera ?? cameraAllowed(process.env.TAG_CAMERA);
-  const arenaFor = (id: string): Arena => {
-    // the world of each season is its own arena in memory; the arena still knows itself as "world"
-    const key = arenaKey(id, season);
-    let entry = arenas.get(key);
-    if (!entry) {
-      const storage = memoryStorage();
-      entry = { arena: createArena({ storage, now, world: id === WORLD, arenaId: id, tagCamera }), storage, timer: null };
-      arenas.set(key, entry);
+  const camera = options.tagCamera ?? cameraAllowed(process.env.TAG_CAMERA);
+  const contests = new Map<string, Contest>();
+  const contestFor = (id: string): Contest => {
+    let c = contests.get(id);
+    if (!c) {
+      // Node has no AI: the house judge answers (requirements 7.3, 23.29)
+      c = createContest({ storage: memoryStorage(), now, id, camera });
+      contests.set(id, c);
     }
-    return entry.arena;
+    return c;
   };
 
   return (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    if (url.pathname.startsWith(HALL_PREFIX)) {
+      void handleHall(contestFor, { method: req.method ?? "GET", path: url.pathname, query: url.searchParams, body: () => readText(req) }).then((r) => json(res, r));
+      return;
+    }
+    // any other /api/ path (the arena's old routes included) is not found
     if (url.pathname.startsWith("/api/")) {
-      void handleBone(arenaFor, { method: req.method ?? "GET", path: url.pathname, query: url.searchParams, body: () => readText(req) }).then((r) => {
-        for (const entry of arenas.values()) arm(entry);
-        json(res, r);
-      });
+      json(res, { status: 404, body: { error: "not found" } });
       return;
     }
     files(res, url).catch((error: unknown) => {
@@ -144,6 +122,6 @@ export function createBoneHandler(options: BoneOptions = {}): (req: IncomingMess
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 5174);
   createServer(createBoneHandler()).listen(port, "127.0.0.1", () => {
-    console.log(`bone classic: http://localhost:${port}/   (house judge only; try /?arena=test&say=Abs%3F%20That%27s%20a%20xylophone!&loud=80)`);
+    console.log(`costume contest: http://localhost:${port}/   (house judge only; open it twice to be two people: the second tab is a new person)`);
   });
 }

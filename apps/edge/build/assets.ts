@@ -44,9 +44,12 @@ export function collectEntries(repoRoot: string): Entry[] {
   const bone = join(repoRoot, "apps", "bone-classic");
   const entries: Entry[] = [];
 
-  const html = readFileSync(join(bone, "index.html"), "utf8");
-  if (!html.includes('src="/src/client/main.ts"')) throw new Error("index.html no longer loads /src/client/main.ts; update build/assets.ts");
-  entries.push({ path: "index.html", text: html.replace('src="/src/client/main.ts"', 'src="/src/client/main.js"') });
+  // The hall (requirements 23) is the page at "/": hall.html is written as index.html. `/hall` (the first build's links) is the same page.
+  const hall = readFileSync(join(bone, "hall.html"), "utf8");
+  if (!hall.includes('src="/src/client/hall.ts"')) throw new Error("hall.html no longer loads /src/client/hall.ts; update build/assets.ts");
+  const page = hall.replace('src="/src/client/hall.ts"', 'src="/src/client/hall.js"');
+  entries.push({ path: "index.html", text: page });
+  entries.push({ path: "hall.html", text: page });
 
   for (const dir of BROWSER_DIRS) {
     const root = join(bone, "src", dir);
@@ -91,7 +94,7 @@ export function checkEntries(entries: readonly Entry[]): string[] {
       }
     }
   }
-  for (const needed of ["index.html", "src/client/main.js", "src/shared/poses.js", "src/copy/en.js", "board/board-client.js", "board/board.js"]) {
+  for (const needed of ["index.html", "hall.html", "src/client/hall.js", "src/shared/poses.js", "src/shared/contest.js", "src/copy/hall.js", "board/board-client.js", "board/board.js"]) {
     if (!paths.has(needed)) problems.push(`${needed} is missing`);
   }
   return problems;

@@ -572,3 +572,92 @@ Two different things can go wrong after "Use the camera", and the page answers e
 ### Honest limits
 
 The pose score is computed on the athlete's device and the server cannot check it (as it cannot prove a voice, 12.4). It is only a number for the show and decides nothing that is stored. The placing is a show: four of its five totals are staged.
+
+
+## The hall (requirements 23)
+
+### Shape
+
+```
+phone (stage)  --POST /api/hall/step, /beat, /leave-->  Worker --> one Durable Object per contest ("contest:<id>")
+phone (seat)   --POST /api/hall/join, /cheer           -->        (the same ArenaObject class, a second core: game/contest.ts)
+both           --GET  /api/hall/state?c=&me=           -->        places = 5 kit batons "place:0".."place:4" over doStore
+```
+
+`http/hall-api.ts` (`planHall`, `handleHall`) is the request logic with no server in it, like `planBone`; the Worker, the Node server and the host call it for every path under `/api/hall/`. It refuses a bad contest id, any extra body key and any bad value before an object is woken. The edge object of a contest has the name `contest:<id>` and is the existing `ArenaObject` class (no new class, so no migration): its `fetch` hands `/api/hall/*` to `createContest`.
+
+Pure modules (`src/shared/`, run in tests and in the browser): `contest.ts` (ids, constants, `fenceOf`, `houseEntrant`, `entrantFor`, `leaseDue`), later `round.ts` (round clock, poses, phases, `placing`), `posedata.ts` (joint numbers: validate, clamp, rate), `cooldown.ts`. Server: `game/places.ts` (the five batons), `game/contest.ts` (state, step, join, leave, beat, then start, cheer).
+
+### The five places as batons
+
+Token `place:<i>`, `policy: "queue"`, no `maxHold`. A token is born held by `house` and let go at once (`pass`), as the old microphone was, so it starts `released`. "Released" means: the house fills the place.
+
+- **Claim.** The person's participant id on the baton is `<me>.<key>` (key = the claim's idempotency key, 1 to 64 characters of `[A-Za-z0-9_-]`), never just `<me>`: after a release the kit keeps the last holder on record, and a claim by that same participant would answer `already-holding`. A fresh id per claim makes a person who stepped off take a place again like anyone. A claim that loses a race is queued by the kit (the kit has no way to take a waiter out, and `notBefore` would stop the winner too). So every look SETTLES first: a place that the kit handed on as `delivered` (to a waiter nobody asked for) is passed on by that holder at once, until it is released. A loser is never left holding or receiving the place.
+- **Serialised.** Inside the object, claims and leaves are chained through one promise, and a claim first reads the place and returns `taken` if it is not `released`; the kit's conditional write is the real guard (H1 runs the kit raw, without the chain).
+- **Fence.** `fenceOf(version, status) = 2 * version + (status === "released" ? 1 : 0)`. A claim makes `version + 1` and held (even fence 2v+2), a release or a lease end keeps the version and makes released (odd 2v+1). The fence goes up on every change of entrant and on nothing else.
+- **Lease.** `beats: Map<place, { me, at }>` in memory. `leaseDue(held, lastBeat, now) = held && now - lastBeat >= LEASE_MS` (10,000). Every request first looks at the five places and, for a due one, calls `pass(token, { from: holderOnRecord, key: "~lease:<version>" })`, which releases it (no waiter is eligible). A holder with no recorded heartbeat (object just started) gets `at = now` at the first look (23.10). No alarm is needed: a place nobody looks at costs nothing, and a seat that polls is a look. (The old microphone needed an alarm because a queue had to move on. Here nothing waits.)
+- **Leave.** `pass(token, { from: holder, key: "~leave:<version>" })`.
+- **Display data.** `occ:<i>` in storage (`{ holder, me, name, kind }`), written after a successful claim. It is read only if its `holder` equals the baton's holder, so a stale row is never shown. The record of who is where is the baton; `occ` is the label.
+- **One place per person.** `placeOf(me)` looks at the five batons for a `held` holder `<me>.…`. A claim by someone who has one answers `{ result: "already", place }`.
+
+### Entrants
+
+`entrantFor(contestId, place, fence, occ | null)` is pure: with an `occ`, the person's costume `makeContestant(contestId, place, kind, "<contest>|stage|<me>|<kind>")`; without one, `houseEntrant`, made from `<contest>|house|<place>|<fence>`, with kind `KINDS[(place + fnv1a(seed)) % 4]`. In both, `number = place + 1`. A house entrant carries `house: true`. The judge is told the entrant by `judgeFacts` exactly as before.
+
+### State answer
+
+```
+{ now, c, role, me: { place | null, role },
+  places: [ { place, number, fence, house, name, kind, contestant: { number, name, quirks, kind, card, prop, variant, voice, death }, mine } ],
+  audience: [ { name } ]  /* up to 24, from memory, seen within 30 s */, here,
+  round: null | {...}    /* step 2 */, pose: [..] /* step 3: latest joints per place */,
+  judge: "ai" | "house", lease: 10000 }
+```
+
+A state request touches presence in memory and expires leases; it writes storage only when a lease ended (a kit commit).
+
+### Rounds (step 2)
+
+`round:cur` in storage `{ n, start }`. `roundAt(r, now)` is pure: `callIndex = floor((now - start) / 15000)` in 0..2, then `phaseOf(msInCall)`: `call` 0..1500, `hold` ..10000, `react` ..11200, `score` ..15000, `over` after 45000. Poses: `roundPoses(contestId, n)` = three different poses by a seeded shuffle of `POSES`. A start while a round runs (now < start + 45000) answers the running round. Scores of a round are kept in storage while it runs and for the placing: pose scores per place and call (a real one, clamped, is the best received for that call index and place+fence), cheers per place `{ fence, call, total, key }`. Staged numbers are never written: `stagedPose(contest, n, place, fence, call)` and `stagedTotal(...)` are pure and computed on request. A person's total = sum of real pose scores + sum of cheer totals that landed on their place with their fence; a no-camera athlete's pose numbers are staged and shown labelled, and are not part of `total` as a stored value; the placing function takes them as a separate labelled input. (Decision: for the placing, a no-camera or house number is included as a staged addend so that five numbers compare, and the placing says which are staged. The stored result of a person never holds it.)
+
+### Cheers (step 2)
+
+`POST /api/hall/cheer { me, key, place, fence, text, loud, name?, typed?, simulated? }`. Order of checks: shape; cool-down (`seatCool` map in memory, `cooldownOk(last, now) = now - last >= 6000`, kept on the server whatever the client sends, and set before the judge is called so a fast second request cannot overlap); round window (`now - start < 45000 + 2000`); the place's current fence equals `fence` else `409 stale`; idempotency key (a resend returns the first answer; in memory plus the cheer row); words and moderation (the old pipeline: `hasWords`, `judgeShout` with the entrant as `who`, `eligible` gate for "makes sense as a call"); then the row is written only if it passed. The AI is called only after the length check, the word list and the cool-down; a per-contest daily cap (`aiDailyCap`, 60) then the house judge. A hidden cheer is answered to its shouter alone (`shown: false`) and written nowhere.
+
+### Pose data (step 3)
+
+`posedata.ts`: `parsePose(raw: unknown)` returns `null` or `{ pts, tilt }`: `pts` is exactly 24 numbers (x then y of the twelve joint points of `figure.ts`: shoulders, elbows, wrists, hips, knees, ankles, right then left), each rounded to an integer and clamped to 0..100, and `tilt` a head tilt rounded and clamped to -40..40. Any other shape or key is dropped. (The first draft said 14 points; the figure has twelve joints and a tilt, which is within "about 14".) `poseRateOk(last, now) = now - last >= 500`. The contest keeps `latest: Map<place, { pts, at }>` in memory; `leaseDue` or a leave deletes the entry; the state answer sends the latest of the five (at most 5 × 28 numbers). A post that comes too soon is answered `200 { dropped: true }`.
+
+### Budget (Free plan)
+
+One Worker request and one Durable Object request per API call (assets are not Worker requests). Limits: 100,000 requests a day for each. Rates: an athlete one request per 1.5 s in a round (40 a minute, carrying heartbeat and pose together; the pose is at most 2 a second by `poseRateOk`) and one per 5 s otherwise (12 a minute); a seat the same (40 and 12).
+
+| Contest-minute | Athletes (2) | Seats (3) | Total |
+|---|---|---|---|
+| in a round | 2 × 40 = 80 | 3 × 40 = 120 | 200 |
+| between rounds | 2 × 12 = 24 | 3 × 12 = 36 | 60 |
+| cheers, at most one per seat per 6 s | 0 | 3 × 10 = 30 | +30 in a round |
+
+Worst case, rounds back to back: 230 a minute, so 100,000 / 230 = 434 contest-minutes a day (7.2 hours). A round of 45 s then 75 s between (113 a minute on average with cheers at the limit: (230 × 0.75 + 60 × 1.25) / 2 = 123.75): 100,000 / 124 = 806 contest-minutes (13.4 hours). Several contests share the same account, so the day holds the total of them. Storage rows written (Free: 100,000 a day): a claim writes about 5 rows, a lease end about 3, a round start 1, a cheer that is shown about 2; polls and heartbeats write none. AI: at most 60 judgements a contest a day, against the 10,000 neurons of the account (see "Free-plan arithmetic" above); the house judge answers after that. No WebSocket and no timer.
+
+### Testing without devices
+
+`?role=stage&pose=auto&acc=NN` makes the page send synthetic joints and a pose score from `simpose.ts` and marks the athlete `simulated`. `?role=seat&say=…&loud=NN&for=<place>` sends one typed cheer with `typed: true`. The record says `[typed (test)]` or `[simulated pose (test)]`. Both are allowed in every contest (no world arena). The server cannot prove a voice or a camera.
+
+### Correctness Properties (the hall)
+
+- **H1 (one holder per place, 23.6)** Over any set of simultaneous `claim`s of one place token through the kit, with or without the chain, exactly one is `received`, the holder on record is that one, and no loser is ever handed the place later (a pass hands it to nobody). `places.pbt.test.ts`
+- **H2 (one place per person, 23.7)** Over any sequence of steps, leaves, lease ends and clock steps by any people, a person is the holder of at most one place, and a step by someone who holds one changes nothing. `contest.pbt.test.ts`
+- **H3 (lease, 23.9, 23.10)** A place whose last heartbeat is at least 10,000 ms old is released at the next look; a place with a heartbeat younger than that is not; a heartbeat renews exactly one lease; after an object restart a holder gets one lease. `contest.pbt.test.ts`, `contest-pure.pbt.test.ts` (`leaseDue`)
+- **H4 (fence, 23.12)** `fenceOf` is strictly increasing across claim, release, claim; it does not change for a heartbeat, a state read or a refused claim. `contest-pure.pbt.test.ts`, `contest.pbt.test.ts`
+- **H5 (house entrants, 23.11)** `houseEntrant` is a function of contest, place and fence only, has `number = place + 1`, `house: true`, a valid kind, and differs for two different fences with probability, never throws. Every state answer labels each entrant `house` true or false. `contest-pure.pbt.test.ts`
+- **H6 (contests apart, 23.4)** Operations in one contest change nothing in another (places, audience, round, cool-downs, record). `contest.pbt.test.ts`
+- **H7 (request shape, 23.3, 23.36)** A bad contest id, a bad value or an extra key is refused before any object; the audio and picture keys of the privacy guard never appear in a body. `hall-api.test.ts`
+- **H8 (round clock, 23.19, 23.20)** `roundAt` gives the call 0..2 and the phase in order `call, hold, react, score`, `over` from 45,000 ms on; `roundPoses` gives three different poses and is a function of contest and round; a second start while one runs returns the running round. `round.pbt.test.ts`
+- **H9 (cheer counted once, to its place only, 23.27)** The same key any number of times counts once and calls the judge once; the cheer lands only on the place and fence it names; a changed fence refuses it with `stale`; outside the window it is refused. `cheer.pbt.test.ts`
+- **H10 (cool-down, 23.26)** For any times the client claims, two cheers by one seat less than 6,000 ms apart never both pass; seats are independent. `cheer.pbt.test.ts`, `contest-pure.pbt.test.ts` (`cooldownOk`)
+- **H11 (hidden stays hidden, 23.28)** A moderated or not-a-call cheer is never in the state, the record or storage, and is answered to its shouter only. `cheer.pbt.test.ts`
+- **H12 (scores, 23.30)** For any round, a person's total is exactly the sum of their real pose scores and the cheers that landed with their fence; nothing from `staged*` is in storage after any sequence of operations (a scan of the store). `cheer.pbt.test.ts` (the sum and the scan of storage)
+- **H13 (pose data, 23.31)** For any value, `parsePose` is `null` or exactly 24 integers in 0..100 and a tilt in -40..40; rate-limited posts are dropped, not errors; the latest pose per place only, forgotten when the place is freed. `posedata.pbt.test.ts`
+- **H14 (first screen, 23.16)** At 390x844 the main control of each view is inside the window and nothing scrolls sideways. `e2e/play.mjs` (needs a browser; not run by vitest)
+- **H15 (placing, 23.24)** `placing` orders by total descending, is stable for ties by place, always has five entries and every place once. `round.pbt.test.ts`

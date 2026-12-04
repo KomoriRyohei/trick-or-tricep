@@ -7,7 +7,7 @@
  */
 import { decodePose } from "../../../archive/noppera/src/face/pose.ts";
 import { createArenaObject, type AiBinding } from "./arena-object.ts";
-import { cameraAllowed } from "../../bone-classic/src/shared/tag.ts";
+import { cameraAllowed } from "../../bone-classic/src/shared/contest.ts";
 import { createBatonObject } from "./baton-object.ts";
 import { readHold, readThreshold, type EdgeVars } from "./config.ts";
 import { API_JSON, BATON_JSON, GHOST_JSON, jsonResponse, toApiRequest } from "./http.ts";

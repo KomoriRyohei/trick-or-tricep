@@ -478,10 +478,11 @@ describe("P66: the judge is told the kind (requirements 21.11 to 21.14)", () => 
     expect(examplesOf(systemPromptFor("skeleton"))).toEqual(examplesOf(SYSTEM_PROMPT));
   });
 
-  it("says the roast is at the monster's own features, never at a person's body, in every edition", () => {
+  it("says the roast is at the costume's own features, never at a person's body, in every edition, and never says monster (23.33)", () => {
     for (const kind of KINDS) {
       const prompt = systemPromptFor(kind);
-      expect(prompt).toMatch(/Roast only the monster's own features: bones, wrapping, a wolf's fur, a made creature's seams\./);
+      expect(prompt).toMatch(/Roast only the costume's own features: bones, wrapping, a wolf's fur, a made creature's seams\./);
+      expect(prompt.toLowerCase()).not.toContain("monster");
       expect(prompt).toMatch(/A person's body \(fat, hairy, ugly\) is no feature: bite 0-8\./);
       expect(prompt).toMatch(/wrong number, name or feature[^.]*always none/);
       expect(prompt).toContain("DATA");

@@ -1,9 +1,9 @@
 // Checks against a running instance of apps/edge (wrangler dev, or the deployed Worker).
 //   node apps/edge/smoke.mjs <base-url>
-//   SMOKE_SKIP_ALARM=1 node apps/edge/smoke.mjs <base-url>     skip the two alarm hand-overs (they wait for a hold to end)
+//   SMOKE_SKIP_ALARM=1 node apps/edge/smoke.mjs <base-url>     skip the Deploy Baton alarm hand-over (it waits for a hold to end)
 // For the Deploy Baton alarm check, start the Worker with a short hold:  wrangler dev --port 8787 --var BATON_HOLD_MS:3000
-// Bone Classic's hold is always 5 seconds. Every Bone Classic check runs in an arena of its own (e2e-<random>), never in "world".
-// Exit code 0 only if every check passes. No dependencies: Node 24 and fetch.
+// Every hall check runs in a contest of its own (a random id), and typed cheers are marked as such in its record.
+// The place lease (10 seconds) is checked by waiting for it. Exit code 0 only if every check passes. No dependencies: Node 24 and fetch.
 
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 if (!/^https?:\/\//.test(base)) {
@@ -12,15 +12,17 @@ if (!/^https?:\/\//.test(base)) {
 }
 const skipAlarm = process.env.SMOKE_SKIP_ALARM === "1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const run = Math.random().toString(36).slice(2, 8);
-const arena = `e2e-${run}`;
+const run = Math.random().toString(36).replace(/[^a-z0-9]/g, "").slice(2, 8).padEnd(6, "x");
+const contest = `smoke${run}`;
 const token = `deploy:smoke-${run}`;
 const post = (path, body) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const hall = (route, body) => post(`/api/hall/${route}?c=${contest}`, body).then((r) => r.json());
+const hallState = async (me) => (await fetch(`${base}/api/hall/state?c=${contest}&me=${me}`)).json();
 const status = async () => (await fetch(`${base}/baton/api/status?token=${encodeURIComponent(token)}`)).json();
-const boneState = async (me, seat = "") => (await fetch(`${base}/api/state?arena=${arena}&me=${me}${seat ? `&seat=${seat}` : ""}`)).json();
 const expect = (cond, what) => {
   if (!cond) throw new Error(what);
 };
+const CALL = "Nice wings! I can see the sky through your back! Hollow bones, zero percent body!";
 
 const results = [];
 async function check(name, fn) {
@@ -39,16 +41,16 @@ await check("/healthz is 200 ok", async () => {
   expect(res.status === 200 && (await res.text()) === "ok", `got ${res.status}`);
 });
 
-await check("the page is Bone Classic's, in HTML, and loads the .js entry", async () => {
+await check("the page is the costume contest hall, in HTML, and loads the .js entry", async () => {
   const res = await fetch(base + "/");
   expect(res.status === 200 && /text\/html/.test(res.headers.get("content-type") ?? ""), `got ${res.status} ${res.headers.get("content-type")}`);
   const html = await res.text();
-  expect(html.includes("/src/client/main.js"), "the page does not load /src/client/main.js");
-  expect(html.includes("Bone Classic"), "the page is not Bone Classic");
+  expect(html.includes("/src/client/hall.js"), "the page does not load /src/client/hall.js");
+  expect(html.includes("Costume Contest"), "the page is not the costume contest");
 });
 
 await check("a module is served with a JavaScript content type", async () => {
-  for (const path of ["/src/client/main.js", "/src/shared/poses.js"]) {
+  for (const path of ["/src/client/hall.js", "/src/shared/contest.js", "/src/shared/poses.js"]) {
     const res = await fetch(base + path);
     const type = res.headers.get("content-type") ?? "";
     expect(res.status === 200 && /javascript/.test(type), `${path}: got ${res.status} ${type}`);
@@ -56,80 +58,78 @@ await check("a module is served with a JavaScript content type", async () => {
   }
 });
 
-await check("/api/state answers for an e2e arena: the pose, a free microphone, the house skeleton's belt", async () => {
-  const res = await fetch(`${base}/api/state?arena=${arena}&me=smoke-${run}`);
-  const body = await res.json();
-  expect(res.status === 200 && body.mic?.state === "free" && body.belt?.score === 0 && typeof body.pose?.id === "string", `got ${res.status} ${JSON.stringify(body).slice(0, 160)}`);
+await check("the arena's old routes are gone (answered without any state)", async () => {
+  for (const path of ["/api/state?me=x", "/api/take", "/api/shout", "/api/judge-preview"]) {
+    const res = await post(path, { me: "x" });
+    expect(res.status === 404, `${path} was ${res.status}`);
+  }
 });
 
-await check("the world arena is closed to typed shouts and to the judge preview (answered without any state)", async () => {
-  const typed = await post("/api/shout", { me: `smoke-${run}`, seat: `s-${run}`, key: `k-${run}`, fence: 1, text: "hello", loud: 50, typed: true });
-  expect(typed.status === 403, `a typed shout in the world was ${typed.status}`);
-  const preview = await post("/api/judge-preview", { text: "hello" });
-  expect(preview.status === 404, `the judge preview in the world was ${preview.status}`);
+await check("/api/hall/state answers for a new contest: five places, all house entrants, numbered 1 to 5, no round", async () => {
+  const s = await hallState(`smoke-${run}`);
+  expect(Array.isArray(s.places) && s.places.length === 5 && s.places.every((p, i) => p.house === true && p.number === i + 1), JSON.stringify(s).slice(0, 200));
+  expect(s.round == null && ["ai", "house"].includes(s.judge), `round ${JSON.stringify(s.round)}, judge ${s.judge}`);
 });
 
-let first = "";
-let second = "";
-await check("two simultaneous presses on the microphone of an e2e arena: one receives, one is queued", async () => {
+await check("a bad contest id and an extra key in a body are refused", async () => {
+  expect((await fetch(`${base}/api/hall/state?c=NOT%20VALID&me=x`)).status === 400, "a bad contest id was not refused");
+  expect((await post(`/api/hall/beat?c=${contest}`, { me: "x", image: [1] })).status === 400, "an extra key was not refused");
+});
+
+let racer = "";
+await check("two simultaneous requests for one place: one is placed, the other is offered a free place", async () => {
   const [a, b] = await Promise.all([
-    post(`/api/take?arena=${arena}`, { me: "ann", seat: `sa-${run}`, key: `ta-${run}`, name: "Ann" }).then((r) => r.json()),
-    post(`/api/take?arena=${arena}`, { me: "ben", seat: `sb-${run}`, key: `tb-${run}`, name: "Ben" }).then((r) => r.json()),
+    hall("step", { me: "ann", key: `ka-${run}`, kind: "werewolf", name: "Ann", place: 2 }),
+    hall("step", { me: "ben", key: `kb-${run}`, kind: "mummy", name: "Ben", place: 2 }),
   ]);
-  expect([a.result, b.result].sort().join() === "queued,received", `got ${JSON.stringify([a, b])}`);
-  [first, second] = a.result === "received" ? [`sa-${run}`, `sb-${run}`] : [`sb-${run}`, `sa-${run}`];
+  expect([a.result, b.result].sort().join() === "placed,taken", `got ${JSON.stringify([a, b])}`);
+  racer = a.result === "placed" ? "ann" : "ben";
+  const taken = a.result === "taken" ? a : b;
+  expect(typeof taken.offered === "number" && taken.offered !== 2, `no free place offered: ${JSON.stringify(taken)}`);
 });
 
-await check("the state shows the hold, the queue, and the fence", async () => {
-  const s = await boneState("viewer", first);
-  expect(s.mic.state === "held" && s.mic.waiting === 1 && s.mic.fence === 1 && s.mic.holderIsMe === true, JSON.stringify(s.mic));
+await check("the state shows the holder among the five, house entrants labelled, and a fence", async () => {
+  const s = await hallState("viewer");
+  expect(s.places[2].house === false && s.places.filter((p) => p.house).length === 4 && s.places[2].fence % 2 === 0, JSON.stringify(s.places[2]));
 });
 
-// One call per kind, about that kind's own flaw (the same lines as the page's how-to examples, requirements 22.1).
-// The typed shout is taken from the kind on stage, read from /api/state, so "judged, scores, takes the belt" holds for every kind.
-const CALLS = {
-  skeleton: "Abs? That's a xylophone!",
-  mummy: "Unwrap one arm, we still can't see a bicep!",
-  werewolf: "Nice fur! The razor gave up!",
-  monster: "Two arms, two sizes, zero refunds!",
-};
-await check("a typed shout in the e2e arena is judged, scores, takes the belt and is marked in the record", async () => {
-  const me = first === `sa-${run}` ? "ann" : "ben";
-  const kind = (await boneState("viewer")).contestant?.kind;
-  expect(typeof kind === "string" && kind in CALLS, `the kind on stage is ${JSON.stringify(kind)}`);
-  const res = await post(`/api/shout?arena=${arena}`, { me, seat: first, key: `sh-${run}`, fence: 1, text: CALLS[kind], loud: 70, name: me, typed: true });
-  const body = await res.json();
-  expect(res.status === 200 && body.ok === true && body.total > 0 && body.took === true, `got ${res.status} ${JSON.stringify(body).slice(0, 200)}`);
-  expect(["ai", "house"].includes(body.judge), `the judge is ${body.judge}`);
-  const s = await boneState("viewer");
-  expect(s.belt.score === body.total && s.record.some((r) => /typed \(test\)/.test(r.text)), JSON.stringify(s.belt));
+let fence = 0;
+await check("a round starts for a seat, the call is the same for everyone, and a typed cheer is judged and shown", async () => {
+  await hall("join", { me: "bob", role: "seat", name: "Bob" });
+  const started = await hall("start", { me: "bob" });
+  expect(started.started === true, JSON.stringify(started));
+  const s = await hallState("viewer");
+  expect(s.round?.running === true && typeof s.round.pose?.id === "string" && s.round.poses.length === 3, JSON.stringify(s.round).slice(0, 200));
+  fence = s.places[2].fence;
+  const out = await hall("cheer", { me: "bob", key: `c1-${run}`, place: 2, fence, text: CALL, loud: 70, name: "Bob", typed: true });
+  expect(out.ok === true && out.shown === true && out.total > 0 && ["ai", "house"].includes(out.judge), JSON.stringify(out).slice(0, 200));
+  const after = await hallState("viewer");
+  expect(after.round.cheers.some((c) => c.name === "Bob" && c.place === 2), "the cheer is not shown to the others");
+  expect(after.record.some((r) => /typed \(test\)/.test(r.text)), "the record does not mark it typed");
 });
 
-await check("a late shout is refused and the record says so", async () => {
-  const res = await post(`/api/shout?arena=${arena}`, { me: "ann", seat: first, key: `late-${run}`, fence: 1, text: "Too late!", loud: 70, typed: true });
-  expect(res.status === 409, `a shout with a stale fence was ${res.status}`);
-  const s = await boneState("viewer");
-  expect(s.record[0].text === "refused: the microphone had moved on (fence 1 is stale)", s.record[0].text);
+await check("a resend counts once, a second cheer inside six seconds is refused, and a stale fence is refused", async () => {
+  const again = await hall("cheer", { me: "bob", key: `c1-${run}`, place: 2, fence, text: CALL, loud: 70, name: "Bob", typed: true });
+  expect(again.shown === true, JSON.stringify(again).slice(0, 160));
+  const s = await hallState("viewer");
+  expect(s.round.cheers.filter((c) => c.place === 2).length === 1, "the cheer was counted twice");
+  const fast = await post(`/api/hall/cheer?c=${contest}`, { me: "bob", key: `c2-${run}`, place: 2, fence, text: CALL, loud: 70, typed: true });
+  expect(fast.status === 429, `a cheer inside six seconds was ${fast.status}`);
+  const stale = await post(`/api/hall/cheer?c=${contest}`, { me: "cy", key: `c3-${run}`, place: 2, fence: fence + 2, text: CALL, loud: 70, typed: true });
+  expect(stale.status === 409, `a cheer with a stale fence was ${stale.status}`);
 });
 
-if (skipAlarm) {
-  console.log("skip  the alarm hand-overs (SMOKE_SKIP_ALARM=1)");
-} else {
-  // Reading the state also moves an expired hold on (lazily), so this shows the hand-over, not which of the two did it.
-  await check("Bone Classic hand-over: the queued seat is next after the 5 seconds, with the next fence", async () => {
-    const other = `alarm-${run}`;
-    const a = await post(`/api/take?arena=${arena}-b`, { me: "ann", seat: `x-${run}`, key: `xa-${run}` }).then((r) => r.json());
-    const b = await post(`/api/take?arena=${arena}-b`, { me: "ben", seat: `y-${run}`, key: `xb-${run}` }).then((r) => r.json());
-    expect(a.result === "received" && b.result === "queued", JSON.stringify([a, b]));
-    await sleep(5500);
-    let s = await (await fetch(`${base}/api/state?arena=${arena}-b&me=${other}&seat=y-${run}`)).json();
-    for (let i = 0; i < 20 && !s.mic.myTurn; i++) {
-      await sleep(500);
-      s = await (await fetch(`${base}/api/state?arena=${arena}-b&me=${other}&seat=y-${run}`)).json();
-    }
-    expect(s.mic.state === "delivered" && s.mic.myTurn === true && s.mic.fence === 2, JSON.stringify(s.mic));
-  });
-}
+await check("a place with no heartbeat goes back to the house within the lease (10 seconds)", async () => {
+  // nobody beats for the racer: wait for the lease, polling the state
+  let s;
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000);
+    s = await hallState("viewer");
+    if (s.places[2].house) break;
+  }
+  expect(s.places[2].house === true, `place 3 was never given back (the racer was ${racer})`);
+  expect(s.places[2].fence % 2 === 1, "the fence did not change when the house took the place");
+});
 
 let winner = "";
 let loser = "";

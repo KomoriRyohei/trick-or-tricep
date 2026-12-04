@@ -28,7 +28,7 @@ These are the promises of this sample. No change may break them. Each has a prop
 1.3 THE page SHALL compute the pose from the server's time (the offset between the server's `now` in the last state answer and the page's own clock), not ask the server for every pose.
 1.4 WHEN a hold starts, THE server SHALL record the pose shown at that moment, and the "fit" part SHALL be judged against that pose.
 
-### 2. The microphone
+### 2. The microphone (SUPERSEDED by group 23: the world microphone is removed)
 
 **User story:** As a visitor, I want a fair turn, so that nobody talks over anybody.
 
@@ -87,7 +87,7 @@ These are the promises of this sample. No change may break them. Each has a prop
 7.2 NOTHING in this sample SHALL start costing money. THE Workers AI free allocation is 10,000 neurons a day; above it, the free plan is refused, not billed. THE server SHALL cap AI calls per arena per UTC day (200 in `world`, 20 elsewhere) and SHALL pause AI use for a while after errors.
 7.3 THE Node host (`apps/host`, `apps/bone-classic/server.ts`) SHALL use the house judge only.
 
-### 8. The belt
+### 8. The belt (SUPERSEDED by group 23: the belt is removed)
 
 **User story:** As a visitor, I want a belt to win.
 
@@ -97,7 +97,7 @@ These are the promises of this sample. No change may break them. Each has a prop
 8.4 THE belt holder in the kit SHALL be `<participant>.<fence>`, so that a champion who wins again is a new holder and the kit's one rule ("the holder does not pick from themselves") never blocks a higher score.
 8.5 THE belt SHALL start with the house skeleton at score 0.
 
-### 9. The hall of fame
+### 9. The hall of fame (SUPERSEDED by group 23)
 
 9.1 THE hall SHALL list past champions: name, score, shout, and when. It SHALL list the last 20, newest first.
 9.2 A hall entry SHALL be written in the same commit as the handover that made it.
@@ -108,7 +108,7 @@ These are the promises of this sample. No change may break them. Each has a prop
 10.2 WHEN a shout is refused because its hold is over, THE record SHALL show: `refused: the microphone had moved on (fence N is stale)`.
 10.3 A typed shout SHALL be marked `typed (test)` in the record.
 
-### 11. Arenas
+### 11. Arenas (SUPERSEDED by group 23: contests replace arenas)
 
 11.1 EVERYTHING above SHALL be per arena. THE default arena is `world`.
 11.2 `?arena=<id>` (letters, digits, dash; 1 to 32 characters) SHALL be a separate microphone, belt, hall, audience and record. THE page SHALL say, when it is not the world arena, which arena it is.
@@ -381,7 +381,7 @@ Words used here: **kind** (skeleton, mummy, werewolf or monster), **monster set*
 21.17 `e2e/play.mjs` SHALL NOT assume a skeleton: its checks SHALL pass whatever kind is on stage, and one step SHALL visit arenas until it has seen at least two different kinds.
 21.18 THE preface SHALL say the contestants are the undead (13.1). THE page title stays "Bone Classic". THE root README, `apps/bone-classic/README.md` and the steering files SHALL say: a skeleton and other Halloween monsters as contestants, and the roast is at the monster's own features.
 
-### 22. The tag team
+### 22. The tag team (SUPERSEDED by group 23: its pose pipeline, placing and crowd bands are reused)
 
 **User story:** As two people at one device, I want one of us to pose and the other to shout, so that a round of the contest is something we do together, in front of five monsters, with a placing at the end.
 
@@ -463,3 +463,85 @@ No matchmaking, no accounts, nothing between devices beyond what exists. The kit
 
 22.36 THE placing panel SHALL fit the plate at 390x844 and at 1280x720 for ANY names and ANY lines the generators can produce, with no scrolling inside it: a name is one line cut with an ellipsis, a sentence is at most two lines, the buttons stay in one row, and the type goes down a size at a time (four sizes) while the panel would still overflow, also after the window changes size.
 22.37 WHEN the placing panel would overflow, THE big line (the place and the total) SHALL stay at 40 px or more at every size of the panel, and THE space SHALL be taken from everything else, in this order: the title, the rows, the sentences' type, the gaps, and only last the verdict, which then goes down from two lines to one.
+
+### 23. The hall (a costume contest on separate phones)
+
+**User story:** As a person on stage or in the seats of a Halloween costume contest, I want my own phone and my own part (wearing a costume and posing, or picking a favourite and cheering), in one shared hall that everybody sees at once, so that the contest is something a room plays together.
+
+Words used in group 23: **contest** (one link; the hall with its five places, its audience, its rounds and its record), **place** (one of the five spots on stage; a kit baton), **entrant** (what stands on a place: a person's costume, or a house entrant), **house entrant** (a costume character the game makes for a place nobody holds, labelled "house" everywhere), **athlete** (a person on stage), **seat** (a person in the audience), **cheer** (a seat's shout for one place), **lease** (the time a place stays held without a heartbeat), **fence** (a place's number that changes whenever its entrant changes), **round** (three pose calls on the server's clock), **staged** (a number made for the show, never stored as a result), **simulated** (a test input marked as such in the record).
+
+Groups 2, 8, 9, 11 and 22, parts of 10, 13, 16 and 20 and 18.12 (the belt on the pelvis) are SUPERSEDED by this group. Their text stays above as history. Groups 1, 3, 4, 5, 6, 7, 12.1 to 12.3 (as the typed cheer), 14, 15, 18 (the look), 19 and 21 stay in force as the judge, the voice path and the look of the costumes.
+
+**One link, one contest**
+
+23.1 WHEN the page is opened with no contest in the address, THE page SHALL make a contest id (4 to 12 lowercase letters and digits, random, made in the browser), put it in the address as `?c=<id>`, and show the link to share with a copy button and, WHERE the browser has `navigator.share`, a share button.
+23.2 WHEN the page is opened with a contest in the address and the person has not chosen a part, THE page SHALL ask "Step on stage" or "Take a seat" and a name. The name field SHALL be the only text field of the page, SHALL use the rule of `validName`, and WHEN empty or refused SHALL give a generated name.
+23.3 THE contest SHALL have no accounts, no matchmaking and no list of contests. A contest id that is not valid SHALL be refused with 400 before any object is reached.
+23.4 EVERYTHING in this group SHALL be per contest: contests SHALL NOT share places, audience, rounds, cool-downs, record or scores.
+
+**The five places**
+
+23.5 A contest SHALL have exactly five places. Each place SHALL be one kit baton (`policy: "queue"`) made with the kit's public operations only (`createToken`, `claim`, `pass`, `peek`). THE kit SHALL NOT be edited.
+23.6 A place SHALL have at most one holder at any moment. WHEN two people claim the same place at the same instant, exactly one SHALL receive it, and the other SHALL be told it is taken and be offered the next free place; the loser SHALL NOT be left queued for it.
+23.7 A person SHALL hold at most one place in a contest. WHEN a person who holds a place claims another, THE contest SHALL answer with the place already held and change nothing.
+23.8 WHEN a person steps on stage, THE person SHALL choose a costume (the skeleton suit, the mummy wrap, the werewolf suit, the stitched suit) and SHALL take a free place, or the one asked for if it is free.
+23.9 A place SHALL be held by a lease. WHILE the athlete's page is open and visible, IT SHALL send a heartbeat that renews the lease. WHEN no heartbeat has arrived for the lease time (10 seconds), THE place SHALL go back to the house. A leaving athlete (the "Leave the stage" button) SHALL free the place at once.
+23.10 THE lease SHALL be kept in the object's memory, not written to storage. WHEN the object has just started and a holder has no recorded heartbeat, THE contest SHALL give the holder one lease time from the first look.
+23.11 A place that no person holds SHALL show a house entrant made from the contest id, the place and the place's fence (`houseEntrant`, pure). Every screen SHALL label it "house" in text and in the drawing.
+23.12 EACH place SHALL have a fence number that increases whenever the entrant of the place changes (a person takes it, a person leaves it, the lease runs out) and does not change otherwise. THE entry number of a place SHALL be its place number, 1 to 5.
+
+**The two views**
+
+23.13 THE athlete's page SHALL show the view from the stage: the judges' table with three judges in front, behind it the rows of seats with one small skull-masked head per person seated, with names, and footlights along the bottom edge. IT SHALL show the athlete's own costume character in a stage monitor at the side of the view.
+23.14 THE audience's page SHALL show the view from the seats: the stage with the five in a row (number cards, names, house entrants labelled) and the three judges' backs at their table below the stage.
+23.15 THE hall SHALL be drawn in the look of the plate (pale bone-light on the dark plate, inline SVG and CSS only). EVERY drawn element SHALL have a text form for screen readers, and a still form for reduced motion.
+23.16 At 390x844 THE main control of each view SHALL be inside the first screen, and THE page SHALL NOT scroll sideways at 390 or at 1280 pixels wide.
+
+**State and the polling budget**
+
+23.17 THE page SHALL read the contest with one request, `GET /api/hall/state`. A state request SHALL write nothing to storage.
+23.18 Athletes SHALL send one request every 1.5 seconds while on stage in a round and every 5 seconds otherwise. Seats SHALL ask for the state every 1.5 seconds in a round and every 5 seconds otherwise. EVERY poll SHALL stop WHILE the tab is hidden and 10 minutes after the last round or touch. THERE SHALL be no WebSocket and no timer in the object.
+
+**Rounds**
+
+23.19 WHEN no round is running, anyone on stage or seated MAY press "Start the round". THE server SHALL start it at its own clock, refuse a second start while one runs, and give the same round to every phone.
+23.20 A round SHALL be three pose calls of 15 seconds (45 seconds in all). THE poses SHALL be three different poses chosen from the contest id and the round number. THE head judge's call SHALL be shown in large type on every screen.
+23.21 FOR each call, athletes hold the pose, seats cheer, and the judges visibly watch both. THEN the judges SHALL REACT first (lean, nod, wince, scribble) for 1.2 seconds, and only then hold up their scores.
+23.22 THE three judges SHALL each be a drawn character with a manner of its own: one scores only symmetry, one is swayed by the crowd and says so, one has seen everything since 1911.
+23.23 AN athlete who uses the camera SHALL be scored for the pose by the joint angles (`poseScore`), 0 to 100. AN athlete without a camera and a house entrant SHALL be scored by a staged number, labelled "staged" on the screen.
+23.24 AT the end of the round THE three judges SHALL announce the placing of the five by total, with the swayed judge's admission.
+
+**Cheers**
+
+23.25 A seat SHALL pick a favourite by tapping one of the five, then press and shout a cheer for it. THE cheer SHALL use the voice path as before (speech recognised in the browser, one loudness number, nothing recorded) and the AI judgement as before (bite, form, fit, volume; moderation; "makes sense as a call"), judged against THE CHOSEN entrant's costume, quirks and current pose.
+23.26 THERE SHALL be no world microphone and no queue. EACH seat SHALL have a cool-down of 6 seconds between cheers that the server keeps whatever the client sends.
+23.27 A cheer SHALL carry an idempotency key and be counted once. A cheer SHALL go only to the place it was aimed at, with the fence the page saw. A cheer SHALL be accepted only while a round is running or within 2 seconds after it. WHEN the place's fence has changed since the cheer was aimed, THE server SHALL refuse it and the shouter SHALL be told.
+23.28 A cheer that is shown SHALL be seen by everyone in the contest: on the athlete's screen the words fly up from the seat of the shouter with the shouter's name, and the judges' heads turn toward a good one. A moderated cheer or one that is not a call SHALL be shown only to its shouter as "(not shown)". NOTHING that was hidden SHALL be stored or relayed.
+23.29 THE AI SHALL be called only for a cheer that passes the length check, the word list and the cool-down. A contest SHALL have a daily cap on AI judgements; WHEN it is used up, or the AI fails, THE house judge SHALL answer.
+
+**Scores**
+
+23.30 A person's total in a round SHALL be exactly the sum of their real pose scores and the scores of the cheers they received in the round. A house entrant's total SHALL be a staged number, made from the contest, the round, the place and the place's fence, and labelled on screen. NOTHING staged SHALL be stored as a result, written to a record, or presented as a person's result.
+
+**Pose data**
+
+23.31 THE athlete's phone SHALL send its joint positions with the heartbeat: at most 14 points, each an `x` and `y` quantised to 1 part in 100 in 0..100 (numbers only), at most 2 times a second. THE server SHALL validate the shape, clamp every number, drop anything else, and drop a post that comes too soon (not an error). THE contest SHALL keep only the latest pose of each place and forget it when the place is freed. A pose SHALL never contain more than those points.
+23.32 BEFORE the camera starts, THE page SHALL say: "your joints leave this phone as numbers so the hall can see your costume move; no picture ever does." THE camera SHALL open only after a tap, in `src/client/camera.ts` only, and the picture SHALL never be shown, drawn, kept or sent. WHEN the camera is refused or missing, THE page SHALL say so with a costume joke and plain words, and the athlete SHALL go on without it (the costume strikes the called pose by itself; the pose score is staged and labelled).
+
+**Costumes, not monsters**
+
+23.33 EVERYTHING SHALL be presented as a Halloween costume contest. THE four kinds SHALL stay as costumes ("the skeleton suit", "the mummy wrap", "the werewolf suit", "the stitched suit") and their quirks SHALL be worded as costume flaws a contest would mark down. THE word "monster" SHALL NOT appear in the page's wording or in the judge's prompt. THE roast SHALL be at the costume and its wearer's act, never at a person's body.
+
+**What is removed**
+
+23.34 THE world belt, the hall of fame, the "Beat my N" link, every belt display, the belt on the pelvis and `WORLD_SEASON`; the world microphone with its queue and 5-second lease; the arena concept and the world arena; and the tag team on one device SHALL be removed with their code and their tests. THE pose pipeline, the placing and the crowd bands SHALL be reused.
+
+**Testing without devices**
+
+23.35 `/?c=<id>&role=stage&pose=auto&acc=NN` SHALL make a simulated athlete. `/?c=<id>&role=seat&say=<text>&loud=NN&for=<place>` SHALL send one typed cheer for that place. BOTH SHALL be marked "simulated" in the contest's record and SHALL be allowed in any contest, because there is no world arena any more. THE server cannot prove a voice or a camera; this is an honest limit.
+
+**Privacy and what is staged**
+
+23.36 What leaves a seat's phone: a random id, a name, the recognised words (400 characters at most; 140 to the judge), one loudness number, the place and the fence aimed at. What leaves an athlete's phone: a random id, a name, a costume, a lease heartbeat, up to 14 joint points and one pose score. NEVER audio, never a picture. THE server SHALL refuse any other key in a body.
+
+23.37 THE record SHALL show names, scores and fences, never ids, and SHALL be kept to the last 30 lines.
