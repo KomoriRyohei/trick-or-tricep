@@ -57,3 +57,71 @@ export function placeFive(player: Entry, rivals: readonly Entry[]): Placed[] {
   all.sort((a, b) => b.total - a.total || Number(b.real) - Number(a.real) || a.number - b.number);
   return all.map((e, i) => ({ ...e, place: i + 1 }));
 }
+
+// ---- the placing panel fits its plate, for any names and any lines (requirements 22.36) -----------------------------------------------------
+/**
+ * The panel of the placing has four sizes of type, from the largest (0) to the smallest (3). Every name is one line cut with an ellipsis
+ * and every sentence is at most two lines (the CSS does both), so the height of the panel has an upper bound that does not depend on the
+ * words. This is the page's estimate of that height, to choose the first size to try; the page then measures the real panel and goes
+ * down a size while it would still overflow. Pure: no DOM.
+ */
+export const FIT_LAST = 3;
+/** The panel at its smallest size never needs more than this, whatever the words and the width (at least 300 px wide). */
+export const FIT_FLOOR_PX = 320;
+
+/** The big line (the place and the total) is read from two or three metres: it is never smaller than this, at any size of the panel. */
+export const BIG_MIN_PX = 40;
+
+interface Size {
+  title: number;
+  /** The height of the big line: its type is at least `BIG_MIN_PX` at every size, and the space is taken from everything else. */
+  big: number;
+  row: number;
+  font: number;
+  line: number;
+  button: number;
+  gap: number;
+  /** How many lines the verdict (the second sentence) may have. */
+  verdict: number;
+}
+const SIZES: readonly Size[] = [
+  { title: 22, big: 56, row: 30, font: 15, line: 19, button: 44, gap: 4, verdict: 2 },
+  { title: 20, big: 48, row: 26, font: 14, line: 18, button: 44, gap: 4, verdict: 2 },
+  { title: 0, big: 44, row: 22, font: 13, line: 16, button: 40, gap: 3, verdict: 2 },
+  // the last resort: names and rows as small as they go, the gaps tight, the verdict down to one line
+  { title: 0, big: 44, row: 19, font: 12, line: 15, button: 36, gap: 2, verdict: 1 },
+];
+
+/** The height in pixels of the big line at a size (never under `BIG_MIN_PX`). */
+export const placingBigPx = (step: number): number => SIZES[Math.min(FIT_LAST, Math.max(0, Math.floor(Number.isFinite(step) ? step : 0)))]!.big;
+
+const lines = (text: string, font: number, width: number, most: number): number => {
+  if (typeof text !== "string" || text === "") return 0;
+  const perLine = Math.max(8, Math.floor((width - 32) / (font * 0.55)));
+  return Math.min(most, Math.max(1, Math.ceil(text.length / perLine)));
+};
+
+/**
+ * The estimated height in pixels of the panel at a size, for the plate's `width` and the sentences it shows (the sum, the verdict, the
+ * label about the rivals, the note about the legs: an empty one is not shown). The five rows are one line each.
+ */
+export function placingHeight(step: number, width: number, texts: readonly string[]): number {
+  const s = SIZES[Math.min(FIT_LAST, Math.max(0, Math.floor(Number.isFinite(step) ? step : 0)))]!;
+  const w = Number.isFinite(width) && width > 0 ? width : 360;
+  // the panel has four sentences at most
+  const shown = texts.slice(0, 4).filter((t) => typeof t === "string" && t !== "");
+  let h = 16 + s.title + s.big + 5 * s.row + s.button;
+  // the sentences are [the sum, the verdict, the label about the rivals, the note about the legs]; an empty one is not shown
+  const all = texts.slice(0, 4);
+  all.forEach((t, i) => {
+    h += lines(t, s.font, w, i === 1 ? s.verdict : 2) * s.line;
+  });
+  const blocks = (s.title > 0 ? 1 : 0) + 3 + shown.length; // the title, the big line, the list, the buttons, and the sentences
+  return h + s.gap * (blocks - 1);
+}
+
+/** The first size, from the largest, whose estimated height fits `available` pixels; the smallest when none does. */
+export function fitStep(available: number, width: number, texts: readonly string[]): number {
+  for (let s = 0; s < FIT_LAST; s++) if (placingHeight(s, width, texts) <= available) return s;
+  return FIT_LAST;
+}

@@ -16,7 +16,7 @@ import { anglesFromLandmarks, figureFromLandmarks, neutralJoints, smoothJoints, 
 import type { Contestant } from "../shared/contestant.ts";
 import { hallOf, layoutFor, type Box, type Hall } from "../shared/hall.ts";
 import { KINDS, type Kind } from "../shared/kinds.ts";
-import { MAX_TOTAL, placeFive, playerTotal, stagedTotal, type Entry } from "../shared/placing.ts";
+import { FIT_LAST, MAX_TOTAL, fitStep, placeFive, playerTotal, stagedTotal, type Entry } from "../shared/placing.ts";
 import { POSES, setIndexAt } from "../shared/poses.ts";
 import { REST, simulatedLandmarks } from "../shared/simpose.ts";
 import { CALL_COUNT, JOINTS, LEAD_MS, callAt, cameraOffered, guideKey, inWindow, leadStep, roundPlan, stepAt, type Plan } from "../shared/tag.ts";
@@ -148,6 +148,22 @@ export function createTag(o: TagOptions) {
     show.setAttribute("data-layout", lay.row ? "row" : "phone");
     place(playerFig, lay.player);
     rivalFigs.forEach((f, i) => place(f, lay.rivals[i]!));
+    if (phase === "placing") fitPlacing();
+  }
+
+  /**
+   * The placing panel scales its type down a step at a time until it fits the plate, whatever the names and the lines are (requirements
+   * 22.36): the size to start from is estimated (`fitStep`), then the real panel is measured and goes down while it would still overflow.
+   */
+  function fitPlacing(): void {
+    if (placing.hidden) return;
+    const texts = [$("placingSum").textContent ?? "", $("placingBias").textContent ?? "", $("rivalsLabel").textContent ?? "", $("poseNote").hidden ? "" : ($("poseNote").textContent ?? "")];
+    let step = fitStep(stage.clientHeight, stage.clientWidth, texts);
+    placing.setAttribute("data-fit", String(step));
+    while (step < FIT_LAST && placing.scrollHeight > placing.clientHeight + 1) {
+      step += 1;
+      placing.setAttribute("data-fit", String(step));
+    }
   }
 
   function makeFig(c: Contestant, player: boolean): HTMLElement {
@@ -530,6 +546,7 @@ export function createTag(o: TagOptions) {
     $("placingBias").textContent = en.tag.bias[Math.min(4, Math.max(0, mine.place - 1))]!;
     $("rivalsLabel").textContent = mode === "none" ? `${en.tag.rivalsLabel} ${en.tag.noPose}` : en.tag.rivalsLabel;
     placing.hidden = false;
+    fitPlacing();
     setGuide("placing", en.tag.guide.placing!);
     o.announce(`${en.tag.placingTitle}. ${en.tag.place(mine.place)}. ${$("placingSum").textContent} ${$("placingBias").textContent}`);
     ($("placingAgain") as HTMLButtonElement).focus();

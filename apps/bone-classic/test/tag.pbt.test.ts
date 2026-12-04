@@ -5,7 +5,8 @@ import { TAG_POSES } from "../src/shared/angles.ts";
 import { contestantFor } from "../src/shared/contestant.ts";
 import { WIDE_FROM, hallOf, layoutFor, playerMonster, type Box } from "../src/shared/hall.ts";
 import { KINDS } from "../src/shared/kinds.ts";
-import { CALLS, MAX_TOTAL, STAGED_FROM, STAGED_TO, placeFive, playerTotal, stagedTotal, type Entry } from "../src/shared/placing.ts";
+import { readFileSync } from "node:fs";
+import { BIG_MIN_PX, CALLS, FIT_FLOOR_PX, FIT_LAST, MAX_TOTAL, STAGED_FROM, STAGED_TO, fitStep, placeFive, placingBigPx, placingHeight, playerTotal, stagedTotal, type Entry } from "../src/shared/placing.ts";
 import {
   CALL_COUNT, CALL_MS, FIND_HOLD_MS, FIND_TIMEOUT_MS, FOUND_ENOUGH, GUIDE_KEYS, JOINTS, NONE_MS, ROUND_MS, STAMP_MS, UPPER, UPPER_HOLD_MS, WINDOW_MS,
   callAt, cameraAllowed, cameraOffered, guideKey, inWindow, leadStep, roundPlan, stepAt, type Lead,
@@ -297,5 +298,80 @@ describe("P84: the athlete steps into the picture (requirements 22.23, 22.32)", 
       }),
       { numRuns: 20 },
     );
+  });
+});
+
+describe("P85: the placing fits its plate for any names and any lines (requirements 22.36)", () => {
+  const texts = fc.array(fc.string({ maxLength: 600 }), { maxLength: 6 });
+  const width = fc.integer({ min: 300, max: 2000 });
+
+  it("is never taller than the floor at its smallest size, whatever the words and the width, and never grows when the type goes down", () => {
+    fc.assert(
+      fc.property(texts, width, (t, w) => {
+        expect(placingHeight(FIT_LAST, w, t)).toBeLessThanOrEqual(FIT_FLOOR_PX);
+        for (let s = 1; s <= FIT_LAST; s++) expect(placingHeight(s, w, t)).toBeLessThanOrEqual(placingHeight(s - 1, w, t));
+      }),
+      { numRuns: runs },
+    );
+  });
+
+  it("chooses the largest size that fits, and one that fits whenever the plate is as tall as the floor", () => {
+    fc.assert(
+      fc.property(texts, width, fc.integer({ min: 100, max: 900 }), (t, w, avail) => {
+        const s = fitStep(avail, w, t);
+        expect(s).toBeGreaterThanOrEqual(0);
+        expect(s).toBeLessThanOrEqual(FIT_LAST);
+        if (avail >= FIT_FLOOR_PX) expect(placingHeight(s, w, t)).toBeLessThanOrEqual(avail);
+        for (let smaller = 0; smaller < s; smaller++) expect(placingHeight(smaller, w, t)).toBeGreaterThan(avail);
+      }),
+      { numRuns: runs },
+    );
+  });
+
+  it("fits at 390x844 and 1280x720 with the longest names and the longest lines the generators can make", () => {
+    // the longest name and death line over many arenas and every kind, and the longest of each line of the page's own words
+    let name = "";
+    for (let i = 0; i < 300; i++) for (const k of KINDS) for (const c of [playerMonster(`longest-${i}`, `me-${i}`, k, i), ...hallOf(`longest-${i}`, `me-${i}`, k, i).rivals]) if (c.name.length > name.length) name = c.name;
+    expect(name.length).toBeGreaterThan(20);
+    expect(name.length).toBeLessThanOrEqual(36);
+    const longest = (xs: readonly string[]): string => xs.reduce((a, b) => (b.length > a.length ? b : a), "");
+    const sum = en.tag.totalLine(300, 300, 600);
+    const lines = [sum, longest(en.tag.bias), `${en.tag.rivalsLabel} ${en.tag.noPose}`, en.tag.upperOnly];
+    // a plate of the height the page really has at those windows is about 380 px or more on the phone and 480 px on the wide screen
+    for (const [w, h] of [[358, 380], [880, 480]] as const) {
+      const s = fitStep(h, w, lines);
+      // the panel fits AND the big line (the place and the total) is still read from two or three metres
+      expect(placingHeight(s, w, lines), `${w}x${h}`).toBeLessThanOrEqual(h);
+      expect(placingBigPx(s), `the big line at ${w}x${h}`).toBeGreaterThanOrEqual(BIG_MIN_PX);
+    }
+    // and in the worst case of all, the smallest size: it fits the floor and the big line is still at least 40 px
+    expect(placingHeight(FIT_LAST, 300, [sum, "x".repeat(900), "y".repeat(900), "z".repeat(900)])).toBeLessThanOrEqual(FIT_FLOOR_PX);
+    for (let s = 0; s <= FIT_LAST; s++) expect(placingBigPx(s)).toBeGreaterThanOrEqual(BIG_MIN_PX);
+    // a name does not enter the estimate: it is one line cut with an ellipsis (the CSS test below), so the longest name changes no height
+    expect(`${en.tag.yours}: ${name}`.length).toBeGreaterThan(name.length);
+  });
+
+  it("is written in the page's CSS: names cut with an ellipsis, sentences at two lines, the buttons in one row, and four sizes of type", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(html).toMatch(/#places li \.nm\{[^}]*text-overflow:ellipsis[^}]*white-space:nowrap/);
+    expect(html).toMatch(/#placingSum,#placingBias,#poseNote,#rivalsLabel\{[^}]*-webkit-line-clamp:2/);
+    expect(html).toMatch(/#placing \.row\{flex-wrap:nowrap/);
+    for (const step of [1, 2, 3]) expect(html).toContain(`#placing[data-fit="${step}"]`);
+  });
+
+  it("keeps the big line at 40 px or more at every size in the CSS, and drops the verdict to one line only at the last size", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    const px = (rem: string): number => Number(rem) * 16;
+    // the base size: font:700 clamp(<least>rem, ..., ...)
+    const base = /#placingBig\{[^}]*font:700 clamp\(([\d.]+)rem/.exec(html);
+    expect(base).not.toBeNull();
+    expect(px(base![1]!)).toBeGreaterThanOrEqual(BIG_MIN_PX);
+    // every size that sets it: font-size:<n>rem or clamp(<least>rem, ...)
+    const sized = [...html.matchAll(/#placing\[data-fit="(\d)"\] #placingBig\{font-size:(?:clamp\()?([\d.]+)rem/g)];
+    expect(sized.map((m) => m[1]).sort()).toEqual(["1", "2", "3"]);
+    for (const m of sized) expect(px(m[2]!), `data-fit ${m[1]}`).toBeGreaterThanOrEqual(BIG_MIN_PX);
+    // one line for the verdict: the last size only
+    const oneLine = [...html.matchAll(/#placing\[data-fit="(\d)"\] #placingBias\{[^}]*line-clamp:1/g)].map((m) => m[1]);
+    expect(oneLine).toEqual(["3"]);
   });
 });

@@ -127,6 +127,10 @@ It opens `/?arena=e2e-<random>`, skips the preface, checks that the plate shows 
 
 ## Tag team: one device, two people
 
+**In three lines.** (1) Tap "Start the show" and choose your monster; the athlete stands where the camera sees the upper body (the feet may be out of the picture), the caller stands by the phone. (2) Three calls: the head judge calls a pose, the athlete holds it, the caller takes the mic and shouts a roast at the monster. (3) The crowd reacts before the number, then a head judge easily swayed by the crowd announces five places.
+
+**Status.** Tests, the end-to-end script and the smoke test pass on the Node host, `wrangler dev` and production (a fake camera, a still photo, was used). **Not verified on a real phone**: the camera in a phone's browser, the speed of the pose model on a slow device, the large type from two or three metres, and a plate the height of a phone with its browser bars.
+
 Tap "Start the show" in the header, choose a monster (skeleton, mummy, werewolf, monster). Five stand on the plate: yours and four rivals. The ATHLETE stands in front of the camera and poses; the CALLER holds the same device's microphone and shouts. Three pose calls (about 40 seconds): the head judge calls a pose, the athlete holds it (the best match held for about a second is the pose score, 0 to 100), and the caller shouts at the player's monster (the call score is today's score, the belt rule is unchanged). The crowd reacts before the number appears. Then a head judge who is easily swayed by the crowd announces the five places.
 
 - **The camera** is used only to find the athlete's joints, on the device (MediaPipe pose estimation in the browser). The picture is never shown, drawn to a canvas, recorded or sent; only joint numbers exist, and they stay in the page. The server receives one pose score (a number). The pose estimator's files are served from this site (`/vendor/`), never from a third party. If the camera is refused or missing, or the model does not load, the page says so and the game goes on without it.
@@ -134,3 +138,10 @@ Tap "Start the show" in the header, choose a monster (skeleton, mummy, werewolf,
 - **What is staged**: the four rivals' totals. They are made up for the show (inside a plausible range), labelled "rivals' scores are part of the show", and never written to the hall, the belt or the record. Only your real numbers can enter the belt, by the same rule as before.
 - **Fetching the pose estimator** (once, needs a network): `bash scripts/build-site.sh` (it also feeds `scripts/build-edge.sh`).
 - **Without a camera**, in an arena other than `world`: `/?arena=test&pose=auto&acc=80&say=Nice%20fur!%20The%20razor%20gave%20up!&loud=60`, press "Start the show", choose a kind, and press "Take the mic" during a call. `pose=auto` feeds synthetic landmarks that perform each called pose with accuracy `acc` (0 to 100); the record marks it `simulated pose (test)`. It is refused in `world`.
+
+More on the tag team:
+
+- **The camera does**: find the athlete's joints on the device and move the player's monster with them. The round starts after one second of the whole body or three seconds of the upper body; with the legs out of the picture the pose is scored from the arms alone, and the plate and the placing say so. **The camera does not**: show, record, keep or send a picture (only a pose score, a number, goes to the server with a shout).
+- **A camera that is refused or missing**, or a pose model that does not load: the plate says so with a monster joke and plain words, and the show goes on by itself: the monster strikes each pose, only the calls count.
+- **Staged**: the four rivals' totals (labelled "rivals' scores are part of the show"; never stored). **Real**: your pose scores and call scores, and only your call scores can reach the belt, by the same rule as before.
+- **`TAG_CAMERA=off`** (the variable in `apps/edge/wrangler.jsonc`, an environment variable on the Node host) removes the camera option; the show still works without it. **The "best call" ribbon for a shout aimed at a rival was not built.**

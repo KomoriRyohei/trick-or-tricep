@@ -36,3 +36,6 @@ inclusion: always
 - Pure decisions in `src/shared/`, all with PBTs: `angles.ts` (`poseScore`, `bestSustained`, the four called poses), `figure.ts` (`figureFromLandmarks`, `smoothJoints`, `anglesFromLandmarks`, `stanceOf`), `simpose.ts`, `crowd.ts`, `hall.ts`, `placing.ts`, `tag.ts`. The DOM is `src/client/tag.ts`; it animates only through the plate's loop (`plate.onFrame`, `plate.tween`)
 - The shout body gets `tag: { kind, set, pose }` (the server makes the player's monster itself: `playerMonster`), `pose` (a score, taken and not kept) and `simpose` (test arenas only). No other key is accepted
 - Testing without a camera: `/?pose=auto&acc=0..100` in an arena other than `world`
+
+- The tag team's page keeps its panels inside the plate for any words: the placing panel's type goes down four steps (`data-fit` 0 to 3; `fitStep` in `shared/placing.ts` estimates, the page measures and goes down while the panel overflows), names are one line cut with an ellipsis, sentences are two lines at most. The figures' row keeps at least 9 rem; the camera's words take the row of the called pose
+- The pose estimator runs at most 15 times a second, one at a time, and every camera track is released on leaving the show, hiding the tab and leaving the page. Not verified on a real phone

@@ -472,6 +472,8 @@ try {
     // the placing fits both windows
     for (const [w, h] of [[390, 844], [1280, 720]]) {
       await page.sideways(w, h);
+      // the panel scales its type down a step at a time after the size changed: a few frames
+      await sleep(500);
       const fit = await page.js(`(()=>{const p=document.getElementById("placing"),b=p.getBoundingClientRect();return {inner:p.scrollHeight<=p.clientHeight+1,top:b.top>=0,bottom:b.bottom<=window.innerHeight,btn:[...p.querySelectorAll("button")].every((x)=>{const q=x.getBoundingClientRect();return q.bottom<=window.innerHeight&&q.top>=0})}})()`);
       expectThat(fit.inner && fit.top && fit.bottom && fit.btn, `the placing does not fit ${w}x${h}: ${JSON.stringify(fit)}`);
     }

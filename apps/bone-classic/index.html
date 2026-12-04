@@ -136,7 +136,7 @@ p{margin:0}
 #choose button:focus-visible,#placing button:focus-visible{outline-color:var(--bone-hot)}
 #cameraPick{font-size:14px}
 #chooseNote{color:var(--bone-mute)}
-#placingBig{margin:0;font:700 clamp(2.6rem,13vw,4.6rem)/1 var(--serif);color:var(--bone-hot);text-shadow:0 0 18px rgba(190,235,255,.85);font-variant-numeric:tabular-nums}
+#placingBig{margin:0;font:700 clamp(2.7rem,13vw,3.5rem)/1 var(--serif);color:var(--bone-hot);text-shadow:0 0 18px rgba(190,235,255,.85);font-variant-numeric:tabular-nums}
 #places{margin:0;padding:0;list-style:none;width:100%;max-width:28rem;font-size:17px}
 #places li{display:grid;grid-template-columns:2.8em 4em minmax(0,1fr) 3.2em;gap:.3rem;align-items:baseline;text-align:left;padding:.1rem 0;border-top:1px solid rgba(212,234,242,.2)}
 #places li:first-child{border-top:0}
@@ -147,6 +147,29 @@ p{margin:0}
 #placingSum{font-size:15px;color:var(--bone-hot)}
 #placingBias{font-size:15px;font-style:italic}
 #stage>#placing{gap:.25rem;padding:.5rem .8rem}
+/* whatever the names and the lines are, the panel fits: a name is one line cut with an ellipsis, a sentence is two lines at most, the buttons
+   stay in one row, and the type goes down a step at a time (data-fit 0 to 3, chosen by the page) while the panel would overflow */
+#places li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#placingSum,#placingBias,#poseNote,#rivalsLabel{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;max-width:100%}
+#placing .row{flex-wrap:nowrap;max-width:100%}
+#placing .row button{min-width:0;padding:.3rem .6rem;font-size:14px}
+/* The big line (the place and the total) is read from two or three metres: at every size it keeps at least 2.7 rem (43 px), and the space
+   is taken from the rest: the title, the rows, the sentences, the gaps and, last, the verdict (down to one line). */
+#placing[data-fit="1"] #placingBig{font-size:clamp(2.7rem,11vw,3rem)}
+#placing[data-fit="1"] #places{font-size:15px}
+#placing[data-fit="1"] #placingSum,#placing[data-fit="1"] #placingBias{font-size:14px}
+#placing[data-fit="2"] #placingTitle{display:none}
+#placing[data-fit="2"] #placingBig{font-size:2.7rem}
+#placing[data-fit="2"] #places{font-size:13px}
+#placing[data-fit="2"] #placingSum,#placing[data-fit="2"] #placingBias,#placing[data-fit="2"] #poseNote,#placing[data-fit="2"] #rivalsLabel{font-size:13px;line-height:1.25}
+#placing[data-fit="2"] button{min-height:40px}
+#placing[data-fit="3"] #placingTitle{display:none}
+#placing[data-fit="3"] #placingBig{font-size:2.7rem}
+#placing[data-fit="3"] #placingBias{-webkit-line-clamp:1;line-clamp:1}
+#placing[data-fit="3"] #places{font-size:12px;line-height:1.2}
+#placing[data-fit="3"] #placingSum,#placing[data-fit="3"] #placingBias,#placing[data-fit="3"] #poseNote,#placing[data-fit="3"] #rivalsLabel{font-size:12px;line-height:1.25}
+#placing[data-fit="3"] button{min-height:36px;font-size:13px}
+#placing[data-fit="3"]{gap:.1rem}
 #rivalsLabel{color:var(--bone-mute)}
 /* the controls: under the stage on a phone, a column beside it on a wide screen */
 #controls{min-height:0;display:block}
