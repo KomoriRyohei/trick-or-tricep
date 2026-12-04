@@ -7,7 +7,7 @@
 # 3. At the printed time, all three ask at once. This terminal shows the human and the CI job;
 #    Kiro's chat shows the agent's answer. Then `baton status` shows the one holder and the queue.
 set -euo pipefail
-cd "$(dirname "$0")/../apps/deploy-baton"
+cd "$(dirname "$0")/../archive/deploy-baton"
 export BATON_URL="${BATON_URL:-http://127.0.0.1:5180}"
 WAIT="${1:-60}"
 TOKEN="deploy:web-$(date +%H%M%S)"

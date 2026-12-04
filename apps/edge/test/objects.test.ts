@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ApiRequest } from "../../deploy-baton/src/api.ts";
+import type { ApiRequest } from "../../../archive/deploy-baton/src/api.ts";
 import { DEMO_STEPS } from "../../../archive/noppera/src/game/demo.ts";
 import { seedFace } from "../../../archive/noppera/src/http/api.ts";
 import { createBatonObject } from "../src/baton-object.ts";

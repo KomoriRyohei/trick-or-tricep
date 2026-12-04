@@ -1,4 +1,4 @@
-# vhs docs/tapes/race.tape   (run from the repository root; needs the baton server for race and three-way: node apps/deploy-baton/server.ts)
+# vhs docs/tapes/race.tape   (run from the repository root; needs the baton server for race and three-way: node archive/deploy-baton/server.ts)
 Output "dist/video/race.gif"
 Output "dist/video/race.mp4"
 Set Shell "bash"

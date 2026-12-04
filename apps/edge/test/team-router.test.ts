@@ -1,6 +1,6 @@
 import { createCallerAuth } from "@one-baton/kit";
 import { describe, expect, it } from "vitest";
-import type { ApiRequest } from "../../deploy-baton/src/api.ts";
+import type { ApiRequest } from "../../../archive/deploy-baton/src/api.ts";
 import { createBatonObject } from "../src/baton-object.ts";
 import { CALLER_HEADER, forwardTo, readCaller, toApiRequest } from "../src/http.ts";
 import { route, type ObjectNamespace, type RouterEnv } from "../src/router.ts";

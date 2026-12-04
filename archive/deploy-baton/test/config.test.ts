@@ -25,7 +25,7 @@ describe("Kiro registration (Requirement 14.14)", () => {
       mcpServers: {
         "deploy-baton": {
           command: "node",
-          args: ["apps/deploy-baton/bin/mcp.ts"],
+          args: ["archive/deploy-baton/bin/mcp.ts"],
           env: { BATON_URL: "http://127.0.0.1:5180", BATON_AS: "kiro-agent" },
           disabled: false,
           autoApprove: ["baton_status"],

@@ -16,10 +16,10 @@ import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readHoldMs } from "../deploy-baton/src/baton.ts";
-import { readAuthSecrets } from "../deploy-baton/src/gate.ts";
-import { BOARD_FILES, boardPage } from "../deploy-baton/src/board-page.ts";
-import { createRequestHandler } from "../deploy-baton/server.ts";
+import { readHoldMs } from "../../archive/deploy-baton/src/baton.ts";
+import { readAuthSecrets } from "../../archive/deploy-baton/src/gate.ts";
+import { BOARD_FILES, boardPage } from "../../archive/deploy-baton/src/board-page.ts";
+import { createRequestHandler } from "../../archive/deploy-baton/server.ts";
 import { rewriteSpecifiers } from "../edge/build/assets.ts";
 import { createBoneHandler } from "../bone-classic/server.ts";
 
@@ -39,7 +39,7 @@ export interface HostOptions {
 /** The pathname of a request target, without the query. */
 const pathOf = (target: string) => target.split(/[?#]/, 1)[0]!;
 
-const boardSources = join(dirname(fileURLToPath(import.meta.url)), "..", "deploy-baton", "src");
+const boardSources = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "archive", "deploy-baton", "src");
 
 /** `/board/board.js` and `/board/board-client.js`: the board's two modules, types stripped, as the edge build writes them. */
 async function sendBoardScript(name: string, res: ServerResponse): Promise<void> {

@@ -1,4 +1,4 @@
-# vhs docs/tapes/three-way.tape   (run from the repository root; needs the baton server for race and three-way: node apps/deploy-baton/server.ts)
+# vhs docs/tapes/three-way.tape   (run from the repository root; needs the baton server for race and three-way: node archive/deploy-baton/server.ts)
 # Terminal-only version of scripts/demo-three-way.sh: the third caller is a plain CLI process named "bot",
 # not a Kiro agent (the real three-way run needs Kiro's chat window).
 Output "dist/video/three-way.gif"
@@ -13,7 +13,7 @@ Set TypingSpeed 35ms
 Env PS1 "$ "
 
 Hide
-Type "cd apps/deploy-baton && T=deploy:web-$RANDOM && clear" Enter
+Type "cd archive/deploy-baton && T=deploy:web-$RANDOM && clear" Enter
 Show
 Type "# a person, a CI job and a bot ask at the same instant" Enter
 Sleep 1s

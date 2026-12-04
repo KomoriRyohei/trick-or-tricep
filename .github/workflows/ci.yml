@@ -28,7 +28,7 @@ jobs:
       # The public site is not touched.
       - name: Start a Deploy Baton server on localhost
         run: |
-          nohup node apps/deploy-baton/server.ts > baton-server.log 2>&1 &
+          nohup node archive/deploy-baton/server.ts > baton-server.log 2>&1 &
           for i in $(seq 1 40); do
             curl -s -o /dev/null "http://127.0.0.1:5180/api/status?token=deploy:ci" && exit 0
             sleep 0.5
@@ -37,7 +37,7 @@ jobs:
           exit 1
       - name: Take the baton with the action (must be received)
         id: first
-        uses: ./apps/deploy-baton/action
+        uses: ./archive/deploy-baton/action
         with:
           token: deploy:ci
           as: ci:first
@@ -49,7 +49,7 @@ jobs:
       - name: Take it again as someone else (must be refused or queued)
         id: second
         continue-on-error: true
-        uses: ./apps/deploy-baton/action
+        uses: ./archive/deploy-baton/action
         with:
           token: deploy:ci
           as: ci:second
@@ -68,8 +68,8 @@ jobs:
           SECRET=$(openssl rand -hex 24)
           echo "::add-mask::$SECRET"
           export BATON_AUTH_SECRETS="$SECRET"
-          FIRST=$(node apps/deploy-baton/bin/baton.ts token issue --team ci --name ci-first --kind ci --days 1 2>/dev/null)
-          SECOND=$(node apps/deploy-baton/bin/baton.ts token issue --team ci --name ci-second --kind ci --days 1 2>/dev/null)
+          FIRST=$(node archive/deploy-baton/bin/baton.ts token issue --team ci --name ci-first --kind ci --days 1 2>/dev/null)
+          SECOND=$(node archive/deploy-baton/bin/baton.ts token issue --team ci --name ci-second --kind ci --days 1 2>/dev/null)
           echo "::add-mask::$FIRST"
           echo "::add-mask::$SECOND"
           {
@@ -79,7 +79,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Start a Deploy Baton server with team tokens on
         run: |
-          PORT=5181 nohup node apps/deploy-baton/server.ts > baton-auth-server.log 2>&1 &
+          PORT=5181 nohup node archive/deploy-baton/server.ts > baton-auth-server.log 2>&1 &
           for i in $(seq 1 40); do
             curl -s -o /dev/null "http://127.0.0.1:5181/api/status?token=deploy:ci" && exit 0
             sleep 0.5
@@ -94,7 +94,7 @@ jobs:
           test "$code" = "404"
       - name: Take the baton with the first team token (must be received)
         id: team-first
-        uses: ./apps/deploy-baton/action
+        uses: ./archive/deploy-baton/action
         with:
           token: deploy:ci
           url: http://127.0.0.1:5181
@@ -106,7 +106,7 @@ jobs:
       - name: Take it with the second team token (must be queued)
         id: team-second
         continue-on-error: true
-        uses: ./apps/deploy-baton/action
+        uses: ./archive/deploy-baton/action
         with:
           token: deploy:ci
           url: http://127.0.0.1:5181

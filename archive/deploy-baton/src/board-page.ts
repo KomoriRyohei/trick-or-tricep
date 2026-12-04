@@ -86,13 +86,13 @@ ${teamStyle}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 </section>
 ${teamBlock}<p class="mute small">A board only looks. It has no button to take or pass, because a name is a label, not an account. Add <code>?token=deploy:api</code> to the address to look at another target, or <a href="?token=demo:loop">watch a demo target</a>. It reads again every 10 seconds while this tab is open and in use.</p>
 <h2>Try it from a clone</h2>
-<pre>cd apps/deploy-baton
+<pre>cd archive/deploy-baton
 export BATON_URL=${url}
 node bin/baton.ts take deploy:web --as you      # received (fence N)
 node bin/baton.ts take deploy:web --as friend   # queued (1)
 node bin/baton.ts status deploy:web
 node bin/baton.ts pass deploy:web --as you      # to the head of the queue</pre>
-<p>An AI agent can hold it too: Kiro's agent takes and releases it through the MCP server (<code>apps/deploy-baton/bin/mcp.ts</code>), the same way as the CLI. A hold ends by itself after 10 minutes.</p>
+<p>An AI agent can hold it too: Kiro's agent takes and releases it through the MCP server (<code>archive/deploy-baton/bin/mcp.ts</code>), the same way as the CLI. A hold ends by itself after 10 minutes.</p>
 <footer>One right to deploy per target, built on One Baton Kit. The other sample, the Faceless Ghost, is at <a href="/">/</a>.</footer>
 </main>
 <script type="module" src="${BOARD_SCRIPT}"></script>

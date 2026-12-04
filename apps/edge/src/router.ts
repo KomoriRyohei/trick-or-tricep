@@ -1,10 +1,10 @@
 import { createCallerAuth } from "@one-baton/kit";
 import { planBone } from "../../bone-classic/src/http/api.ts";
-import { planBaton, type LogEntry } from "../../deploy-baton/src/api.ts";
-import { gate, readAuthSecrets } from "../../deploy-baton/src/gate.ts";
-import { createBaton } from "../../deploy-baton/src/baton.ts";
-import { boardPage } from "../../deploy-baton/src/board-page.ts";
-import { validToken } from "../../deploy-baton/src/names.ts";
+import { planBaton, type LogEntry } from "../../../archive/deploy-baton/src/api.ts";
+import { gate, readAuthSecrets } from "../../../archive/deploy-baton/src/gate.ts";
+import { createBaton } from "../../../archive/deploy-baton/src/baton.ts";
+import { boardPage } from "../../../archive/deploy-baton/src/board-page.ts";
+import { validToken } from "../../../archive/deploy-baton/src/names.ts";
 import { API_JSON, BATON_JSON, forwardTo, jsonResponse, MAX_BODY_BYTES, readLimited } from "./http.ts";
 
 export const BATON_PREFIX = "/baton";

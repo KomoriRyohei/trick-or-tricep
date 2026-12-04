@@ -1,7 +1,7 @@
 import { memoryStore } from "@one-baton/kit";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createBaton } from "../../deploy-baton/src/baton.ts";
+import { createBaton } from "../../../archive/deploy-baton/src/baton.ts";
 import { alarmAt, planAlarm } from "../src/lease.ts";
 
 const runs = Number(process.env.PBT_RUNS ?? 200);

@@ -1,9 +1,9 @@
 import { doStore, firstToken } from "@one-baton/kit";
-import { handleBaton, type ApiReply, type ApiRequest, type Log } from "../../deploy-baton/src/api.ts";
-import { createBaton } from "../../deploy-baton/src/baton.ts";
-import { DEMO_TOKEN } from "../../deploy-baton/src/board.ts";
-import type { Kind, KindBook } from "../../deploy-baton/src/kinds.ts";
-import { DEMO_HOLD_MS, performLoopStep } from "../../deploy-baton/src/demo-loop.ts";
+import { handleBaton, type ApiReply, type ApiRequest, type Log } from "../../../archive/deploy-baton/src/api.ts";
+import { createBaton } from "../../../archive/deploy-baton/src/baton.ts";
+import { DEMO_TOKEN } from "../../../archive/deploy-baton/src/board.ts";
+import type { Kind, KindBook } from "../../../archive/deploy-baton/src/kinds.ts";
+import { DEMO_HOLD_MS, performLoopStep } from "../../../archive/deploy-baton/src/demo-loop.ts";
 import { alarmAt, planAlarm } from "./lease.ts";
 import type { ObjectStorage } from "./storage.ts";
 

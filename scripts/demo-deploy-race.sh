@@ -4,15 +4,15 @@
 # panes run the two commands it prints (they start at the same clock second). With no argument it runs
 # the whole race by itself and prints both answers.
 set -euo pipefail
-cd "$(dirname "$0")/../apps/deploy-baton"
+cd "$(dirname "$0")/../archive/deploy-baton"
 export BATON_URL="${BATON_URL:-http://127.0.0.1:5180}"
 TOKEN="deploy:web-$(date +%H%M%S)"
 
 if [ "${1:-}" = "server" ]; then
   AT=$(( ($(date +%s) + 20) * 1000 ))
   echo "In two other terminals, within the next 20 seconds, run:"
-  echo "  cd apps/deploy-baton && node demo/race.ts --as ana --token $TOKEN --at $AT"
-  echo "  cd apps/deploy-baton && node demo/race.ts --as ben --token $TOKEN --at $AT"
+  echo "  cd archive/deploy-baton && node demo/race.ts --as ana --token $TOKEN --at $AT"
+  echo "  cd archive/deploy-baton && node demo/race.ts --as ben --token $TOKEN --at $AT"
   echo "Then:  node bin/baton.ts status $TOKEN"
   exec node server.ts
 fi

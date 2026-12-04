@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join, relative } from "node:path";
-import { BOARD_FILES } from "../../deploy-baton/src/board-page.ts";
+import { BOARD_FILES } from "../../../archive/deploy-baton/src/board-page.ts";
 
 /** Static Assets: the largest file a Worker version may hold (25 MiB, Workers Free and Paid). */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
@@ -58,7 +58,7 @@ export function collectEntries(repoRoot: string): Entry[] {
 
   // The script of Deploy Baton's board (/baton): board.ts and board-client.ts, served as /board/*.js.
   for (const name of BOARD_FILES) {
-    const source = readFileSync(join(repoRoot, "apps", "deploy-baton", "src", `${name}.ts`), "utf8");
+    const source = readFileSync(join(repoRoot, "archive", "deploy-baton", "src", `${name}.ts`), "utf8");
     entries.push({ path: `board/${name}.js`, text: stripAndRewrite(source) });
   }
 

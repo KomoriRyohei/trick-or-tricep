@@ -11,7 +11,7 @@ case "$SECS" in
   '' | *[!0-9]* | 0) echo "usage: $0 [hold time in whole seconds, at least 1]" >&2; exit 2 ;;
 esac
 
-cd "$(dirname "$0")/../apps/deploy-baton"
+cd "$(dirname "$0")/../archive/deploy-baton"
 
 PORT="$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
 export BATON_URL="http://127.0.0.1:$PORT"

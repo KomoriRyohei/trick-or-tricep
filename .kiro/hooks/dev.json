@@ -38,7 +38,7 @@
       "name": "deploy-baton-tests-on-save",
       "description": "After the agent saves the deploy-baton sample or its tests, run its tests: one winner when two take at once, no double take on a CI re-run.",
       "trigger": "PostFileSave",
-      "matcher": "(^|/)apps/deploy-baton/.*\\.(ts|mjs)$",
+      "matcher": "(^|/)archive/deploy-baton/.*\\.(ts|mjs)$",
       "action": {
         "type": "command",
         "command": "./scripts/hook-test.sh @one-baton/deploy-baton"
@@ -95,7 +95,7 @@
       "matcher": "(^|/)\\.kiro/specs/[^/]+/(requirements|design)\\.md$",
       "action": {
         "type": "agent",
-        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts for the kit; apps/noppera/test/*.pbt.test.ts and apps/noppera/test/copy.test.ts for the ghost; apps/deploy-baton/test/*.pbt.test.ts for Deploy Baton). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
+        "prompt": "A spec file was just saved. Read the Correctness Properties in the design.md next to it (and INV-1..8 in .kiro/specs/one-baton-kit/requirements.md if it is the kit). For each property, find the property test that checks it (packages/kit/src/contract/index.ts for the kit; apps/noppera/test/*.pbt.test.ts and apps/noppera/test/copy.test.ts for the ghost; archive/deploy-baton/test/*.pbt.test.ts for Deploy Baton). List any property with no test, and any acceptance criterion the code no longer matches. Do not change the wording of the invariants."
       }
     },
     {
